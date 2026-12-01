@@ -62,11 +62,14 @@ TENANT_APPS = [
 
 INSTALLED_APPS = SHARED_APPS + [app for app in TENANT_APPS if app not in SHARED_APPS]
 
-# HeaderTenantMiddleware must run first so JWT / X-Tenant-Slug map to a schema
-# before SecurityMiddleware or any other middleware touches the DB / tenant.
+# SecurityMiddleware sets HTTPS redirect / HSTS / nosniff on every response
+# and touches no database. WhiteNoise then answers /static/ requests before
+# tenant resolution (static files have no school and no tenant header).
+# HeaderTenantMiddleware runs before anything that queries the DB.
 MIDDLEWARE = [
-    'platform_admin.middleware.HeaderTenantMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
+    'platform_admin.middleware.HeaderTenantMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -143,6 +146,12 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+# Default storages; production.py switches static files to WhiteNoise's
+# compressed, hashed storage (needs collectstatic, which start.sh runs).
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+}
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 

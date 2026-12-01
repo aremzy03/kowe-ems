@@ -52,7 +52,7 @@ function assignmentLabel(assignment: ClassSubjectAssignment): string {
 }
 
 function componentMeta(component: SchemeComponent): string {
-  const weight = component.weight_percentage ?? component.weight;
+  const weight = component.weight_percentage;
   const parts: string[] = [];
   if (weight != null && String(weight) !== "") parts.push(`${weight}%`);
   if (component.max_score != null && String(component.max_score) !== "") {

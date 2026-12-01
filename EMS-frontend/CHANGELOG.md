@@ -4,6 +4,14 @@ Status snapshot as of **2026-11-06** (evening: staff directory, guardians/linkin
 
 Apps: `apps/tenant` (`http://{slug}.localhost:3000`) and `apps/platform` (`http://platform.localhost:3001`). API host is `http://localhost:8000`. School calls send `X-Tenant-Slug`. The platform app omits it. Contract: `docs/API_MAPPING.md`, `docs/INTEGRATION.md`.
 
+## Security fixes and deployment (2026-12-01)
+
+- Parent signup is two steps: the signup page emails a link, and the new `/parents/signup/confirm` page sets the password. Invite accept asks existing accounts for their current password.
+- Payment-account panel takes an authenticator code, shows "Awaiting approval" until the platform approves, and is read-only for bursars.
+- Dockerfiles for both apps (`apps/*/Dockerfile`, build context `EMS-frontend/`), Next.js `standalone` output when `NEXT_OUTPUT=standalone`, `.dockerignore`, and `.env.production.example` for the build args.
+- `start:platform` no longer binds to `platform.localhost`; it listens on all interfaces at `$PORT` (default 3001).
+- Fixed the two type errors (teacher broadsheet, marks) that made `npm run build:tenant` fail.
+
 ## Current state
 
 | Area | State |

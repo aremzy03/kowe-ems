@@ -108,10 +108,11 @@ def _is_header_only_path(path: str) -> bool:
 
 class HeaderTenantMiddleware:
     """
-    First middleware: set ``connection`` schema and ``request.tenant``.
+    Set ``connection`` schema and ``request.tenant``.
 
-    Must run before SecurityMiddleware / CORS so views and later middleware
-    see the correct search_path. OPTIONS is forced public so CORS preflight
+    Runs after SecurityMiddleware and WhiteNoise (neither touches the DB)
+    and before CORS / sessions / auth, so views and later middleware see
+    the correct search_path. OPTIONS is forced public so CORS preflight
     can succeed without tenant headers.
     """
 

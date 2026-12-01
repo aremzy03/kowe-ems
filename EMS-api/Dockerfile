@@ -1,4 +1,5 @@
-# CapRover-compatible image. Local compose overrides the command to runserver.
+# CapRover-compatible image. Local compose overrides the command to runserver /
+# a local-settings worker; production runs scripts/start.sh.
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -26,8 +27,12 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+RUN chmod +x scripts/start.sh
 
-# collectstatic is optional here (needs env/SECRET_KEY). Run at deploy if serving static from the app.
+# CapRover routes to container port 80; gunicorn binds $PORT (default 80).
 EXPOSE 80
 
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:80", "--workers", "2"]
+# SERVICE_ROLE=web (default): migrate every schema, collectstatic, gunicorn.
+# SERVICE_ROLE=worker: Celery worker with production settings.
+# See scripts/start.sh.
+CMD ["./scripts/start.sh"]

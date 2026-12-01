@@ -21,6 +21,15 @@ SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 AUTH_COOKIE_SECURE = env.bool('AUTH_COOKIE_SECURE', default=True)  # noqa: F405
 
+# Static files: gzip/brotli + content-hashed names, served by WhiteNoise
+# with far-future cache headers. Requires `manage.py collectstatic`.
+STORAGES = {
+    **STORAGES,  # noqa: F405
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+    },
+}
+
 # HSTS (audit L-2). Start lower while testing a new domain; subdomain and
 # preload flags are opt-in because they affect every host under the domain.
 SECURE_HSTS_SECONDS = env.int('SECURE_HSTS_SECONDS', default=31536000)  # noqa: F405

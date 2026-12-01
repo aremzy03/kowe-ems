@@ -24,6 +24,13 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 
 `communications` is no longer an empty app.
 
+## Deployment setup (2026-12-01)
+
+- `scripts/start.sh` is the image entrypoint. `SERVICE_ROLE=web` (default) runs `migrate_schemas`, `collectstatic`, then gunicorn on `$PORT`; `SERVICE_ROLE=worker` runs the Celery worker. Both default to `config.settings.production`. `RUN_MIGRATIONS=false` skips migrations on extra web replicas.
+- WhiteNoise serves static files (`whitenoise==6.11.0`). Middleware order is now SecurityMiddleware → WhiteNoise → HeaderTenantMiddleware, so `/static/` needs no tenant header. Production uses `CompressedManifestStaticFilesStorage`.
+- `.env.production.example` lists every production variable.
+- Frontend Dockerfiles live in `EMS-frontend/apps/{tenant,platform}/Dockerfile`.
+
 ## Security audit fixes (2026-11-30)
 
 Every finding in `SECURITY_AUDIT.md` has a code fix on branch `security/audit-fixes`. `python -m pytest`: **345 passed**, 4 subtests (49 new or rewritten, most in `platform_admin/test_security_audit.py`). Migrations `academics.0007`, `finance.0006`, `platform_admin.0004` are **not yet applied** to the local Postgres. `finance.0006` drops `SchoolPaymentAccount.account_number`; existing rows keep no last-4 digits (data is disposable).

@@ -79,7 +79,24 @@ docker compose up --build
 docker compose up --build web redis
 ```
 
-CapRover deploys from the root `Dockerfile` (Python 3.12-slim, gunicorn on port 80, `config.settings.production`). `collectstatic` is not run at image build.
+Compose is for local development only: `web` runs `runserver` and `worker` runs Celery with `config.settings.local`.
+
+### Production (CapRover)
+
+One image (root `Dockerfile`, Python 3.12-slim) runs as two CapRover apps. Its entrypoint, `scripts/start.sh`, picks the process from `SERVICE_ROLE`:
+
+| App | `SERVICE_ROLE` | What runs |
+|---|---|---|
+| `kowe-api` (HTTP, container port 80) | `web` (default) | `migrate_schemas` (public + every school), `collectstatic`, then gunicorn on `$PORT` |
+| `kowe-worker` (no HTTP) | `worker` | Celery worker |
+
+Both default to `config.settings.production`. Give both apps the same environment; the full list with comments is `.env.production.example`. With more than one web replica, set `RUN_MIGRATIONS=false` on all but one.
+
+Static files (Django admin) are served by WhiteNoise from gunicorn with hashed names and long cache headers; no separate static server is needed.
+
+One-off commands run through the same entrypoint, e.g. `./scripts/start.sh python manage.py createsuperuser`.
+
+The frontends have their own Dockerfiles: `EMS-frontend/apps/tenant/Dockerfile` (port 3000) and `EMS-frontend/apps/platform/Dockerfile` (port 3001). Both build from `EMS-frontend/` and take `NEXT_PUBLIC_*` as build args; see `EMS-frontend/.env.production.example`.
 
 ### WeasyPrint (report card PDFs)
 

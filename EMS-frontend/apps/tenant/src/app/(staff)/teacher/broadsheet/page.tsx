@@ -105,7 +105,7 @@ export default function TeacherBroadsheetPage() {
     setClassLevel(first.class_level);
     setArm(first.arm);
     setTerm(first.term);
-    if ("subject" in first && first.subject) setSubject(first.subject);
+    if ("subject" in first && first.subject) setSubject(String(first.subject));
     setSeeded(true);
   }, [first, seeded]);
 

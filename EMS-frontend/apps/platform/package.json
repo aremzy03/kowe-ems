@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev --turbopack --port 3001 --hostname platform.localhost",
     "build": "next build",
-    "start": "next start --port 3001 --hostname platform.localhost",
+    "start": "next start --port ${PORT:-3001}",
     "lint": "eslint"
   },
   "dependencies": {

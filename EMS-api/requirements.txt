@@ -17,5 +17,7 @@ django-ratelimit==4.1.0
 sentry-sdk==2.68.1
 pytest-django==4.14.0
 gunicorn==23.0.0
+# Serves collected static files (Django admin CSS/JS) from gunicorn.
+whitenoise==6.11.0
 # PDF report cards (Phase 2). Needs Pango/Cairo system libs — see Dockerfile / README.
 weasyprint==68.1
