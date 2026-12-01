@@ -157,3 +157,124 @@ class PlatformWebhookLogListView(APIView):
             for row in rows
         ]
         return Response({'count': len(results), 'results': results})
+
+
+# ---------------------------------------------------------------------------
+# Settlement account approval (audit C-2)
+# ---------------------------------------------------------------------------
+
+
+def _school_tenant_or_none(schema_name):
+    from django_tenants.utils import schema_exists
+
+    tenant = (
+        Tenant.objects.exclude(schema_name=get_public_schema_name())
+        .filter(schema_name=schema_name)
+        .first()
+    )
+    if tenant is None or not schema_exists(tenant.schema_name):
+        return None
+    return tenant
+
+
+def _account_row(tenant, account):
+    return {
+        'schema_name': tenant.schema_name,
+        'school_name': tenant.school_name,
+        'id': str(account.id),
+        'subaccount_code': account.subaccount_code,
+        'bank_name': account.bank_name,
+        'account_number': account.masked_account_number,
+        'account_name': account.account_name,
+        'approval_status': account.approval_status,
+        'submitted_by': account.created_by.email if account.created_by_id else None,
+        'created_at': account.created_at,
+        'approved_at': account.approved_at,
+    }
+
+
+class PlatformPaymentAccountListView(APIView):
+    """
+    GET /api/platform/payment-accounts/?status=pending_approval|approved
+
+    Settlement accounts across schools. Compare ``account_name`` (from the
+    bank) with ``school_name`` before approving.
+    """
+
+    permission_classes = [IsPlatformAdmin]
+
+    def get(self, request):
+        from django_tenants.utils import schema_context, schema_exists
+
+        from finance.models import SchoolPaymentAccount
+
+        wanted = (request.query_params.get('status') or '').strip()
+        if wanted and wanted not in ('pending_approval', 'approved'):
+            return Response({'detail': 'Invalid status.'}, status=400)
+        results = []
+        tenants = Tenant.objects.exclude(
+            schema_name=get_public_schema_name()
+        ).order_by('school_name')
+        for tenant in tenants:
+            if not schema_exists(tenant.schema_name):
+                continue
+            with schema_context(tenant.schema_name):
+                for account in SchoolPaymentAccount.objects.select_related('created_by'):
+                    row = _account_row(tenant, account)
+                    if wanted and row['approval_status'] != wanted:
+                        continue
+                    results.append(row)
+        return Response({'count': len(results), 'results': results})
+
+
+class PlatformPaymentAccountApproveView(APIView):
+    """POST /api/platform/payment-accounts/<schema_name>/approve/"""
+
+    permission_classes = [IsPlatformAdmin]
+
+    def post(self, request, schema_name):
+        from django_tenants.utils import tenant_context
+
+        from finance.services import (
+            PaymentAccountNotPending,
+            approve_school_payment_account,
+        )
+
+        tenant = _school_tenant_or_none(schema_name)
+        if tenant is None:
+            return Response({'detail': 'Unknown school.'}, status=404)
+        with tenant_context(tenant):
+            try:
+                account = approve_school_payment_account(approved_by=request.user)
+            except PaymentAccountNotPending as exc:
+                return Response({'detail': str(exc)}, status=409)
+            row = _account_row(tenant, account)
+        return Response(row)
+
+
+class PlatformPaymentAccountRejectView(APIView):
+    """POST /api/platform/payment-accounts/<schema_name>/reject/  {reason}"""
+
+    permission_classes = [IsPlatformAdmin]
+
+    def post(self, request, schema_name):
+        from django_tenants.utils import tenant_context
+
+        from finance.services import (
+            PaymentAccountNotPending,
+            reject_school_payment_account,
+        )
+
+        reason = str(request.data.get('reason') or '').strip()
+        if not reason:
+            return Response({'reason': ['Give a reason.']}, status=400)
+        tenant = _school_tenant_or_none(schema_name)
+        if tenant is None:
+            return Response({'detail': 'Unknown school.'}, status=404)
+        with tenant_context(tenant):
+            try:
+                reject_school_payment_account(rejected_by=request.user, reason=reason)
+            except PaymentAccountNotPending as exc:
+                return Response({'detail': str(exc)}, status=409)
+        return Response({'detail': 'Settlement account rejected.'})
+

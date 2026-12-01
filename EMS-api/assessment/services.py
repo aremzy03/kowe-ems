@@ -37,6 +37,8 @@ from memberships.permissions import resolve_request_membership
 
 logger = logging.getLogger(__name__)
 
+STUDENT_NOT_FOUND = 'Student not found.'
+
 TWOPLACES = Decimal('0.01')
 
 
@@ -228,6 +230,30 @@ def validate_score_value(*, score, assessment_component):
     return score
 
 
+RESULTS_FROZEN_DETAIL = (
+    'Results for this term are published. A school admin must unpublish the '
+    'class (POST /api/assessment/results/unpublish/) before they can change.'
+)
+
+
+def student_results_published(*, student_id, term_id):
+    return TermResultSummary.objects.filter(
+        student_id=student_id, term_id=term_id, is_published=True,
+    ).exists()
+
+
+def class_results_published(*, class_level_id, arm_id, term_id):
+    student_ids = Enrollment.objects.filter(
+        class_level_id=class_level_id,
+        arm_id=arm_id,
+        term_id=term_id,
+        status=Enrollment.Status.ACTIVE,
+    ).values('student_id')
+    return TermResultSummary.objects.filter(
+        student_id__in=student_ids, term_id=term_id, is_published=True,
+    ).exists()
+
+
 def assert_actor_may_enter_score(*, request, student, assessment_component):
     """
     Admin: any score in the tenant (student must still be enrolled).
@@ -251,6 +277,13 @@ def assert_actor_may_enter_score(*, request, student, assessment_component):
                 )
             }
         )
+
+    # Published results are frozen for everyone, admins included, so a
+    # parent never sees numbers change silently (audit M-9).
+    if student_results_published(
+        student_id=student.pk, term_id=assessment_component.term_id,
+    ):
+        raise ValidationError(RESULTS_FROZEN_DETAIL)
 
     if membership.role == SchoolMembership.Role.ADMIN:
         return enrollment
@@ -567,6 +600,11 @@ def assert_actor_may_recompute_class(*, request, class_level, arm, term):
     if membership is None:
         raise ValidationError('Active membership at this school is required.')
 
+    if class_results_published(
+        class_level_id=_ids(class_level), arm_id=_ids(arm), term_id=_ids(term),
+    ):
+        raise ValidationError(RESULTS_FROZEN_DETAIL)
+
     if membership.role == SchoolMembership.Role.ADMIN:
         return
 
@@ -829,9 +867,9 @@ def assert_actor_may_view_student_term_results(*, request, student, term):
 
     if membership.role == SchoolMembership.Role.PARENT:
         if not parent_has_link_to_student(request.user, student.pk):
-            raise ValidationError(
-                'No verified link to this student. Redeem a school-issued linking code.'
-            )
+            # Same answer as a student that does not exist, so a parent
+            # cannot probe which student IDs are real (audit L-8).
+            raise ValidationError({'student': STUDENT_NOT_FOUND})
         return
 
     if membership.role != SchoolMembership.Role.TEACHER:
@@ -1002,4 +1040,37 @@ def publish_class_term_results(*, class_level, arm, term):
         'students_without_summary': len(set(student_ids) - summarized_student_ids),
         'published_at': now,
         'summaries': fresh,
+    }
+
+
+def unpublish_class_term_results(*, class_level, arm, term):
+    """
+    Admin reopens a published class so scores can be corrected (audit M-9).
+
+    Parents stop seeing the results until the class is published again.
+    Publishing again notifies parents again, since the summaries are new
+    releases.
+    """
+    class_level_id = _ids(class_level)
+    arm_id = _ids(arm)
+    term_id = _ids(term)
+    student_ids = Enrollment.objects.filter(
+        class_level_id=class_level_id,
+        arm_id=arm_id,
+        term_id=term_id,
+        status=Enrollment.Status.ACTIVE,
+    ).values('student_id')
+    with transaction.atomic():
+        count = TermResultSummary.objects.filter(
+            student_id__in=student_ids, term_id=term_id, is_published=True,
+        ).update(is_published=False, published_at=None)
+    logger.info(
+        'Unpublished %s summaries for class_level=%s arm=%s term=%s',
+        count, class_level_id, arm_id, term_id,
+    )
+    return {
+        'class_level_id': class_level_id,
+        'arm_id': arm_id,
+        'term_id': term_id,
+        'unpublished_count': count,
     }

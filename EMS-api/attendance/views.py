@@ -1,7 +1,10 @@
+import uuid
+
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.dateparse import parse_date
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -28,6 +31,7 @@ from attendance.services import (
 )
 from memberships.models import SchoolMembership
 from memberships.permissions import (
+    IsAdminOrTeacherOrParent,
     IsAdminOrTeacher,
     IsParent,
     IsSchoolAdmin,
@@ -43,6 +47,14 @@ def _drf_from_django(exc: DjangoValidationError):
     if hasattr(exc, 'messages'):
         raise DRFValidationError(list(exc.messages))
     raise DRFValidationError(str(exc))
+
+
+def _safe_date(raw):
+    """ISO date or None; never raises on '2026-99-99' (audit L-1)."""
+    try:
+        return parse_date(str(raw).strip())
+    except ValueError:
+        return None
 
 
 class DailyAttendanceViewSet(viewsets.ReadOnlyModelViewSet):
@@ -86,16 +98,24 @@ class DailyAttendanceViewSet(viewsets.ReadOnlyModelViewSet):
     def filter_queryset(self, queryset):
         qs = super().filter_queryset(queryset)
         params = self.request.query_params
+        # Malformed filter values match nothing instead of a 500 (audit L-1).
         if params.get('date'):
-            qs = qs.filter(date=params['date'])
-        if params.get('class_level'):
-            qs = qs.filter(class_level_id=params['class_level'])
-        if params.get('arm'):
-            qs = qs.filter(arm_id=params['arm'])
-        if params.get('term'):
-            qs = qs.filter(term_id=params['term'])
-        if params.get('student'):
-            qs = qs.filter(student_id=params['student'])
+            day = _safe_date(params['date'])
+            if day is None:
+                return qs.none()
+            qs = qs.filter(date=day)
+        for param, field in (
+            ('class_level', 'class_level_id'),
+            ('arm', 'arm_id'),
+            ('term', 'term_id'),
+            ('student', 'student_id'),
+        ):
+            raw = params.get(param)
+            if raw:
+                try:
+                    qs = qs.filter(**{field: uuid.UUID(str(raw).strip())})
+                except (ValueError, TypeError):
+                    return qs.none()
         if params.get('status'):
             qs = qs.filter(status=params['status'])
         return qs
@@ -149,9 +169,15 @@ class AttendanceAuditLogViewSet(viewsets.ReadOnlyModelViewSet):
         student = self.request.query_params.get('student')
         date = self.request.query_params.get('date')
         if student:
-            qs = qs.filter(student_id=student)
+            try:
+                qs = qs.filter(student_id=uuid.UUID(str(student).strip()))
+            except (ValueError, TypeError):
+                return qs.none()
         if date:
-            qs = qs.filter(date=date)
+            day = _safe_date(date)
+            if day is None:
+                return qs.none()
+            qs = qs.filter(date=day)
         return qs
 
 
@@ -164,24 +190,11 @@ class StudentTermAttendanceSummaryView(APIView):
     (StudentGuardianLink — same as Phase 2 report cards).
     """
 
-    permission_classes = [IsAuthenticated]
+    # Role permission (not IsAuthenticated) so pre-2FA tokens and the
+    # admin TOTP gate apply (audit H-4).
+    permission_classes = [IsAdminOrTeacherOrParent]
 
     def get(self, request):
-        membership = resolve_request_membership(request)
-        if membership is None:
-            return Response(
-                {'detail': 'Active membership at this school is required.'},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        if membership.role not in (
-            SchoolMembership.Role.ADMIN,
-            SchoolMembership.Role.TEACHER,
-            SchoolMembership.Role.PARENT,
-        ):
-            return Response(
-                {'detail': 'You do not have permission to view attendance.'},
-                status=status.HTTP_403_FORBIDDEN,
-            )
 
         query = StudentTermAttendanceQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
@@ -191,10 +204,8 @@ class StudentTermAttendanceSummaryView(APIView):
         try:
             student = Student.objects.get(pk=student_id)
         except Student.DoesNotExist:
-            return Response(
-                {'student': 'Student not found.'},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+            # Same 400 as an unlinked student for parents (audit L-8).
+            raise DRFValidationError({'student': ['Student not found.']})
         try:
             term = Term.objects.select_related('session').get(pk=term_id)
         except Term.DoesNotExist:

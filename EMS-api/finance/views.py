@@ -8,8 +8,11 @@ from academics.parent_access import (
     filter_queryset_for_parent_student_access,
     parent_has_link_to_student,
 )
+from accounts.throttles import PaymentInitThrottle
+from config.pagination import paginate_list
 from finance.models import (
     FeeStructure,
+    FinanceAuditLog,
     Invoice,
     Payment,
     PaymentCheckout,
@@ -18,6 +21,9 @@ from finance.models import (
 from finance.paystack import PaystackError
 from finance.serializers import (
     FeeStructureSerializer,
+    FinanceAuditLogSerializer,
+    ParentInvoiceSerializer,
+    ReversePaymentSerializer,
     InitializePaymentSerializer,
     InvoiceDetailSerializer,
     InvoiceGenerateSerializer,
@@ -30,6 +36,8 @@ from finance.serializers import (
 )
 from finance.services import (
     OnlinePaymentsUnavailable,
+    audit,
+    reverse_manual_payment,
     PaymentAccountExists,
     PaymentAmountMismatch,
     collection_dashboard_for_term,
@@ -43,7 +51,7 @@ from finance.services import (
     record_manual_payment,
     verify_and_apply_payment,
 )
-from memberships.permissions import IsAdminOrBursar, IsParent
+from memberships.permissions import IsAdminOrBursar, IsParent, IsSchoolAdmin
 
 
 def _invoice_payments_prefetch():
@@ -80,14 +88,18 @@ def _staff_payment_queryset():
 
 class SchoolPaymentAccountView(APIView):
     """
-    GET  /api/finance/payment-account/ — current onboarding state (masked).
-    POST /api/finance/payment-account/ — submit bank_code + account_number;
-         server resolves the account with Paystack, creates the split
-         subaccount, and stores the verified result. School admin or bursar
-         (both 2FA-gated via IsAdminOrBursar).
+    GET  /api/finance/payment-account/ — current state (masked). Admin or bursar.
+    POST /api/finance/payment-account/ — school admin only, with a fresh
+         ``totp_code`` from a confirmed authenticator regardless of
+         REQUIRE_ADMIN_2FA (audit C-2). Server resolves the account with
+         Paystack, creates the split subaccount, and stores it pending
+         platform approval. Online checkout stays off until approved.
     """
 
-    permission_classes = [IsAdminOrBursar]
+    def get_permissions(self):
+        if self.request.method == 'POST':
+            return [IsSchoolAdmin()]
+        return [IsAdminOrBursar()]
 
     def get(self, request):
         account = SchoolPaymentAccount.objects.first()
@@ -106,9 +118,43 @@ class SchoolPaymentAccountView(APIView):
         )
 
     def post(self, request):
+        from accounts.two_factor import get_confirmed_totp_device
+
         serializer = PaymentAccountOnboardSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+
+        # Answer "already exists" before the TOTP step: it makes no gateway
+        # call and reveals nothing GET does not already show.
+        if SchoolPaymentAccount.objects.filter(
+            gateway=SchoolPaymentAccount.Gateway.PAYSTACK,
+        ).exists():
+            return Response(
+                {
+                    'detail': (
+                        'A payment account already exists for this school. '
+                        'Contact platform support to change bank details.'
+                    )
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        device = get_confirmed_totp_device(request.user)
+        if device is None:
+            return Response(
+                {
+                    'detail': (
+                        'Set up two-factor authentication before adding a '
+                        'settlement account.'
+                    )
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if not device.verify_token(data['totp_code']):
+            return Response(
+                {'totp_code': ['Invalid authentication code.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         try:
             account = onboard_school_payment_account(
@@ -156,6 +202,40 @@ class FeeStructureViewSet(viewsets.ModelViewSet):
     ).all()
     serializer_class = FeeStructureSerializer
     permission_classes = [IsAdminOrBursar]
+
+    def _audit(self, action, instance, **extra):
+        audit(
+            action,
+            actor=self.request.user,
+            amount=instance.amount,
+            fee_structure=instance.pk,
+            name=instance.name,
+            term=instance.term_id,
+            class_level=instance.class_level_id,
+            **extra,
+        )
+
+    def perform_create(self, serializer):
+        instance = serializer.save()
+        self._audit(FinanceAuditLog.Action.FEE_STRUCTURE_CREATED, instance)
+
+    def perform_update(self, serializer):
+        before = serializer.instance.amount
+        instance = serializer.save()
+        self._audit(
+            FinanceAuditLog.Action.FEE_STRUCTURE_UPDATED, instance, previous_amount=before,
+        )
+
+    def perform_destroy(self, instance):
+        snapshot = FeeStructure(
+            pk=instance.pk,
+            name=instance.name,
+            amount=instance.amount,
+            term_id=instance.term_id,
+            class_level_id=instance.class_level_id,
+        )
+        instance.delete()
+        self._audit(FinanceAuditLog.Action.FEE_STRUCTURE_DELETED, snapshot)
 
     def destroy(self, request, *args, **kwargs):
         # PROTECT on InvoiceLineItem.fee_structure: a fee referenced by an
@@ -274,8 +354,9 @@ class StaffInvoiceListView(APIView):
             )
             qs = qs.filter(Exists(enrolled_here))
 
-        data = InvoiceSerializer(qs.order_by('-created_at'), many=True).data
-        return Response({'count': len(data), 'results': data})
+        return paginate_list(
+            request, qs.order_by('-created_at'), InvoiceSerializer, view=self,
+        )
 
 
 class StaffInvoiceDetailView(APIView):
@@ -327,8 +408,8 @@ class MyInvoicesView(APIView):
             .annotate(amount_paid_total=paid_amount_annotation())
             .order_by('-created_at')
         )
-        data = InvoiceDetailSerializer(qs, many=True).data
-        return Response({'count': len(data), 'results': data})
+        # Parent shape: no staff emails / IDs / internal notes (audit M-6).
+        return paginate_list(request, qs, ParentInvoiceSerializer, view=self)
 
 
 class InitializePaymentView(APIView):
@@ -341,6 +422,7 @@ class InitializePaymentView(APIView):
     """
 
     permission_classes = [IsParent]
+    throttle_classes = [PaymentInitThrottle]
 
     def post(self, request):
         serializer = InitializePaymentSerializer(data=request.data)
@@ -578,11 +660,13 @@ class RecordManualPaymentView(APIView):
                 method=data['method'],
                 recorded_by=request.user,
                 notes=data.get('notes') or '',
+                idempotency_key=data.get('idempotency_key'),
             )
         except DjangoValidationError as exc:
             detail = exc.message_dict if hasattr(exc, 'message_dict') else str(exc)
             return Response(detail, status=status.HTTP_400_BAD_REQUEST)
 
+        created = not getattr(payment, 'replayed', False)
         invoice = payment.invoice
         invoice.refresh_from_db()
         return Response(
@@ -598,9 +682,71 @@ class RecordManualPaymentView(APIView):
                 'invoice': str(invoice.id),
                 'invoice_status': invoice.status,
                 'recorded_by': str(payment.recorded_by_id),
+                'replayed': not created,
             },
-            status=status.HTTP_201_CREATED,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+class ReversePaymentView(APIView):
+    """
+    POST /api/finance/payments/{id}/reverse/  {reason} — school admin only.
+
+    Voids a manual cash/transfer receipt recorded in error (audit M-7).
+    The payment stays in the ledger with status ``reversed``.
+    """
+
+    permission_classes = [IsSchoolAdmin]
+
+    def post(self, request, pk):
+        serializer = ReversePaymentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            payment = Payment.objects.get(pk=pk)
+        except (Payment.DoesNotExist, ValueError, DjangoValidationError):
+            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            payment = reverse_manual_payment(
+                payment=payment,
+                reversed_by=request.user,
+                reason=serializer.validated_data['reason'],
+            )
+        except DjangoValidationError as exc:
+            detail = exc.message_dict if hasattr(exc, 'message_dict') else str(exc)
+            return Response(detail, status=status.HTTP_400_BAD_REQUEST)
+        payment = _staff_payment_queryset().get(pk=payment.pk)
+        return Response(PaymentSerializer(payment).data)
+
+
+class FinanceAuditLogListView(APIView):
+    """
+    GET /api/finance/audit-logs/ — admin or bursar. Newest first.
+
+    Optional ``?action=``, ``?invoice=``, ``?payment=``.
+    """
+
+    permission_classes = [IsAdminOrBursar]
+
+    def get(self, request):
+        import uuid as _uuid
+
+        qs = FinanceAuditLog.objects.select_related('actor').order_by('-created_at')
+        action = (request.query_params.get('action') or '').strip()
+        if action:
+            if action not in FinanceAuditLog.Action.values:
+                return Response({'detail': 'Invalid action.'}, status=status.HTTP_400_BAD_REQUEST)
+            qs = qs.filter(action=action)
+        for param, field in (('invoice', 'invoice_id'), ('payment', 'payment_id')):
+            raw = (request.query_params.get(param) or '').strip()
+            if raw:
+                try:
+                    qs = qs.filter(**{field: _uuid.UUID(raw)})
+                except ValueError:
+                    return Response(
+                        {'detail': f'Invalid {param}.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+        return paginate_list(request, qs, FinanceAuditLogSerializer, view=self)
 
 
 class StaffPaymentListView(APIView):
@@ -650,8 +796,7 @@ class StaffPaymentListView(APIView):
                 )
             qs = qs.filter(invoice__term=term)
 
-        data = PaymentSerializer(qs, many=True).data
-        return Response({'count': len(data), 'results': data})
+        return paginate_list(request, qs, PaymentSerializer, view=self)
 
 
 class StaffPaymentDetailView(APIView):
@@ -686,6 +831,7 @@ def _serialize_collection_bucket(bucket):
         'invoiced_total': _money_as_api_string(bucket['invoiced_total']),
         'collected_total': _money_as_api_string(bucket['collected_total']),
         'outstanding_total': _money_as_api_string(bucket['outstanding_total']),
+        'overpaid_total': _money_as_api_string(bucket['overpaid_total']),
         'collection_rate': _money_as_api_string(bucket['collection_rate']),
         'invoice_count': bucket['invoice_count'],
         'paid_count': bucket['paid_count'],

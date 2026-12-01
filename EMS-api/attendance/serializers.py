@@ -84,7 +84,8 @@ class BulkAttendanceUpsertSerializer(serializers.Serializer):
     arm_id = serializers.UUIDField()
     term_id = serializers.UUIDField()
     date = serializers.DateField()
-    entries = BulkAttendanceEntrySerializer(many=True, allow_empty=False)
+    # Bounded batch (audit M-10).
+    entries = BulkAttendanceEntrySerializer(many=True, allow_empty=False, max_length=500)
 
     def validate(self, attrs):
         try:

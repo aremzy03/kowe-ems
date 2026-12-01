@@ -1,10 +1,16 @@
 import secrets
 import string
 import uuid
+from datetime import timedelta
 
 from django.conf import settings
 from django.db import models, transaction
 from django.utils import timezone
+
+
+def _default_linking_code_expiry():
+    days = getattr(settings, 'LINKING_CODE_EXPIRY_DAYS', 30)
+    return timezone.now() + timedelta(days=days)
 
 
 def _generate_linking_code(length=8):
@@ -461,10 +467,15 @@ class StudentLinkingCode(models.Model):
         related_name='redeemed_linking_codes',
     )
     used_at = models.DateTimeField(null=True, blank=True)
+    # Unused codes stop working after LINKING_CODE_EXPIRY_DAYS (audit M-8).
+    expires_at = models.DateTimeField(default=_default_linking_code_expiry)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['-created_at']
+
+    def is_expired(self):
+        return timezone.now() >= self.expires_at
 
     def __str__(self):
         status = 'used' if self.is_used else 'unused'

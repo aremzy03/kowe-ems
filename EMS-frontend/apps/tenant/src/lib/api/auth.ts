@@ -176,15 +176,36 @@ export async function acceptInvite(payload: AcceptInvitePayload) {
   });
 }
 
+/** Step 1: emails a confirmation link. No account exists until step 2. */
 export type ParentSignupPayload = {
   email: string;
-  password: string;
   first_name: string;
   last_name: string;
 };
 
 export async function parentSignup(payload: ParentSignupPayload) {
-  return apiFetch("/api/memberships/parents/signup/", {
+  return apiFetch<{ detail: string; confirm_url?: string }>(
+    "/api/memberships/parents/signup/",
+    {
+      method: "POST",
+      body: payload,
+      auth: false,
+      scope: "tenant",
+    },
+  );
+}
+
+/**
+ * Step 2: token from the emailed link. ``password`` is required for a new
+ * email and ignored when the email already has a Kowe account.
+ */
+export type ConfirmParentSignupPayload = {
+  token: string;
+  password?: string;
+};
+
+export async function confirmParentSignup(payload: ConfirmParentSignupPayload) {
+  return apiFetch("/api/memberships/parents/signup/confirm/", {
     method: "POST",
     body: payload,
     auth: false,

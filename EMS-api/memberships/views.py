@@ -1,24 +1,36 @@
 """Staff directory, invite inbox, invite accept, and parent self-signup."""
 
-from django.db import connection
+from django.contrib.auth import get_user_model
+
+from django.conf import settings
+from django.db import connection, transaction
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from memberships.emails import send_staff_invite_email
+from accounts.throttles import AuthEndpointThrottle
+from memberships.emails import (
+    send_parent_signup_confirm_email,
+    send_parent_signup_existing_member_email,
+    send_staff_invite_email,
+)
 from memberships.models import SchoolMembership, StaffInvite
 from memberships.permissions import IsSchoolAdmin
 from memberships.serializers import (
     LAST_ADMIN_MESSAGE,
+    ParentSignupConfirmSerializer,
     ParentSignupSerializer,
     SchoolMembershipSerializer,
     StaffInviteAcceptSerializer,
     StaffInviteCreateSerializer,
     StaffInviteSerializer,
+    make_parent_signup_token,
     would_remove_last_active_admin,
 )
+
+User = get_user_model()
 
 
 def _query_bool(value):
@@ -75,6 +87,11 @@ class SchoolMembershipViewSet(
             qs = qs.filter(is_active=is_active)
         return qs
 
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        return super().update(request, *args, **kwargs)
+
+    @transaction.atomic
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
         if would_remove_last_active_admin(instance, new_is_active=False):
@@ -148,9 +165,10 @@ class StaffInviteViewSet(
         )
 
         data = StaffInviteSerializer(invite).data
-        # Local/dev convenience: include the URL so console email can be
-        # correlated without scraping stdout. Harmless in production responses.
-        data['accept_url'] = accept_url
+        # The URL carries the single-use token. Only the invitee's inbox may
+        # see it, so the inviting admin gets it in DEBUG only (audit M-1).
+        if settings.DEBUG:
+            data['accept_url'] = accept_url
         return Response(data, status=status.HTTP_201_CREATED)
 
     def destroy(self, request, *args, **kwargs):
@@ -177,6 +195,7 @@ class StaffInviteAcceptView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [AuthEndpointThrottle]
 
     def post(self, request, *args, **kwargs):
         serializer = StaffInviteAcceptSerializer(
@@ -207,19 +226,79 @@ class StaffInviteAcceptView(APIView):
         )
 
 
+_SIGNUP_SENT_DETAIL = (
+    'Check your email for a link to finish creating your parent account.'
+)
+
+
 class ParentSignupView(APIView):
     """
-    POST /api/memberships/parents/signup/
+    POST /api/memberships/parents/signup/  {email, first_name?, last_name?}
 
-    Public. Creates a shared User (if needed) and a parent SchoolMembership
-    for the current tenant. No student links until a linking code is redeemed.
+    Public, throttled. Emails a confirmation link and returns 202 with the
+    same body whether or not the email already has an account, so the
+    endpoint neither creates unverified accounts nor reveals which emails
+    exist (audit C-1 / H-3). Finish with ``parents/signup/confirm/``.
     """
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [AuthEndpointThrottle]
 
     def post(self, request, *args, **kwargs):
         serializer = ParentSignupSerializer(
+            data=request.data,
+            context={'request': request},
+        )
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        email = data['email']
+        tenant = getattr(request, 'tenant', None)
+        school_name = getattr(tenant, 'school_name', None) or connection.schema_name
+
+        body = {'detail': _SIGNUP_SENT_DETAIL}
+        existing = User.objects.filter(email__iexact=email).first()
+        if existing is not None and SchoolMembership.objects.filter(
+            user=existing
+        ).exists():
+            send_parent_signup_existing_member_email(
+                request=request, email=existing.email, school_name=school_name,
+            )
+        elif existing is None or existing.is_active:
+            token = make_parent_signup_token(
+                email=existing.email if existing is not None else email,
+                schema_name=connection.schema_name,
+                first_name=data.get('first_name') or '',
+                last_name=data.get('last_name') or '',
+            )
+            confirm_url = send_parent_signup_confirm_email(
+                request=request,
+                email=existing.email if existing is not None else email,
+                token=token,
+                school_name=school_name,
+            )
+            # Local convenience for Bruno / console email, like accept_url.
+            # Never in production: it would reveal which emails exist.
+            if settings.DEBUG:
+                body['confirm_url'] = confirm_url
+        return Response(body, status=status.HTTP_202_ACCEPTED)
+
+
+class ParentSignupConfirmView(APIView):
+    """
+    POST /api/memberships/parents/signup/confirm/
+    {token, password?, first_name?, last_name?}
+
+    Public, throttled. ``password`` is required when the email has no
+    account yet. Creates the parent membership for this school.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [AuthEndpointThrottle]
+
+    def post(self, request, *args, **kwargs):
+        serializer = ParentSignupConfirmSerializer(
             data=request.data,
             context={'request': request},
         )

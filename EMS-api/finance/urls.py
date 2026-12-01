@@ -4,10 +4,12 @@ from rest_framework.routers import DefaultRouter
 from finance.views import (
     CollectionDashboardView,
     FeeStructureViewSet,
+    FinanceAuditLogListView,
     InitializePaymentView,
     InvoiceGenerateView,
     MyInvoicesView,
     RecordManualPaymentView,
+    ReversePaymentView,
     SchoolPaymentAccountView,
     StaffInvoiceDetailView,
     StaffInvoiceListView,
@@ -59,6 +61,16 @@ urlpatterns = [
         'payments/manual/',
         RecordManualPaymentView.as_view(),
         name='finance-payment-manual',
+    ),
+    path(
+        'payments/<uuid:pk>/reverse/',
+        ReversePaymentView.as_view(),
+        name='finance-payment-reverse',
+    ),
+    path(
+        'audit-logs/',
+        FinanceAuditLogListView.as_view(),
+        name='finance-audit-log-list',
     ),
     path(
         'payments/<uuid:pk>/',

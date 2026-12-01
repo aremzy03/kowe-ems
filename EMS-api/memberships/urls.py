@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from memberships.views import (
+    ParentSignupConfirmView,
     ParentSignupView,
     SchoolMembershipViewSet,
     StaffInviteAcceptView,
@@ -18,6 +19,11 @@ urlpatterns = [
         'invites/accept/',
         StaffInviteAcceptView.as_view(),
         name='staff-invite-accept',
+    ),
+    path(
+        'parents/signup/confirm/',
+        ParentSignupConfirmView.as_view(),
+        name='parent-signup-confirm',
     ),
     path(
         'parents/signup/',

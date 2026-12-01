@@ -40,6 +40,7 @@ sleep 65
 echo "Running parents + academics…"
 bru run \
   "Parents/01 Parent Signup.bru" \
+  "Parents/01b Confirm Parent Signup.bru" \
   "Parents/02 Parent Login.bru" \
   "Parents/03 My Students Before Redeem.bru" \
   "Academics" \

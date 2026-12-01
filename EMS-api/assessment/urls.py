@@ -12,6 +12,7 @@ from assessment.views import (
     ScoreViewSet,
     StudentTermResultsView,
     TermResultRemarksView,
+    UnpublishClassResultsView,
 )
 
 router = DefaultRouter()
@@ -38,6 +39,11 @@ urlpatterns = [
         'results/publish/',
         PublishClassResultsView.as_view(),
         name='publish-class-results',
+    ),
+    path(
+        'results/unpublish/',
+        UnpublishClassResultsView.as_view(),
+        name='unpublish-class-results',
     ),
     path(
         'results/student/',

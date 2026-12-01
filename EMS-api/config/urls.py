@@ -14,13 +14,20 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 
 from finance.webhooks import paystack_webhook
 
+if getattr(settings, 'ADMIN_REQUIRE_OTP', False):
+    # Superusers need a confirmed TOTP device, not just a password (M-11).
+    from django_otp.admin import OTPAdminSite
+
+    admin.site.__class__ = OTPAdminSite
+
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    path(settings.DJANGO_ADMIN_PATH, admin.site.urls),
     path('api/auth/', include('accounts.urls')),
     path('api/memberships/', include('memberships.urls')),
     path('api/academics/', include('academics.urls')),

@@ -31,10 +31,12 @@ from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 from memberships.models import SchoolMembership
 
 PRE_2FA_PURPOSE = 'pre_2fa'
+PLATFORM_ADMIN_ROLE = 'platform_admin'
 ROLES_REQUIRING_2FA = frozenset(
     {
         SchoolMembership.Role.ADMIN,
         SchoolMembership.Role.BURSAR,
+        PLATFORM_ADMIN_ROLE,
     }
 )
 
@@ -148,6 +150,25 @@ def resolve_login_membership(user):
         .select_related('user')
         .first()
     )
+
+
+def resolve_login_role(user):
+    """
+    ``(membership, role)`` for a password-authenticated user here.
+
+    School schema: the active SchoolMembership and its role. Public schema:
+    ``(None, 'platform_admin')`` for platform operators. Otherwise
+    ``(None, None)`` — the user may not log in on this schema.
+    """
+    membership = resolve_login_membership(user)
+    if membership is not None:
+        return membership, membership.role
+    if (
+        getattr(user, 'is_platform_admin', False)
+        and connection.schema_name == get_public_schema_name()
+    ):
+        return None, PLATFORM_ADMIN_ROLE
+    return None, None
 
 
 def create_unconfirmed_totp_device(user) -> TOTPDevice:

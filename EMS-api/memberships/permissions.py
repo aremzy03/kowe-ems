@@ -174,3 +174,20 @@ class IsAdminOrTeacherOrBursar(_HasMembershipRole):
         SchoolMembership.Role.BURSAR,
     )
     message = 'School admin, teacher, or bursar role required.'
+
+
+class IsAdminOrTeacherOrParent(_HasMembershipRole):
+    """
+    Student-scoped reads (results, report cards, attendance summary).
+
+    Object scope (assigned class / linked child) is still checked by the
+    view. Using a role permission here means pre-2FA tokens and the admin
+    TOTP gate apply like everywhere else (audit H-4).
+    """
+
+    allowed_roles = (
+        SchoolMembership.Role.ADMIN,
+        SchoolMembership.Role.TEACHER,
+        SchoolMembership.Role.PARENT,
+    )
+    message = 'School admin, teacher, or parent role required.'

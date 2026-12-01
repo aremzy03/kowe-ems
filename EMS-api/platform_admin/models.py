@@ -93,6 +93,8 @@ class WebhookLog(models.Model):
         IGNORED_EVENT = 'ignored_event', 'Ignored event'
         UNKNOWN_SUBACCOUNT = 'unknown_subaccount', 'Unknown subaccount'
         MISSING_REFERENCE = 'missing_reference', 'Missing reference'
+        UNKNOWN_REFERENCE = 'unknown_reference', 'Unknown reference'
+        REJECTED = 'rejected', 'Rejected after verify'
         APPLIED = 'applied', 'Applied'
         ERROR = 'error', 'Error'
 
@@ -152,6 +154,13 @@ class PlatformTransactionLog(models.Model):
     gross_amount = models.DecimalField(max_digits=12, decimal_places=2)
     commission_amount = models.DecimalField(max_digits=12, decimal_places=2)
     net_to_school = models.DecimalField(max_digits=12, decimal_places=2)
+    is_estimated = models.BooleanField(
+        default=True,
+        help_text=(
+            'True when commission was computed from the stored percentage; '
+            'False when taken from Paystack\'s reported split (audit L-5).'
+        ),
+    )
     timestamp = models.DateTimeField(db_index=True)
 
     class Meta:
@@ -184,6 +193,7 @@ class PlatformTransactionLog(models.Model):
         commission_amount,
         net_to_school,
         timestamp,
+        is_estimated=True,
     ):
         """
         Insert-or-ignore in the public schema.
@@ -199,6 +209,7 @@ class PlatformTransactionLog(models.Model):
             'gross_amount': gross_amount,
             'commission_amount': commission_amount,
             'net_to_school': net_to_school,
+            'is_estimated': is_estimated,
             'timestamp': timestamp or dj_tz.now(),
         }
         with schema_context(get_public_schema_name()):

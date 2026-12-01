@@ -49,3 +49,56 @@ def send_staff_invite_email(*, request, invite, school_name: str) -> str:
         fail_silently=False,
     )
     return accept_url
+
+
+def _tenant_origin(request) -> str:
+    tenant = getattr(request, 'tenant', None)
+    if tenant is not None and hasattr(tenant, 'domains'):
+        from platform_admin.tenancy import frontend_origin_for_tenant
+
+        return frontend_origin_for_tenant(tenant)
+    return request.build_absolute_uri('/').rstrip('/')
+
+
+def build_parent_signup_confirm_url(request, token: str) -> str:
+    path = getattr(settings, 'PARENT_SIGNUP_CONFIRM_PATH', '/parents/signup/confirm')
+    if not path.startswith('/'):
+        path = f'/{path}'
+    return f'{_tenant_origin(request)}{path}?token={token}'
+
+
+def send_parent_signup_confirm_email(*, request, email: str, token: str, school_name: str):
+    """Link that proves the parent owns ``email`` (audit C-1)."""
+    url = build_parent_signup_confirm_url(request, token)
+    send_mail(
+        subject=f'Confirm your parent account at {school_name}',
+        message=(
+            f'Someone asked to create a parent account at {school_name} '
+            f'for this email address.\n\n'
+            f'Open this link to confirm and finish signing up:\n\n{url}\n\n'
+            f'If this was not you, ignore this email. No account is created '
+            f'until the link is opened.\n'
+        ),
+        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'webmaster@localhost'),
+        recipient_list=[email],
+        fail_silently=False,
+    )
+    return url
+
+
+def send_parent_signup_existing_member_email(*, request, email: str, school_name: str):
+    """Signup for an email that already belongs to this school: point to login."""
+    origin = _tenant_origin(request)
+    send_mail(
+        subject=f'You already have an account at {school_name}',
+        message=(
+            f'Someone tried to sign up at {school_name} with this email, but '
+            f'it already has an account there.\n\n'
+            f'Log in at {origin}/login. If you forgot your password, use '
+            f'"Forgot password" on that page.\n\n'
+            f'If this was not you, you can ignore this email.\n'
+        ),
+        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'webmaster@localhost'),
+        recipient_list=[email],
+        fail_silently=False,
+    )

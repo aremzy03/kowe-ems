@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -16,14 +15,13 @@ const schema = z.object({
   first_name: z.string().min(1, "First name is required"),
   last_name: z.string().min(1, "Last name is required"),
   email: z.string().email("Enter a valid email"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
 });
 
 type FormValues = z.infer<typeof schema>;
 
 export default function ParentSignupPage() {
-  const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -35,7 +33,6 @@ export default function ParentSignupPage() {
       first_name: "",
       last_name: "",
       email: "",
-      password: "",
     },
   });
 
@@ -43,7 +40,7 @@ export default function ParentSignupPage() {
     setFormError(null);
     try {
       await parentSignup(values);
-      router.push("/login");
+      setSentTo(values.email);
     } catch (err) {
       if (err instanceof ApiRequestError) {
         const mapped = mapDrfErrors(err.data);
@@ -72,9 +69,29 @@ export default function ParentSignupPage() {
         >
           Parent signup
         </h1>
+        {sentTo ? (
+          <div className="mt-6 space-y-3">
+            <p className="text-ink/80">
+              Check <span className="font-semibold">{sentTo}</span> for a link to
+              finish creating your account. The link works for 24 hours.
+            </p>
+            <p className="text-sm text-ink/70">
+              Nothing arrived? Check spam, or{" "}
+              <button
+                type="button"
+                className="font-semibold text-accent-1 underline"
+                onClick={() => setSentTo(null)}
+              >
+                try again
+              </button>
+              .
+            </p>
+          </div>
+        ) : (
+        <>
         <p className="mt-2 text-ink/75">
-          Create an account on this school subdomain, then link your child with a
-          linking code.
+          We&apos;ll email you a link to confirm your address and choose a
+          password. Then link your child with the school&apos;s linking code.
         </p>
 
         <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">
@@ -99,25 +116,15 @@ export default function ParentSignupPage() {
               <p className="mt-1 text-sm text-danger">{errors.email.message}</p>
             ) : null}
           </div>
-          <div>
-            <Label htmlFor="password">Password</Label>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="new-password"
-              {...register("password")}
-            />
-            {errors.password ? (
-              <p className="mt-1 text-sm text-danger">{errors.password.message}</p>
-            ) : null}
-          </div>
           {formError ? (
             <p className="text-sm font-medium text-danger">{formError}</p>
           ) : null}
           <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
-            {isSubmitting ? "Creating…" : "Create account"}
+            {isSubmitting ? "Sending…" : "Email me a link"}
           </Button>
         </form>
+        </>
+        )}
 
         <p className="mt-5 text-center text-sm text-ink/70">
           Already registered?{" "}

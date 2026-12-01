@@ -35,12 +35,24 @@ _PUBLIC_PATH_PREFIXES = (
     '/api/webhooks/',
     '/api/platform/',
     '/api/auth/',
-    '/admin/',
+)
+
+# Pre-login endpoints pick the school from ``X-Tenant-Slug`` only. A stale
+# refresh cookie (path /api/auth/) or Bearer token from another school or
+# the platform app must not decide which school a login, signup, or invite
+# accept runs against (audit M-12).
+_HEADER_ONLY_PATH_PREFIXES = (
+    '/api/auth/login/',
+    '/api/auth/csrf/',
+    '/api/auth/password/reset/',
+    '/api/memberships/parents/signup/',
+    '/api/memberships/invites/accept/',
 )
 
 _MISSING_DETAIL = 'Tenant identification required'
 _UNKNOWN_SLUG_DETAIL = 'Unknown tenant.'
 _INVALID_CLAIM_DETAIL = 'Invalid tenant claim in token.'
+_MISMATCH_DETAIL = 'This session belongs to a different school. Log in again.'
 
 
 def _json_error(detail: str, status: int) -> HttpResponse:
@@ -78,10 +90,20 @@ def _jwt_from_request(request):
     return _decode_untyped(request.COOKIES.get(cookie_name) or '')
 
 
+def _admin_prefix() -> str:
+    return '/' + getattr(settings, 'DJANGO_ADMIN_PATH', 'admin/').strip('/')
+
+
 def _is_public_path(path: str) -> bool:
-    if path == '/admin':
+    admin_prefix = _admin_prefix()
+    # ``/admin`` (no slash) stays public so CommonMiddleware can APPEND_SLASH.
+    if path == admin_prefix or path.startswith(admin_prefix + '/'):
         return True
     return any(path.startswith(prefix) for prefix in _PUBLIC_PATH_PREFIXES)
+
+
+def _is_header_only_path(path: str) -> bool:
+    return any(path.startswith(prefix) for prefix in _HEADER_ONLY_PATH_PREFIXES)
 
 
 class HeaderTenantMiddleware:
@@ -107,11 +129,24 @@ class HeaderTenantMiddleware:
             self._bind_public_tenant(request)
             return self.get_response(request)
 
-        jwt = _jwt_from_request(request)
+        slug = normalize_tenant_slug(
+            request.headers.get(TENANT_SLUG_HEADER)
+            or request.META.get('HTTP_X_TENANT_SLUG')
+        )
+        slug_tenant = None
+        if slug:
+            slug_tenant = resolve_tenant_from_slug(slug)
+            if slug_tenant is None:
+                return _json_error(_UNKNOWN_SLUG_DETAIL, 400)
+
+        jwt = None if _is_header_only_path(request.path) else _jwt_from_request(request)
         if jwt is not None:
             claim = jwt.get('tenant_schema')
             if not claim:
                 return _json_error(_INVALID_CLAIM_DETAIL, 401)
+            # Token and header must agree when both are sent (audit M-12).
+            if slug_tenant is not None and slug_tenant.schema_name != claim:
+                return _json_error(_MISMATCH_DETAIL, 401)
             if is_public_schema_name(claim):
                 self._bind_public_tenant(request)
                 return self.get_response(request)
@@ -121,15 +156,8 @@ class HeaderTenantMiddleware:
             self._activate_tenant(request, tenant)
             return self.get_response(request)
 
-        slug = normalize_tenant_slug(
-            request.headers.get(TENANT_SLUG_HEADER)
-            or request.META.get('HTTP_X_TENANT_SLUG')
-        )
-        if slug:
-            tenant = resolve_tenant_from_slug(slug)
-            if tenant is None:
-                return _json_error(_UNKNOWN_SLUG_DETAIL, 400)
-            self._activate_tenant(request, tenant)
+        if slug_tenant is not None:
+            self._activate_tenant(request, slug_tenant)
             return self.get_response(request)
 
         if _is_public_path(request.path):

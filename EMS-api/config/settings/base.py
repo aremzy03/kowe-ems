@@ -72,6 +72,8 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    # Marks request.user.is_verified() for the OTP-protected Django admin.
+    'django_otp.middleware.OTPMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -192,21 +194,60 @@ CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[])
 # Not applied globally — views set throttle_classes=[AuthEndpointThrottle].
 AUTH_THROTTLE_RATE = env('AUTH_THROTTLE_RATE', default='5/min')
 
+# Number of trusted reverse proxies in front of gunicorn (Traefik, plus
+# Cloudflare if used). DRF throttles read the client IP from that position
+# in X-Forwarded-For. Unset = use REMOTE_ADDR only, so a client cannot
+# pick its own throttle bucket by sending a fake header (audit H-2).
+NUM_PROXIES = env.int('NUM_PROXIES', default=None)
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        # Rejects pre-2FA tokens except on views that opt in (audit H-4).
+        'accounts.authentication.EMSJWTAuthentication',
     ),
     # SessionAuthentication is omitted on purpose: it would CSRF-check
     # session-authenticated requests. Bearer JWT APIs stay CSRF-exempt.
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
+    'DEFAULT_THROTTLE_CLASSES': (
+        'accounts.throttles.ClientIPAnonRateThrottle',
+        'accounts.throttles.ClientIPUserRateThrottle',
+    ),
     'DEFAULT_THROTTLE_RATES': {
         'auth': AUTH_THROTTLE_RATE,
+        'anon': env('ANON_THROTTLE_RATE', default='120/min'),
+        'user': env('USER_THROTTLE_RATE', default='600/min'),
+        'payment_init': env('PAYMENT_INIT_THROTTLE_RATE', default='10/min'),
+        'linking_code': env('LINKING_CODE_THROTTLE_RATE', default='10/hour'),
+        'report_card': env('REPORT_CARD_THROTTLE_RATE', default='30/min'),
     },
+    'NUM_PROXIES': NUM_PROXIES,
+    # Every list is capped (audit M-10). Responses are
+    # {count, next, previous, results}; ``?page=`` / ``?page_size=``.
+    'DEFAULT_PAGINATION_CLASS': 'config.pagination.StandardPagination',
+}
+
+API_PAGE_SIZE = env.int('API_PAGE_SIZE', default=200)
+API_MAX_PAGE_SIZE = env.int('API_MAX_PAGE_SIZE', default=1000)
+
+# Per-account login lockout (audit H-2). See accounts.lockout.
+LOGIN_MAX_FAILURES = env.int('LOGIN_MAX_FAILURES', default=10)
+LOGIN_LOCKOUT_SECONDS = env.int('LOGIN_LOCKOUT_SECONDS', default=900)
+
+# Throttle counters and the login lockout live in the cache. Local and test
+# use per-process memory; production overrides this with Redis so every
+# gunicorn worker shares one counter.
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'ems-default',
+    }
 }
 
 SIMPLE_JWT = {
+    # Separate from SECRET_KEY so either can be rotated on its own (audit L-3).
+    'SIGNING_KEY': env('JWT_SIGNING_KEY', default='') or SECRET_KEY,
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
     'ROTATE_REFRESH_TOKENS': True,
@@ -253,6 +294,21 @@ EMAIL_BACKEND = env(
 STAFF_INVITE_EXPIRY_DAYS = env.int('STAFF_INVITE_EXPIRY_DAYS', default=7)
 # Frontend path on the school subdomain; email link is {frontend-origin}{path}?token=...
 STAFF_INVITE_ACCEPT_PATH = env('STAFF_INVITE_ACCEPT_PATH', default='/accept-invite')
+# Parent self-signup is confirmed by an emailed link (audit C-1).
+PARENT_SIGNUP_CONFIRM_PATH = env(
+    'PARENT_SIGNUP_CONFIRM_PATH', default='/parents/signup/confirm',
+)
+PARENT_SIGNUP_TOKEN_MAX_AGE = env.int(
+    'PARENT_SIGNUP_TOKEN_MAX_AGE', default=60 * 60 * 24,
+)
+PASSWORD_RESET_CONFIRM_PATH = env(
+    'PASSWORD_RESET_CONFIRM_PATH', default='/reset-password',
+)
+# Origin of the platform operator app (password reset links on the public
+# schema). School links use TENANT_FRONTEND_ORIGIN_TEMPLATE.
+PLATFORM_FRONTEND_ORIGIN = env('PLATFORM_FRONTEND_ORIGIN', default='')
+# Unused student linking codes stop working after this many days (audit M-8).
+LINKING_CODE_EXPIRY_DAYS = env.int('LINKING_CODE_EXPIRY_DAYS', default=30)
 # Invite / signup links point at the SPA, not the API host.
 # Template may use {slug} (first Domain label) and {domain} (full Domain.domain).
 TENANT_FRONTEND_ORIGIN_TEMPLATE = env('TENANT_FRONTEND_ORIGIN_TEMPLATE', default='')
@@ -281,10 +337,32 @@ WHATSAPP_PAIR_INTERVAL_SECONDS = env.int(
 # --- Two-factor auth (TOTP via django-otp) ---
 # Short-lived JWT after password for admin/bursar until TOTP succeeds.
 # Claim ``ems_purpose=pre_2fa``; full access/refresh tokens are not issued yet.
-# Off for now so school admin/bursar get a normal login. Set true to re-enable
-# login challenge + confirmed-TOTP gates on admin/bursar endpoints.
+# Covers school admin, bursar, and platform admin. Off by default for local
+# development only; config.settings.production forces it on (audit H-1).
 REQUIRE_ADMIN_2FA = env.bool('REQUIRE_ADMIN_2FA', default=False)
 PRE_2FA_TOKEN_LIFETIME = timedelta(minutes=env.int('PRE_2FA_TOKEN_MINUTES', default=10))
 TOTP_DEVICE_NAME = 'default'
 # Issuer shown in authenticator apps (otpauth label).
 OTP_TOTP_ISSUER = env('OTP_TOTP_ISSUER', default='EMS')
+
+# --- Django admin (audit M-11) ---
+# Path is configurable so production can move it off the obvious /admin/.
+# ADMIN_REQUIRE_OTP wraps the admin site in django_otp's OTPAdminSite, so a
+# superuser needs a confirmed TOTP device as well as a password.
+DJANGO_ADMIN_PATH = env('DJANGO_ADMIN_PATH', default='admin/').strip('/') + '/'
+ADMIN_REQUIRE_OTP = env.bool('ADMIN_REQUIRE_OTP', default=False)
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'plain': {'format': '%(asctime)s %(levelname)s %(name)s %(message)s'},
+    },
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler', 'formatter': 'plain'},
+    },
+    'root': {'handlers': ['console'], 'level': env('LOG_LEVEL', default='INFO')},
+    'loggers': {
+        'django.security': {'handlers': ['console'], 'level': 'WARNING', 'propagate': False},
+    },
+}

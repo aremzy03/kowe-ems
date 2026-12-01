@@ -81,7 +81,8 @@ class StaffDirectoryAndInviteInboxTests(TenantTestCase):
     def test_admin_list_excludes_parents_by_default(self):
         response = self._as(self.admin).get(MEMBERS_URL)
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-        emails = {row['email'] for row in response.data}
+        rows = response.data['results']
+        emails = {row['email'] for row in rows}
         self.assertEqual(
             emails,
             {
@@ -92,7 +93,7 @@ class StaffDirectoryAndInviteInboxTests(TenantTestCase):
         )
         self.assertNotIn('parent-dir@example.com', emails)
         teacher_row = next(
-            row for row in response.data if row['email'] == 'teacher-dir@example.com'
+            row for row in rows if row['email'] == 'teacher-dir@example.com'
         )
         self.assertEqual(str(teacher_row['user']), str(self.teacher.pk))
         self.assertEqual(teacher_row['first_name'], 'Tunde')
@@ -103,7 +104,7 @@ class StaffDirectoryAndInviteInboxTests(TenantTestCase):
     def test_role_filter_can_list_parents(self):
         response = self._as(self.admin).get(MEMBERS_URL, {'role': 'parent'})
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-        emails = {row['email'] for row in response.data}
+        emails = {row['email'] for row in response.data['results']}
         self.assertEqual(emails, {'parent-dir@example.com'})
 
     def test_non_admin_cannot_list_or_patch_members(self):
@@ -200,7 +201,8 @@ class StaffDirectoryAndInviteInboxTests(TenantTestCase):
         self.assertEqual(created.status_code, status.HTTP_201_CREATED, created.data)
         self.assertEqual(created.data['status'], StaffInvite.Status.PENDING)
         self.assertNotIn('token', created.data)
-        self.assertIn('accept_url', created.data)
+        # The accept URL carries the token; it is only echoed in DEBUG (M-1).
+        self.assertNotIn('accept_url', created.data)
         invite_id = created.data['id']
 
         StaffInvite.objects.create(
@@ -212,10 +214,11 @@ class StaffDirectoryAndInviteInboxTests(TenantTestCase):
 
         listed = self._as(self.admin).get(INVITES_URL)
         self.assertEqual(listed.status_code, status.HTTP_200_OK, listed.data)
-        emails = {row['email'] for row in listed.data}
+        rows = listed.data['results']
+        emails = {row['email'] for row in rows}
         self.assertEqual(emails, {'new.teacher@example.com'})
-        self.assertTrue(all('token' not in row for row in listed.data))
-        self.assertTrue(all('accept_url' not in row for row in listed.data))
+        self.assertTrue(all('token' not in row for row in rows))
+        self.assertTrue(all('accept_url' not in row for row in rows))
 
         retrieved = self._as(self.admin).get(f'{INVITES_URL}{invite_id}/')
         self.assertEqual(retrieved.status_code, status.HTTP_200_OK, retrieved.data)
@@ -268,7 +271,7 @@ class StaffDirectoryAndInviteInboxTests(TenantTestCase):
         )
         listed = self._as(self.admin).get(INVITES_URL)
         self.assertEqual(listed.status_code, status.HTTP_200_OK, listed.data)
-        self.assertEqual(listed.data, [])
+        self.assertEqual(listed.data['results'], [])
         invite.refresh_from_db()
         self.assertEqual(invite.status, StaffInvite.Status.EXPIRED)
 

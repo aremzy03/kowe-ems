@@ -78,8 +78,9 @@ function InviteAcceptForm() {
           Accept invite
         </h1>
         <p className="mt-2 text-ink/75">
-          Set your name and password. Tenant is taken from this subdomain — not
-          the invite token.
+          Set your name and password. If this email already has a Kowe account
+          (for example at another school), enter that account&apos;s current
+          password instead.
         </p>
 
         <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">

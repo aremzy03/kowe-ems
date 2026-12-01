@@ -24,6 +24,24 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 
 `communications` is no longer an empty app.
 
+## Security audit fixes (2026-11-30)
+
+Every finding in `SECURITY_AUDIT.md` has a code fix on branch `security/audit-fixes`. `python -m pytest`: **345 passed**, 4 subtests (49 new or rewritten, most in `platform_admin/test_security_audit.py`). Migrations `academics.0007`, `finance.0006`, `platform_admin.0004` are **not yet applied** to the local Postgres. `finance.0006` drops `SchoolPaymentAccount.account_number`; existing rows keep no last-4 digits (data is disposable).
+
+API contract changes the frontends must follow:
+
+- Parent signup is two steps. `POST /api/memberships/parents/signup/ {email, first_name?, last_name?}` returns **202** and emails a link; `POST …/parents/signup/confirm/ {token, password?}` creates the account. `confirm_url` is echoed only when `DEBUG`.
+- Staff invite accept for an email that already has an account requires that account's current `password`. A deactivated member can be re-invited.
+- `accept_url` is returned on invite create only when `DEBUG`.
+- `POST /api/finance/payment-account/` is school-admin only and needs `totp_code` (confirmed device, even when `REQUIRE_ADMIN_2FA` is off). The account is stored `is_active=false`, `approval_status=pending_approval` until a platform admin approves it (`/api/platform/payment-accounts/…/approve|reject/` or `manage.py approve_payment_account`). Only the last four digits of the account number are stored.
+- All DRF ViewSet lists and the staff invoice / payment / parent invoice lists are paginated: `{count, next, previous, results}`, `?page_size=` up to 1000 (default 200).
+- Parent invoice payments no longer include staff IDs, emails, or notes.
+- New: password reset/change (`/api/auth/password/…`), manual payment `idempotency_key` and `POST /api/finance/payments/{id}/reverse/` (admin), `GET /api/finance/audit-logs/`, `POST /api/assessment/results/unpublish/` (admin). Published results block score entry, recompute, and teacher remarks.
+- A Bearer token whose school differs from `X-Tenant-Slug` is 401. Login, signup, and invite accept ignore the refresh cookie and use the header only.
+- Pre-2FA tokens are rejected everywhere except 2FA enroll / enroll-confirm. Platform admins go through the same TOTP flow as school admins when 2FA is on.
+
+Production settings now force `REQUIRE_ADMIN_2FA` and OTP on the Django admin, require `JWT_SIGNING_KEY`, use Redis for throttles and the login lockout, trust `X-Forwarded-For` through `NUM_PROXIES` (default 1) only, and set HSTS. New env vars are listed in `.env.example`.
+
 ## Finance billing (2026-11-11)
 
 Migration `finance.0005_schoolwide_fees_and_combined_checkout` is applied on the app database (public schema and each tenant schema).

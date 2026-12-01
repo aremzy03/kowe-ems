@@ -137,7 +137,7 @@ class GuardianLinkAndCodeTests(TenantTestCase):
 
         listed = self._as(self.admin).get(GUARDIANS_URL)
         self.assertEqual(listed.status_code, status.HTTP_200_OK, listed.data)
-        self.assertEqual(len(listed.data), 1)
+        self.assertEqual(len(listed.data['results']), 1)
 
         patched = self._as(self.admin).patch(
             f'{GUARDIANS_URL}{guardian_id}/',
@@ -200,10 +200,10 @@ class GuardianLinkAndCodeTests(TenantTestCase):
 
         filtered = self._as(self.admin).get(LINKS_URL, {'student': str(student_a.pk)})
         self.assertEqual(filtered.status_code, status.HTTP_200_OK, filtered.data)
-        self.assertEqual(len(filtered.data), 1)
-        self.assertEqual(filtered.data[0]['id'], str(link_a.pk))
-        self.assertEqual(filtered.data[0]['guardian_full_name'], 'Ifeanyi Okeke')
-        self.assertEqual(filtered.data[0]['guardian_phone_number'], '+2348022222222')
+        self.assertEqual(len(filtered.data['results']), 1)
+        self.assertEqual(filtered.data['results'][0]['id'], str(link_a.pk))
+        self.assertEqual(filtered.data['results'][0]['guardian_full_name'], 'Ifeanyi Okeke')
+        self.assertEqual(filtered.data['results'][0]['guardian_phone_number'], '+2348022222222')
 
         duplicate = self._as(self.admin).post(
             LINKS_URL,
@@ -277,7 +277,7 @@ class GuardianLinkAndCodeTests(TenantTestCase):
 
         listed = self._as(self.admin).get(STUDENTS_URL)
         self.assertEqual(listed.status_code, status.HTTP_200_OK, listed.data)
-        row = next(item for item in listed.data if item['id'] == created.data['id'])
+        row = next(item for item in listed.data['results'] if item['id'] == created.data['id'])
         self.assertEqual(row['linking_code'], created.data['linking_code'])
         self.assertNotIn('guardian_links', row)
 
@@ -313,7 +313,7 @@ class GuardianLinkAndCodeTests(TenantTestCase):
         self.assertEqual(unused.get().code, new_code)
 
         listed = self._as(self.admin).get(STUDENTS_URL)
-        row = next(item for item in listed.data if item['id'] == str(student.pk))
+        row = next(item for item in listed.data['results'] if item['id'] == str(student.pk))
         self.assertEqual(row['linking_code'], new_code)
 
         rejected = self._as(self.parent).post(
@@ -344,7 +344,7 @@ class GuardianLinkAndCodeTests(TenantTestCase):
         self.assertIsNone(self._unused_code(student))
 
         listed = self._as(self.admin).get(STUDENTS_URL)
-        row = next(item for item in listed.data if item['id'] == str(student.pk))
+        row = next(item for item in listed.data['results'] if item['id'] == str(student.pk))
         self.assertIsNone(row['linking_code'])
 
         regenerated = self._as(self.admin).post(

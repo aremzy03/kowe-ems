@@ -1,0 +1,36 @@
+meta {
+  name: 01b Confirm Parent Signup
+  type: http
+  seq: 2
+  tags: [
+    parents
+    smoke
+    phase1
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/memberships/parents/signup/confirm/
+  body: json
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "token": "{{parentSignupToken}}",
+    "password": "{{parentPassword}}"
+  }
+}
+
+assert {
+  res.status: eq 201
+  res.body.detail: eq Parent account created.
+  res.body.membership.role: eq parent
+  res.body.created_user: eq true
+}

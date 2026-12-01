@@ -5,6 +5,7 @@ from rest_framework import serializers
 from academics.models import ClassLevel, Term
 from finance.models import (
     FeeStructure,
+    FinanceAuditLog,
     Invoice,
     InvoiceLineItem,
     Payment,
@@ -24,12 +25,13 @@ def _money_as_api_string(value):
 
 class SchoolPaymentAccountSerializer(serializers.ModelSerializer):
     """
-    Read serializer. ``account_number`` is ALWAYS masked (last 4 digits) —
-    the full number exists only for server-side gateway calls and must never
-    be exposed through the API.
+    Read serializer. ``account_number`` is the masked last four digits; the
+    full number is never stored. ``approval_status`` is ``pending_approval``
+    until a platform admin approves the account (audit C-2).
     """
 
     account_number = serializers.SerializerMethodField()
+    approval_status = serializers.CharField(read_only=True)
 
     class Meta:
         model = SchoolPaymentAccount
@@ -44,6 +46,8 @@ class SchoolPaymentAccountSerializer(serializers.ModelSerializer):
             'platform_commission_pct',
             'is_verified',
             'is_active',
+            'approval_status',
+            'approved_at',
             'created_at',
         ]
         read_only_fields = fields
@@ -70,6 +74,12 @@ class PaymentAccountOnboardSerializer(serializers.Serializer):
         required=False,
         allow_blank=True,
         help_text='Optional confirmation; must match the bank-resolved name.',
+    )
+    totp_code = serializers.CharField(
+        min_length=6,
+        max_length=8,
+        trim_whitespace=True,
+        help_text='Current code from the admin\'s authenticator app (step-up).',
     )
 
     def validate_account_number(self, value):
@@ -178,6 +188,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
     line_items = InvoiceLineItemSerializer(many=True, read_only=True)
     amount_paid = serializers.SerializerMethodField()
     outstanding_amount = serializers.SerializerMethodField()
+    overpaid_amount = serializers.SerializerMethodField()
 
     class Meta:
         model = Invoice
@@ -192,6 +203,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
             'total_amount',
             'amount_paid',
             'outstanding_amount',
+            'overpaid_amount',
             'status',
             'line_items',
             'created_at',
@@ -200,6 +212,15 @@ class InvoiceSerializer(serializers.ModelSerializer):
 
     def get_student_name(self, obj):
         return f'{obj.student.last_name}, {obj.student.first_name}'
+
+    def _paid(self, obj):
+        if hasattr(obj, 'amount_paid_total'):
+            return obj.amount_paid_total
+        return successful_paid_total(obj)
+
+    def get_overpaid_amount(self, obj):
+        excess = self._paid(obj) - obj.total_amount
+        return _money_as_api_string(excess if excess > 0 else Decimal('0.00'))
 
     def get_amount_paid(self, obj):
         # Prefer the list-view annotation to avoid N+1; fall back to a query.
@@ -232,6 +253,9 @@ class InvoiceGenerateSerializer(serializers.Serializer):
         allow_null=True,
     )
     term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.all())
+
+
+MAX_COMBINED_INVOICES = 20
 
 
 class InitializePaymentSerializer(serializers.Serializer):
@@ -298,6 +322,14 @@ class InitializePaymentSerializer(serializers.Serializer):
                         )
                     }
                 )
+            if len(invoices) > MAX_COMBINED_INVOICES:
+                raise serializers.ValidationError(
+                    {
+                        'invoices': (
+                            f'Pay at most {MAX_COMBINED_INVOICES} invoices in one checkout.'
+                        )
+                    }
+                )
         return attrs
 
 
@@ -328,6 +360,16 @@ class RecordManualPaymentSerializer(serializers.Serializer):
         default='',
         max_length=2000,
     )
+    idempotency_key = serializers.CharField(
+        required=False,
+        allow_blank=False,
+        max_length=64,
+        help_text='Client-generated key; resending it returns the first recording.',
+    )
+
+
+class ReversePaymentSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=2000)
 
 
 class InvoiceNestedPaymentSerializer(serializers.ModelSerializer):
@@ -356,6 +398,9 @@ class InvoiceNestedPaymentSerializer(serializers.ModelSerializer):
             'recorded_by',
             'recorded_by_email',
             'notes',
+            'overpayment_amount',
+            'reversed_at',
+            'reversal_reason',
             'paid_at',
             'created_at',
         )
@@ -409,3 +454,57 @@ class InvoiceDetailSerializer(InvoiceSerializer):
     class Meta(InvoiceSerializer.Meta):
         fields = InvoiceSerializer.Meta.fields + ('payments',)
         read_only_fields = fields
+
+
+
+class ParentPaymentSerializer(serializers.ModelSerializer):
+    """
+    Payment row as a parent sees it (audit M-6).
+
+    No staff user IDs or emails, no internal bursar notes, no other
+    guardian's email.
+    """
+
+    class Meta:
+        model = Payment
+        fields = (
+            'id',
+            'amount',
+            'reference',
+            'status',
+            'gateway',
+            'method',
+            'paid_at',
+            'created_at',
+        )
+        read_only_fields = fields
+
+
+class ParentInvoiceSerializer(InvoiceSerializer):
+    payments = ParentPaymentSerializer(many=True, read_only=True)
+
+    class Meta(InvoiceSerializer.Meta):
+        fields = InvoiceSerializer.Meta.fields + ('payments',)
+        read_only_fields = fields
+
+
+class FinanceAuditLogSerializer(serializers.ModelSerializer):
+    actor_email = serializers.SerializerMethodField()
+
+    class Meta:
+        model = FinanceAuditLog
+        fields = (
+            'id',
+            'action',
+            'actor',
+            'actor_email',
+            'invoice_id',
+            'payment_id',
+            'amount',
+            'details',
+            'created_at',
+        )
+        read_only_fields = fields
+
+    def get_actor_email(self, obj):
+        return obj.actor.email if obj.actor_id else None

@@ -22,14 +22,16 @@ def would_remove_last_active_admin(membership, *, new_role=None, new_is_active=N
     is_active = membership.is_active if new_is_active is None else new_is_active
     if role == SchoolMembership.Role.ADMIN and is_active:
         return False
-    return not (
-        SchoolMembership.objects.filter(
-            role=SchoolMembership.Role.ADMIN,
-            is_active=True,
-        )
+    # Lock the active admin rows so two concurrent demotions cannot both
+    # see "another admin exists" and leave the school with none (audit L-7).
+    # Callers run inside transaction.atomic.
+    other_admins = list(
+        SchoolMembership.objects.select_for_update()
+        .filter(role=SchoolMembership.Role.ADMIN, is_active=True)
         .exclude(pk=membership.pk)
-        .exists()
+        .values_list('pk', flat=True)
     )
+    return not other_admins
 
 
 class SchoolMembershipSerializer(serializers.ModelSerializer):
@@ -65,6 +67,17 @@ class SchoolMembershipSerializer(serializers.ModelSerializer):
         )
 
     def validate(self, attrs):
+        if self.instance is not None and 'role' in attrs:
+            parent = SchoolMembership.Role.PARENT
+            if (self.instance.role == parent) != (attrs['role'] == parent):
+                raise serializers.ValidationError(
+                    {
+                        'role': (
+                            'Parent and staff accounts are onboarded differently. '
+                            'Send a staff invite instead of changing this role.'
+                        )
+                    }
+                )
         if self.instance is not None and would_remove_last_active_admin(
             self.instance,
             new_role=attrs.get('role'),
@@ -160,7 +173,25 @@ class StaffInviteAcceptSerializer(serializers.Serializer):
                 )
             validate_password(password, user=User(email=invite.email))
         else:
-            if SchoolMembership.objects.filter(user=user).exists():
+            # The account already exists. The token proves access to the
+            # inbox, but staff roles also require the account's password, so
+            # an invite cannot hand a role to whoever controls the account
+            # under a different password (audit C-1).
+            password = attrs.get('password')
+            if not password or not user.check_password(password):
+                raise serializers.ValidationError(
+                    {
+                        'password': (
+                            'This email already has an account. Enter its '
+                            'current password to accept.'
+                        )
+                    }
+                )
+            if not user.is_active:
+                raise serializers.ValidationError(
+                    {'token': 'This account is disabled. Contact the school.'}
+                )
+            if SchoolMembership.objects.filter(user=user, is_active=True).exists():
                 raise serializers.ValidationError(
                     {
                         'token': (
@@ -198,7 +229,7 @@ class StaffInviteAcceptSerializer(serializers.Serializer):
             created_user = True
         else:
             user = existing_user
-            if SchoolMembership.objects.filter(user=user).exists():
+            if SchoolMembership.objects.filter(user=user, is_active=True).exists():
                 raise serializers.ValidationError(
                     {
                         'token': (
@@ -218,10 +249,11 @@ class StaffInviteAcceptSerializer(serializers.Serializer):
             if updates:
                 user.save(update_fields=updates)
 
-        membership = SchoolMembership.objects.create(
+        # A deactivated former member is re-activated with the invited role
+        # (one membership row per user per school).
+        membership, _created = SchoolMembership.objects.update_or_create(
             user=user,
-            role=invite.role,
-            is_active=True,
+            defaults={'role': invite.role, 'is_active': True},
         )
 
         invite.status = StaffInvite.Status.ACCEPTED
@@ -236,59 +268,112 @@ class StaffInviteAcceptSerializer(serializers.Serializer):
         }
 
 
+PARENT_SIGNUP_SALT = 'memberships.parent-signup'
+
+
+def make_parent_signup_token(*, email, schema_name, first_name='', last_name=''):
+    from django.core import signing
+
+    return signing.dumps(
+        {'e': email, 's': schema_name, 'f': first_name, 'l': last_name},
+        salt=PARENT_SIGNUP_SALT,
+        compress=True,
+    )
+
+
 class ParentSignupSerializer(serializers.Serializer):
     """
-    Public parent self-signup for the current tenant (``X-Tenant-Slug``).
+    Step 1 of parent self-signup (audit C-1 / H-3).
 
-    Creates a shared User when needed and a tenant SchoolMembership with
-    role=parent. Does not link any students — that requires linking-code
-    redemption in academics.
+    Takes the email (and optional names) only. Nothing is created and no
+    password is checked here: the view emails a signed confirmation link
+    to the address, and the response is the same whether or not the email
+    already has an account. Step 2 is ``ParentSignupConfirmSerializer``.
     """
 
     email = serializers.EmailField()
-    password = serializers.CharField(write_only=True)
-    first_name = serializers.CharField(required=False, allow_blank=True, default='')
-    last_name = serializers.CharField(required=False, allow_blank=True, default='')
+    first_name = serializers.CharField(
+        required=False, allow_blank=True, default='', max_length=150,
+    )
+    last_name = serializers.CharField(
+        required=False, allow_blank=True, default='', max_length=150,
+    )
 
     def validate_email(self, value):
-        return User.objects.normalize_email(value)
+        return User.objects.normalize_email(value).strip()
 
     def validate(self, attrs):
         if connection.schema_name == get_public_schema_name():
             raise serializers.ValidationError(
                 'Parent signup requires a school tenant (X-Tenant-Slug).'
             )
+        return attrs
 
-        email = attrs['email']
-        password = attrs['password']
+
+class ParentSignupConfirmSerializer(serializers.Serializer):
+    """
+    Step 2: the emailed token proves the caller owns the email.
+
+    New email: ``password`` is required and becomes the account password.
+    Existing account (e.g. a parent at another school): the token alone
+    attaches a parent membership here; the existing password is unchanged.
+    """
+
+    token = serializers.CharField()
+    password = serializers.CharField(write_only=True, required=False, allow_blank=False)
+    first_name = serializers.CharField(
+        required=False, allow_blank=True, max_length=150,
+    )
+    last_name = serializers.CharField(
+        required=False, allow_blank=True, max_length=150,
+    )
+
+    def validate(self, attrs):
+        from django.conf import settings
+        from django.core import signing
+
+        invalid = serializers.ValidationError(
+            {'token': 'This confirmation link is invalid or has expired.'}
+        )
+        try:
+            payload = signing.loads(
+                attrs['token'],
+                salt=PARENT_SIGNUP_SALT,
+                max_age=getattr(settings, 'PARENT_SIGNUP_TOKEN_MAX_AGE', 86400),
+            )
+        except signing.BadSignature:
+            raise invalid
+        if not isinstance(payload, dict) or payload.get('s') != connection.schema_name:
+            raise invalid
+        email = payload.get('e') or ''
+        if not email:
+            raise invalid
+
         existing = User.objects.filter(email__iexact=email).first()
-
         if existing is not None:
+            if not existing.is_active:
+                raise invalid
             if SchoolMembership.objects.filter(user=existing).exists():
                 raise serializers.ValidationError(
                     {
-                        'email': (
+                        'token': (
                             'This email already has a membership at this school. '
                             'Please log in instead.'
                         )
                     }
                 )
-            # Existing shared User (e.g. parent at another school): require the
-            # correct password before attaching a parent membership here.
-            if not existing.check_password(password):
-                raise serializers.ValidationError(
-                    {
-                        'password': (
-                            'Incorrect password for an existing account. '
-                            'Log in, or use the password for this email.'
-                        )
-                    }
-                )
-            attrs['existing_user'] = existing
         else:
+            password = attrs.get('password')
+            if not password:
+                raise serializers.ValidationError(
+                    {'password': 'Choose a password to finish creating your account.'}
+                )
             validate_password(password, user=User(email=email))
-            attrs['existing_user'] = None
 
+        attrs['email'] = email
+        attrs['existing_user'] = existing
+        attrs.setdefault('first_name', payload.get('f') or '')
+        attrs.setdefault('last_name', payload.get('l') or '')
         return attrs
 
     @transaction.atomic
@@ -309,7 +394,7 @@ class ParentSignupSerializer(serializers.Serializer):
             if SchoolMembership.objects.filter(user=user).exists():
                 raise serializers.ValidationError(
                     {
-                        'email': (
+                        'token': (
                             'This email already has a membership at this school. '
                             'Please log in instead.'
                         )

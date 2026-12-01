@@ -1,12 +1,14 @@
 """Assessment API: CA components, scores, term results, broadsheet, report cards."""
 
+import re
+import uuid
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from django.http import HttpResponse
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -38,13 +40,16 @@ from assessment.serializers import (
     SetSchemeSerializer,
     StudentTermResultsQuerySerializer,
     TermResultRemarksSerializer,
+    UnpublishClassResultsSerializer,
     TermResultSerializer,
     TermResultSummarySerializer,
 )
 from assessment.services import assignment_scope_for_score
 from memberships.models import SchoolMembership
+from accounts.throttles import ReportCardThrottle
 from memberships.permissions import (
     IsAdminOrTeacher,
+    IsAdminOrTeacherOrParent,
     IsSchoolAdmin,
     IsTeacher,
     resolve_request_membership,
@@ -67,6 +72,23 @@ def _unpublished_parent_results_payload(student, term):
         'is_published': False,
         'detail': RESULTS_NOT_PUBLISHED_DETAIL,
     }
+
+
+def _filter_uuid_params(queryset, params, mapping):
+    """
+    Apply ``?param=<uuid>`` filters. A malformed value matches nothing
+    instead of raising a 500 from the ORM (audit L-1).
+    """
+    for param, field in mapping:
+        raw = params.get(param)
+        if not raw:
+            continue
+        try:
+            value = uuid.UUID(str(raw).strip())
+        except (ValueError, TypeError, AttributeError):
+            return queryset.none()
+        queryset = queryset.filter(**{field: value})
+    return queryset
 
 
 def filter_components_for_teacher(queryset, user):
@@ -154,17 +176,11 @@ class AssessmentComponentViewSet(viewsets.ModelViewSet):
     permission_classes = [IsSchoolAdmin]
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        subject = self.request.query_params.get('subject')
-        class_level = self.request.query_params.get('class_level')
-        term = self.request.query_params.get('term')
-        if subject:
-            qs = qs.filter(subject_id=subject)
-        if class_level:
-            qs = qs.filter(class_level_id=class_level)
-        if term:
-            qs = qs.filter(term_id=term)
-        return qs
+        return _filter_uuid_params(
+            super().get_queryset(),
+            self.request.query_params,
+            (('subject', 'subject_id'), ('class_level', 'class_level_id'), ('term', 'term_id')),
+        )
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -246,15 +262,11 @@ class MyAssessmentComponentsView(APIView):
         )
 
         # Optional narrowing filters (must still be within assignment scope).
-        subject = request.query_params.get('subject')
-        class_level = request.query_params.get('class_level')
-        term = request.query_params.get('term')
-        if subject:
-            qs = qs.filter(subject_id=subject)
-        if class_level:
-            qs = qs.filter(class_level_id=class_level)
-        if term:
-            qs = qs.filter(term_id=term)
+        qs = _filter_uuid_params(
+            qs,
+            request.query_params,
+            (('subject', 'subject_id'), ('class_level', 'class_level_id'), ('term', 'term_id')),
+        )
 
         qs = qs.order_by(
             'term__start_date',
@@ -349,14 +361,14 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     ).all()
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        student = self.request.query_params.get('student')
-        component = self.request.query_params.get('assessment_component')
-        if student:
-            qs = qs.filter(student_id=student)
-        if component:
-            qs = qs.filter(assessment_component_id=component)
-        return qs
+        return _filter_uuid_params(
+            super().get_queryset(),
+            self.request.query_params,
+            (
+                ('student', 'student_id'),
+                ('assessment_component', 'assessment_component_id'),
+            ),
+        )
 
 
 class RecomputeClassResultsView(APIView):
@@ -440,6 +452,32 @@ class PublishClassResultsView(APIView):
         )
 
 
+class UnpublishClassResultsView(APIView):
+    """
+    POST /api/assessment/results/unpublish/  {class_level, arm, term}
+
+    Admin-only. Reopens a published class so scores and ranks can be
+    corrected; parents stop seeing results until it is published again.
+    """
+
+    permission_classes = [IsSchoolAdmin]
+
+    def post(self, request, *args, **kwargs):
+        serializer = UnpublishClassResultsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = serializer.save()
+        return Response(
+            {
+                'detail': 'Results unpublished.',
+                'class_level': str(result['class_level_id']),
+                'arm': str(result['arm_id']),
+                'term': str(result['term_id']),
+                'unpublished_count': result['unpublished_count'],
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 class StudentTermResultsView(APIView):
     """
     GET /api/assessment/results/student/?student=<uuid>&term=<uuid>
@@ -453,18 +491,10 @@ class StudentTermResultsView(APIView):
     Admin and teacher reads include unpublished results.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAdminOrTeacherOrParent]
 
     def get(self, request, *args, **kwargs):
         membership = resolve_request_membership(request)
-        if membership is None:
-            raise ValidationError('Active membership at this school is required.')
-        if membership.role not in (
-            SchoolMembership.Role.ADMIN,
-            SchoolMembership.Role.TEACHER,
-            SchoolMembership.Role.PARENT,
-        ):
-            raise ValidationError('You do not have permission to view these results.')
 
         query = StudentTermResultsQuerySerializer(
             data={
@@ -597,20 +627,11 @@ class ReportCardPDFView(APIView):
     "Attendance data not available" rather than zeros.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAdminOrTeacherOrParent]
+    throttle_classes = [ReportCardThrottle]
 
     def get(self, request, *args, **kwargs):
         membership = resolve_request_membership(request)
-        if membership is None:
-            raise ValidationError('Active membership at this school is required.')
-        if membership.role not in (
-            SchoolMembership.Role.ADMIN,
-            SchoolMembership.Role.TEACHER,
-            SchoolMembership.Role.PARENT,
-        ):
-            raise ValidationError(
-                'You do not have permission to generate this report card.'
-            )
 
         query = ReportCardQuerySerializer(
             data={
@@ -638,10 +659,12 @@ class ReportCardPDFView(APIView):
             messages = getattr(exc, 'messages', None) or [str(exc)]
             raise NotFound(detail=messages[0] if len(messages) == 1 else messages)
 
-        filename = (
-            f'report-card-{student.admission_number}-'
-            f'{term.name.replace(" ", "")}.pdf'
-        )
+        # Header-safe filename: no quotes / separators from user data (L-9).
+        filename = re.sub(
+            r'[^A-Za-z0-9._-]',
+            '',
+            f'report-card-{student.admission_number}-{term.name}.pdf',
+        ) or 'report-card.pdf'
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         response['Content-Length'] = str(len(pdf_bytes))

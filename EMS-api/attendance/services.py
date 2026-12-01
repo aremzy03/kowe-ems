@@ -31,6 +31,8 @@ from attendance.models import DailyAttendance
 from memberships.models import SchoolMembership
 from memberships.permissions import resolve_request_membership
 
+STUDENT_NOT_FOUND = 'Student not found.'
+
 
 def enrollment_for_attendance_scope(*, student, class_level_id, arm_id, term_id):
     """
@@ -380,9 +382,9 @@ def assert_actor_may_view_attendance(
             )
         student_id = student.pk if hasattr(student, 'pk') else student
         if not parent_has_link_to_student(request.user, student_id):
-            raise ValidationError(
-                'No verified link to this student. Redeem a school-issued linking code.'
-            )
+            # Same answer as a student that does not exist, so a parent
+            # cannot probe which student IDs are real (audit L-8).
+            raise ValidationError({'student': STUDENT_NOT_FOUND})
         return membership
 
     if membership.role != SchoolMembership.Role.TEACHER:

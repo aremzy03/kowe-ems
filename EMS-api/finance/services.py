@@ -35,6 +35,7 @@ from django.utils.timezone import is_naive, make_aware
 from academics.models import ClassLevel, Enrollment
 from finance.models import (
     FeeStructure,
+    FinanceAuditLog,
     Invoice,
     InvoiceLineItem,
     Payment,
@@ -44,6 +45,7 @@ from finance.models import (
 from finance.paystack import (
     create_subaccount,
     initialize_transaction,
+    kobo_to_naira,
     naira_to_kobo,
     resolve_bank_account,
     verify_transaction,
@@ -61,7 +63,64 @@ class OnlinePaymentsUnavailable(Exception):
 
 
 class PaymentAmountMismatch(Exception):
-    """Paystack's verified kobo amount does not match the stored Payment."""
+    """Paystack's verified amount, currency, or subaccount does not match."""
+
+
+class PaymentAccountNotPending(Exception):
+    """Approve / reject called on a school with no pending settlement account."""
+
+
+def audit(action, *, actor=None, invoice_id=None, payment_id=None, amount=None, **details):
+    """Append a FinanceAuditLog row in the current tenant schema."""
+    return FinanceAuditLog.objects.create(
+        action=action,
+        actor=actor,
+        invoice_id=invoice_id,
+        payment_id=payment_id,
+        amount=amount,
+        details={k: (str(v) if v is not None else None) for k, v in details.items()},
+    )
+
+
+def _school_staff_emails(roles):
+    from memberships.models import SchoolMembership
+
+    return sorted(
+        {
+            email
+            for email in SchoolMembership.objects.filter(
+                role__in=roles, is_active=True,
+            ).values_list('user__email', flat=True)
+            if email
+        }
+    )
+
+
+def notify_school_staff(*, roles, subject, body):
+    """
+    Email active staff in ``roles`` after the current transaction commits.
+
+    Best-effort: a mail failure is logged and never rolls back a money write.
+    """
+    from django.core.mail import send_mail
+
+    recipients = _school_staff_emails(roles)
+    if not recipients:
+        return
+
+    def _send():
+        try:
+            send_mail(
+                subject=subject,
+                message=body,
+                from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
+                recipient_list=recipients,
+                fail_silently=False,
+            )
+        except Exception:
+            logger.exception('Could not send finance notice: %s', subject)
+
+    transaction.on_commit(_send, robust=True)
 
 
 def get_active_payment_account(gateway=SchoolPaymentAccount.Gateway.PAYSTACK):
@@ -92,60 +151,72 @@ def onboard_school_payment_account(
     expected_account_name=None,
 ):
     """
-    Resolve bank details → create Paystack subaccount → store, atomically.
+    Resolve bank details → create Paystack subaccount → store PENDING.
 
     Order matters and must not change:
       1. GET /bank/resolve confirms the account exists; its resolved
-         account_name is the only name we ever store (fraud/typo guardrail).
+         account_name is the only name we ever store.
          If ``expected_account_name`` is provided, a normalized mismatch
          aborts BEFORE any subaccount is created.
       2. POST /subaccount registers the split subaccount with the platform
          commission percentage (platform-wide setting, never admin input).
-      3. Only then is SchoolPaymentAccount persisted, already verified and
-         active. A failure at any earlier step stores nothing.
+      3. SchoolPaymentAccount is stored verified but INACTIVE. Online
+         checkout stays off, and the webhook map is not written, until a
+         platform admin approves it (audit C-2). Every school admin is
+         emailed that bank details were submitted.
+
+    The tenant row is locked for the whole call so two concurrent submits
+    cannot both create a Paystack subaccount.
+
+    Only the last four digits of ``account_number`` are stored (audit L-4).
 
     Raises PaymentAccountExists, ValidationError, or finance.paystack.PaystackError.
     """
+    from platform_admin.models import Tenant
+
     gateway = SchoolPaymentAccount.Gateway.PAYSTACK
-    if SchoolPaymentAccount.objects.filter(gateway=gateway).exists():
-        raise PaymentAccountExists(
-            'A payment account already exists for this school. '
-            'Contact platform support to change bank details.'
-        )
-
-    resolved = resolve_bank_account(account_number, bank_code)
-    resolved_name = (resolved.get('account_name') or '').strip()
-    if not resolved_name:
-        raise ValidationError(
-            {'account_number': 'Bank did not return an account name; cannot verify.'}
-        )
-
-    if expected_account_name and _normalize_name(expected_account_name) != _normalize_name(
-        resolved_name
-    ):
-        raise ValidationError(
-            {
-                'account_name': (
-                    f'Account name mismatch: bank has "{resolved_name}". '
-                    'Confirm the bank code and account number are correct.'
-                )
-            }
-        )
-
-    commission_pct = settings.PLATFORM_COMMISSION_PCT
-    subaccount = create_subaccount(
-        business_name=connection.tenant.school_name,
-        bank_code=bank_code,
-        account_number=account_number,
-        percentage_charge=commission_pct,
-    )
-    subaccount_code = subaccount.get('subaccount_code')
-    if not subaccount_code:
-        raise ValidationError(
-            {'detail': 'Gateway did not return a subaccount code; account not saved.'}
-        )
-
     with transaction.atomic():
+        tenant_pk = getattr(connection.tenant, 'pk', None)
+        if tenant_pk is not None:
+            Tenant.objects.select_for_update().filter(pk=tenant_pk).first()
+        if SchoolPaymentAccount.objects.filter(gateway=gateway).exists():
+            raise PaymentAccountExists(
+                'A payment account already exists for this school. '
+                'Contact platform support to change bank details.'
+            )
+
+        resolved = resolve_bank_account(account_number, bank_code)
+        resolved_name = (resolved.get('account_name') or '').strip()
+        if not resolved_name:
+            raise ValidationError(
+                {'account_number': 'Bank did not return an account name; cannot verify.'}
+            )
+
+        if expected_account_name and _normalize_name(
+            expected_account_name
+        ) != _normalize_name(resolved_name):
+            raise ValidationError(
+                {
+                    'account_name': (
+                        f'Account name mismatch: bank has "{resolved_name}". '
+                        'Confirm the bank code and account number are correct.'
+                    )
+                }
+            )
+
+        commission_pct = settings.PLATFORM_COMMISSION_PCT
+        subaccount = create_subaccount(
+            business_name=connection.tenant.school_name,
+            bank_code=bank_code,
+            account_number=account_number,
+            percentage_charge=commission_pct,
+        )
+        subaccount_code = subaccount.get('subaccount_code')
+        if not subaccount_code:
+            raise ValidationError(
+                {'detail': 'Gateway did not return a subaccount code; account not saved.'}
+            )
+
         account = SchoolPaymentAccount.objects.create(
             gateway=gateway,
             subaccount_code=subaccount_code,
@@ -153,21 +224,113 @@ def onboard_school_payment_account(
             # display name (e.g. "Zenith Bank"); fall back to the code.
             bank_name=subaccount.get('settlement_bank') or bank_code,
             bank_code=bank_code,
-            account_number=account_number,
+            account_number_last4=account_number[-4:],
             account_name=resolved_name,
             platform_commission_pct=commission_pct,
             is_verified=True,
-            is_active=True,
+            is_active=False,
             created_by=created_by,
         )
-        # Public-schema routing for the global webhook: same success path as
-        # the tenant-scoped SchoolPaymentAccount, so a school that is
-        # onboarded is immediately resolvable by subaccount_code.
-        from platform_admin.models import SubaccountTenantMap
+        audit(
+            FinanceAuditLog.Action.PAYMENT_ACCOUNT_SUBMITTED,
+            actor=created_by,
+            subaccount_code=subaccount_code,
+            bank_name=account.bank_name,
+            account_name=resolved_name,
+            account=account.masked_account_number,
+        )
 
-        SubaccountTenantMap.upsert(subaccount_code, connection.tenant)
+    from memberships.models import SchoolMembership
 
+    notify_school_staff(
+        roles=[SchoolMembership.Role.ADMIN],
+        subject='Settlement bank account submitted',
+        body=(
+            f'{created_by.email} submitted a settlement bank account for '
+            f'online fee payments:\n\n'
+            f'  Bank: {account.bank_name}\n'
+            f'  Account: {account.masked_account_number}\n'
+            f'  Name on account: {resolved_name}\n\n'
+            'Online payments stay off until the platform team approves it. '
+            'If you did not expect this, contact platform support now.\n'
+        ),
+    )
     return account
+
+
+def approve_school_payment_account(*, approved_by):
+    """
+    Platform admin approves the current school's pending account.
+
+    Runs inside the school's schema. Activates the account and writes the
+    public SubaccountTenantMap so webhooks can route to this school.
+    """
+    from memberships.models import SchoolMembership
+    from platform_admin.models import SubaccountTenantMap
+
+    with transaction.atomic():
+        account = (
+            SchoolPaymentAccount.objects.select_for_update()
+            .filter(gateway=SchoolPaymentAccount.Gateway.PAYSTACK, is_active=False)
+            .first()
+        )
+        if account is None:
+            raise PaymentAccountNotPending('No settlement account is awaiting approval.')
+        account.is_active = True
+        account.approved_by = approved_by
+        account.approved_at = timezone.now()
+        account.save(update_fields=['is_active', 'approved_by', 'approved_at'])
+        SubaccountTenantMap.upsert(account.subaccount_code, connection.tenant)
+        audit(
+            FinanceAuditLog.Action.PAYMENT_ACCOUNT_APPROVED,
+            actor=approved_by,
+            subaccount_code=account.subaccount_code,
+        )
+    notify_school_staff(
+        roles=[SchoolMembership.Role.ADMIN, SchoolMembership.Role.BURSAR],
+        subject='Online fee payments are now on',
+        body=(
+            'The platform team approved your settlement account '
+            f'({account.bank_name} {account.masked_account_number}, '
+            f'{account.account_name}). Parents can now pay fees online.\n'
+        ),
+    )
+    return account
+
+
+def reject_school_payment_account(*, rejected_by, reason=''):
+    """
+    Platform admin rejects a pending account. The row is removed so the
+    school can submit corrected details. The Paystack subaccount is left in
+    place (Paystack has no delete) and is never routed to.
+    """
+    from memberships.models import SchoolMembership
+
+    with transaction.atomic():
+        account = (
+            SchoolPaymentAccount.objects.select_for_update()
+            .filter(gateway=SchoolPaymentAccount.Gateway.PAYSTACK, is_active=False)
+            .first()
+        )
+        if account is None:
+            raise PaymentAccountNotPending('No settlement account is awaiting approval.')
+        audit(
+            FinanceAuditLog.Action.PAYMENT_ACCOUNT_REJECTED,
+            actor=rejected_by,
+            subaccount_code=account.subaccount_code,
+            account_name=account.account_name,
+            reason=reason,
+        )
+        account.delete()
+    notify_school_staff(
+        roles=[SchoolMembership.Role.ADMIN],
+        subject='Settlement bank account not approved',
+        body=(
+            'The platform team did not approve the submitted settlement '
+            f'account. Reason: {reason or "not given"}.\n\n'
+            'Submit the correct bank details again from Finance settings.\n'
+        ),
+    )
 
 
 def _invoice_for_fees(*, student_id, term, fees):
@@ -476,7 +639,30 @@ def _current_school_tenant_id():
         )
 
 
-def _record_platform_transaction_log(payment):
+def _gateway_split(gross, gateway_data):
+    """
+    ``(commission, net)`` from Paystack's reported ``fees_split``, or None.
+
+    ``fees_split.subaccount`` is the kobo settled to the school. Commission
+    is recorded as gross minus that, so the ledger matches what Paystack
+    actually paid out (audit L-5). Missing or malformed data → None, and
+    the caller falls back to the stored percentage.
+    """
+    if not isinstance(gateway_data, dict):
+        return None
+    split = gateway_data.get('fees_split')
+    if not isinstance(split, dict):
+        return None
+    try:
+        net = kobo_to_naira(int(split.get('subaccount')))
+    except (TypeError, ValueError):
+        return None
+    if net < 0 or net > gross:
+        return None
+    return (gross - net).quantize(Decimal('0.01')), net
+
+
+def _record_platform_transaction_log(payment, gateway_data=None):
     """
     Write PlatformTransactionLog for a Paystack SUCCESS payment.
 
@@ -496,15 +682,21 @@ def _record_platform_transaction_log(payment):
         )
         return None
 
-    account = SchoolPaymentAccount.objects.filter(
-        gateway=SchoolPaymentAccount.Gateway.PAYSTACK,
-    ).first()
-    pct = (
-        account.platform_commission_pct
-        if account is not None
-        else settings.PLATFORM_COMMISSION_PCT
-    )
-    commission, net = _commission_split(payment.amount, pct)
+    reported = _gateway_split(payment.amount, gateway_data)
+    if reported is not None:
+        commission, net = reported
+        is_estimated = False
+    else:
+        account = SchoolPaymentAccount.objects.filter(
+            gateway=SchoolPaymentAccount.Gateway.PAYSTACK,
+        ).first()
+        pct = (
+            account.platform_commission_pct
+            if account is not None
+            else settings.PLATFORM_COMMISSION_PCT
+        )
+        commission, net = _commission_split(payment.amount, pct)
+        is_estimated = True
     return PlatformTransactionLog.record_paystack_success(
         tenant_id=tenant_id,
         payment_reference=payment.reference,
@@ -512,7 +704,96 @@ def _record_platform_transaction_log(payment):
         commission_amount=commission,
         net_to_school=net,
         timestamp=payment.paid_at or timezone.now(),
+        is_estimated=is_estimated,
     )
+
+
+# Paystack transaction statuses. Only these two are final failures; the
+# rest (abandoned, ongoing, pending, processing, queued) can still turn
+# into success, so the local row stays pending (audit M-4).
+_GATEWAY_FINAL_FAILURES = frozenset({'failed', 'reversed'})
+
+
+def _check_gateway_result(data, *, expected_kobo, expected_subaccount):
+    """
+    Classify a /transaction/verify result.
+
+    Returns ``(outcome, reason)`` where outcome is ``'success'``,
+    ``'pending'``, ``'failed'``, or ``'mismatch'``. A mismatch is a
+    success at Paystack that does not match this payment's amount,
+    currency, or subaccount, and must never be credited.
+    """
+    from finance.paystack import subaccount_code_from
+
+    gateway_status = (data.get('status') or '').lower()
+    if gateway_status != 'success':
+        if gateway_status in _GATEWAY_FINAL_FAILURES:
+            return 'failed', gateway_status
+        return 'pending', gateway_status or 'unknown'
+
+    try:
+        gateway_kobo = int(data.get('amount'))
+    except (TypeError, ValueError):
+        gateway_kobo = None
+    if gateway_kobo != expected_kobo:
+        return 'mismatch', f'amount expected_kobo={expected_kobo} gateway_kobo={gateway_kobo}'
+
+    currency = (data.get('currency') or '').upper()
+    if currency != 'NGN':
+        return 'mismatch', f'currency {currency or "missing"}'
+
+    if expected_subaccount:
+        gateway_subaccount = subaccount_code_from(data)
+        if gateway_subaccount != expected_subaccount:
+            return 'mismatch', (
+                f'subaccount expected={expected_subaccount} '
+                f'gateway={gateway_subaccount or "missing"}'
+            )
+    return 'success', ''
+
+
+def _flag_overpayment(payment, invoice):
+    """
+    Record any amount that took ``invoice`` above its total (audit H-5).
+
+    Happens when two checkouts for one invoice are both paid, or cash is
+    recorded while an online checkout is open. The money did move, so the
+    payment is still credited; this makes the excess visible and alerts
+    the school instead of letting it vanish behind the "paid" status.
+    """
+    from memberships.models import SchoolMembership
+
+    paid = successful_paid_total(invoice)
+    excess = paid - invoice.total_amount
+    if excess <= 0:
+        return Decimal('0.00')
+    excess = min(excess, payment.amount).quantize(Decimal('0.01'))
+    payment.overpayment_amount = excess
+    payment.save(update_fields=['overpayment_amount'])
+    audit(
+        FinanceAuditLog.Action.OVERPAYMENT_DETECTED,
+        invoice_id=invoice.pk,
+        payment_id=payment.pk,
+        amount=excess,
+        reference=payment.reference,
+        gateway=payment.gateway,
+    )
+    logger.warning(
+        'Overpayment of %s on invoice %s by payment %s',
+        excess, invoice.pk, payment.reference,
+    )
+    notify_school_staff(
+        roles=[SchoolMembership.Role.ADMIN, SchoolMembership.Role.BURSAR],
+        subject='Overpayment received on a fee invoice',
+        body=(
+            f'Payment {payment.reference} took invoice {invoice.pk} '
+            f'({invoice.student}) {excess} above its total of '
+            f'{invoice.total_amount}.\n\n'
+            'Refund the parent or carry the credit forward, and note it in '
+            'the payment ledger.\n'
+        ),
+    )
+    return excess
 
 
 def _paid_at_from_gateway(data):
@@ -572,14 +853,14 @@ def _verify_and_apply_checkout(reference):
         return checkout
 
     data = verify_transaction(checkout.reference)
-    gateway_status = (data.get('status') or '').lower()
-    try:
-        gateway_kobo = int(data.get('amount'))
-    except (TypeError, ValueError):
-        gateway_kobo = None
-    expected_kobo = naira_to_kobo(checkout.amount)
+    outcome, reason = _check_gateway_result(
+        data,
+        expected_kobo=naira_to_kobo(checkout.amount),
+        expected_subaccount=checkout.subaccount_code,
+    )
+    if outcome == 'pending':
+        return checkout
 
-    amount_mismatch = False
     with transaction.atomic():
         locked = PaymentCheckout.objects.select_for_update().get(pk=checkout.pk)
         if locked.status == PaymentCheckout.Status.SUCCESS:
@@ -592,18 +873,12 @@ def _verify_and_apply_checkout(reference):
             .select_related('invoice')
             .order_by('pk')
         )
-        matched = gateway_status == 'success' and gateway_kobo == expected_kobo
-        if gateway_status == 'success' and gateway_kobo != expected_kobo:
-            logger.warning(
-                'Paystack amount mismatch for reference=%s expected_kobo=%s '
-                'gateway_kobo=%s',
-                locked.reference,
-                expected_kobo,
-                gateway_kobo,
-            )
-            amount_mismatch = True
-
-        if not matched:
+        if outcome != 'success':
+            if outcome == 'mismatch':
+                logger.warning(
+                    'Paystack verify mismatch for reference=%s: %s',
+                    locked.reference, reason,
+                )
             locked.status = PaymentCheckout.Status.FAILED
             locked.save(update_fields=['status'])
             for payment in payments:
@@ -612,27 +887,27 @@ def _verify_and_apply_checkout(reference):
                     payment.save(update_fields=['status'])
         else:
             paid_at = _paid_at_from_gateway(data)
-            invoice_ids = []
             for payment in payments:
                 if payment.status != Payment.Status.SUCCESS:
                     payment.status = Payment.Status.SUCCESS
                     payment.paid_at = paid_at
                     payment.save(update_fields=['status', 'paid_at'])
-                invoice_ids.append(payment.invoice_id)
+            by_invoice = {payment.invoice_id: payment for payment in payments}
             for invoice in (
                 Invoice.objects.select_for_update()
-                .filter(pk__in=invoice_ids)
+                .filter(pk__in=list(by_invoice))
                 .order_by('pk')
             ):
                 recompute_invoice_payment_status(invoice)
+                _flag_overpayment(by_invoice[invoice.pk], invoice)
             locked.status = PaymentCheckout.Status.SUCCESS
             locked.paid_at = paid_at
             locked.save(update_fields=['status', 'paid_at'])
-            _record_platform_transaction_log(locked)
+            _record_platform_transaction_log(locked, data)
 
-    if amount_mismatch:
+    if outcome == 'mismatch':
         raise PaymentAmountMismatch(
-            'Verified amount does not match the payment on record.'
+            'Verified payment does not match the payment on record.'
         )
     return locked
 
@@ -693,14 +968,18 @@ def verify_and_apply_payment(reference):
     if payment.status == Payment.Status.SUCCESS:
         _record_platform_transaction_log(payment)
         return payment
+    if payment.status == Payment.Status.REVERSED:
+        raise ValidationError({'detail': 'This payment was reversed.'})
 
     data = verify_transaction(payment.reference)
-    gateway_status = (data.get('status') or '').lower()
-    try:
-        gateway_kobo = int(data.get('amount'))
-    except (TypeError, ValueError):
-        gateway_kobo = None
-    expected_kobo = naira_to_kobo(payment.amount)
+    outcome, reason = _check_gateway_result(
+        data,
+        expected_kobo=naira_to_kobo(payment.amount),
+        expected_subaccount=payment.subaccount_code,
+    )
+    if outcome == 'pending':
+        # Not final at Paystack yet; leave the row pending (audit M-4).
+        return payment
 
     with transaction.atomic():
         locked = Payment.objects.select_for_update().get(pk=payment.pk)
@@ -708,36 +987,35 @@ def verify_and_apply_payment(reference):
             _record_platform_transaction_log(locked)
             return locked
 
-        if gateway_status != 'success':
+        if outcome == 'failed':
             locked.status = Payment.Status.FAILED
             locked.save(update_fields=['status'])
             return locked
 
-        if gateway_kobo != expected_kobo:
+        if outcome == 'mismatch':
             logger.warning(
-                'Paystack amount mismatch for reference=%s expected_kobo=%s '
-                'gateway_kobo=%s',
-                locked.reference,
-                expected_kobo,
-                gateway_kobo,
+                'Paystack verify mismatch for reference=%s: %s',
+                locked.reference, reason,
             )
             locked.status = Payment.Status.FAILED
             locked.save(update_fields=['status'])
-            amount_mismatch = True
         else:
-            amount_mismatch = False
+            # A row superseded by a newer checkout (status=failed) is still
+            # credited when Paystack says it was paid: the money moved.
+            # _flag_overpayment records any excess (audit H-5).
             invoice = Invoice.objects.select_for_update().get(pk=locked.invoice_id)
             locked.status = Payment.Status.SUCCESS
             locked.paid_at = _paid_at_from_gateway(data)
             locked.save(update_fields=['status', 'paid_at'])
             recompute_invoice_payment_status(invoice)
-            _record_platform_transaction_log(locked)
+            _flag_overpayment(locked, invoice)
+            _record_platform_transaction_log(locked, data)
 
     # Raise after the atomic block commits so FAILED is persisted — raising
     # inside atomic would roll the status update back to pending.
-    if amount_mismatch:
+    if outcome == 'mismatch':
         raise PaymentAmountMismatch(
-            'Verified amount does not match the payment on record.'
+            'Verified payment does not match the payment on record.'
         )
     return locked
 
@@ -765,7 +1043,9 @@ def _new_manual_payment_reference():
 
 
 @transaction.atomic
-def record_manual_payment(*, invoice, amount, method, recorded_by, notes=''):
+def record_manual_payment(
+    *, invoice, amount, method, recorded_by, notes='', idempotency_key=None,
+):
     """
     Bursar/admin asserts cash or bank transfer was received.
 
@@ -781,8 +1061,9 @@ def record_manual_payment(*, invoice, amount, method, recorded_by, notes=''):
     0.01 ≤ amount ≤ outstanding is accepted. Already-paid invoices and
     amounts above outstanding are rejected.
 
-    Online checkout is not required — this is the fallback when the
-    school has no SchoolPaymentAccount.
+    ``idempotency_key`` (audit M-7): a retry with the same key returns the
+    first recording instead of creating a second receipt; that returned
+    payment has ``replayed = True``.
 
     Raises ValidationError for amount / method / already-paid cases.
     """
@@ -790,6 +1071,17 @@ def record_manual_payment(*, invoice, amount, method, recorded_by, notes=''):
         raise ValidationError({'method': 'Choose cash or bank_transfer.'})
 
     locked = Invoice.objects.select_for_update().get(pk=invoice.pk)
+
+    if idempotency_key:
+        previous = Payment.objects.filter(idempotency_key=idempotency_key).first()
+        if previous is not None:
+            if previous.invoice_id != locked.pk or previous.gateway != Payment.Gateway.MANUAL:
+                raise ValidationError(
+                    {'idempotency_key': 'This key was already used for another payment.'}
+                )
+            previous.replayed = True
+            return previous
+
     outstanding = invoice_outstanding(locked)
     if outstanding <= 0:
         raise ValidationError({'detail': 'This invoice is already paid in full.'})
@@ -817,10 +1109,60 @@ def record_manual_payment(*, invoice, amount, method, recorded_by, notes=''):
         initiated_by=None,
         recorded_by=recorded_by,
         notes=notes or '',
+        idempotency_key=idempotency_key or None,
         paid_at=timezone.now(),
     )
     recompute_invoice_payment_status(locked)
+    audit(
+        FinanceAuditLog.Action.MANUAL_PAYMENT_RECORDED,
+        actor=recorded_by,
+        invoice_id=locked.pk,
+        payment_id=payment.pk,
+        amount=charge,
+        method=method,
+        reference=payment.reference,
+    )
+    payment.replayed = False
     return payment
+
+
+@transaction.atomic
+def reverse_manual_payment(*, payment, reversed_by, reason):
+    """
+    Void a manual receipt recorded in error (audit M-7).
+
+    Only successful manual payments can be reversed. Paystack payments are
+    refunded through Paystack, not here. The row is kept with status
+    ``reversed`` so the ledger shows what happened; the invoice status is
+    recomputed from the remaining successful payments.
+    """
+    reason = (reason or '').strip()
+    if not reason:
+        raise ValidationError({'reason': 'Give a reason for the reversal.'})
+    locked = Payment.objects.select_for_update().get(pk=payment.pk)
+    if locked.gateway != Payment.Gateway.MANUAL:
+        raise ValidationError(
+            {'detail': 'Online payments are refunded through Paystack, not reversed here.'}
+        )
+    if locked.status != Payment.Status.SUCCESS:
+        raise ValidationError({'detail': 'Only a successful payment can be reversed.'})
+    invoice = Invoice.objects.select_for_update().get(pk=locked.invoice_id)
+    locked.status = Payment.Status.REVERSED
+    locked.reversed_by = reversed_by
+    locked.reversed_at = timezone.now()
+    locked.reversal_reason = reason
+    locked.save(update_fields=['status', 'reversed_by', 'reversed_at', 'reversal_reason'])
+    recompute_invoice_payment_status(invoice)
+    audit(
+        FinanceAuditLog.Action.PAYMENT_REVERSED,
+        actor=reversed_by,
+        invoice_id=invoice.pk,
+        payment_id=locked.pk,
+        amount=locked.amount,
+        reference=locked.reference,
+        reason=reason,
+    )
+    return locked
 
 
 def initialize_invoice_payment(*, invoice, parent, amount=None):
@@ -887,6 +1229,7 @@ def initialize_invoice_payment(*, invoice, parent, amount=None):
             status=Payment.Status.PENDING,
             gateway=Payment.Gateway.PAYSTACK,
             initiated_by=parent,
+            subaccount_code=account.subaccount_code,
             paid_at=None,
         )
 
@@ -979,6 +1322,7 @@ def initialize_invoices_payment(*, invoices, parent):
             amount=total,
             status=PaymentCheckout.Status.PENDING,
             initiated_by=parent,
+            subaccount_code=account.subaccount_code,
         )
         payments = [
             Payment.objects.create(
@@ -989,6 +1333,7 @@ def initialize_invoices_payment(*, invoices, parent):
                 status=Payment.Status.PENDING,
                 gateway=Payment.Gateway.PAYSTACK,
                 initiated_by=parent,
+                subaccount_code=account.subaccount_code,
                 paid_at=None,
             )
             for locked, amount in charges
@@ -1040,6 +1385,7 @@ def _bucket_totals():
         'invoiced_total': Decimal('0.00'),
         'collected_total': Decimal('0.00'),
         'outstanding_total': Decimal('0.00'),
+        'overpaid_total': Decimal('0.00'),
         'invoice_count': 0,
         'paid_count': 0,
         'partially_paid_count': 0,
@@ -1050,6 +1396,7 @@ def _bucket_totals():
 def _add_invoice_to_bucket(bucket, *, total_amount, collected, status):
     outstanding = total_amount - collected
     if outstanding < 0:
+        bucket['overpaid_total'] += -outstanding
         outstanding = Decimal('0.00')
     bucket['invoiced_total'] += total_amount
     bucket['collected_total'] += collected
@@ -1071,6 +1418,7 @@ def _finalize_bucket(bucket):
         'invoiced_total': invoiced.quantize(Decimal('0.01')),
         'collected_total': collected.quantize(Decimal('0.01')),
         'outstanding_total': bucket['outstanding_total'].quantize(Decimal('0.01')),
+        'overpaid_total': bucket['overpaid_total'].quantize(Decimal('0.01')),
         'collection_rate': _collection_rate(collected, invoiced),
     }
 

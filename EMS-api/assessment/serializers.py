@@ -343,7 +343,8 @@ class BulkScoreUpsertSerializer(serializers.Serializer):
     Partial failures return per-entry errors without discarding successes.
     """
 
-    entries = BulkScoreEntrySerializer(many=True, allow_empty=False)
+    # Bounded batch (audit M-10).
+    entries = BulkScoreEntrySerializer(many=True, allow_empty=False, max_length=500)
 
     def create(self, validated_data):
         request = self.context['request']
@@ -555,8 +556,24 @@ class PublishClassResultsSerializer(serializers.Serializer):
             raise _drf_validation_error(exc) from exc
 
 
+class UnpublishClassResultsSerializer(PublishClassResultsSerializer):
+    def create(self, validated_data):
+        from assessment.services import unpublish_class_term_results
+
+        return unpublish_class_term_results(
+            class_level=validated_data['class_level'],
+            arm=validated_data['arm'],
+            term=validated_data['term'],
+        )
+
+
+_STUDENT_NOT_FOUND = {'does_not_exist': 'Student not found.', 'incorrect_type': 'Student not found.'}
+
+
 class StudentTermResultsQuerySerializer(serializers.Serializer):
-    student = serializers.PrimaryKeyRelatedField(queryset=Student.objects.all())
+    student = serializers.PrimaryKeyRelatedField(
+        queryset=Student.objects.all(), error_messages=_STUDENT_NOT_FOUND,
+    )
     term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.all())
 
     def validate(self, attrs):
@@ -635,7 +652,9 @@ class ReportCardQuerySerializer(serializers.Serializer):
     must already have been run for the student's class.
     """
 
-    student = serializers.PrimaryKeyRelatedField(queryset=Student.objects.all())
+    student = serializers.PrimaryKeyRelatedField(
+        queryset=Student.objects.all(), error_messages=_STUDENT_NOT_FOUND,
+    )
     term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.all())
 
     def validate(self, attrs):

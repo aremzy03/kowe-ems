@@ -53,7 +53,7 @@ class LinkingCodeRedeemSerializer(serializers.Serializer):
                 {'code': 'Invalid or already used linking code.'}
             )
 
-        if linking_code.student_id is None:
+        if linking_code.student_id is None or linking_code.is_expired():
             raise serializers.ValidationError(
                 {'code': 'Invalid or already used linking code.'}
             )
@@ -70,7 +70,11 @@ class LinkingCodeRedeemSerializer(serializers.Serializer):
             pk=self.validated_data['linking_code'].pk
         )
 
-        if linking_code.is_used or linking_code.student_id is None:
+        if (
+            linking_code.is_used
+            or linking_code.student_id is None
+            or linking_code.is_expired()
+        ):
             raise serializers.ValidationError(
                 {'code': 'Invalid or already used linking code.'}
             )

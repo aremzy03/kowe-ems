@@ -24,7 +24,6 @@ headers {
 body:json {
   {
     "email": "{{parentEmail}}",
-    "password": "{{parentPassword}}",
     "first_name": "Bruno",
     "last_name": "Parent"
   }
@@ -39,9 +38,15 @@ script:pre-request {
   }
 }
 
+script:post-response {
+  // Step 1 only emails a link. Local DEBUG echoes it as confirm_url so the
+  // next request can finish signup without reading the console email.
+  const url = (res.getBody() || {}).confirm_url || "";
+  const token = url.includes("token=") ? url.split("token=")[1] : "";
+  bru.setEnvVar("parentSignupToken", decodeURIComponent(token));
+}
+
 assert {
-  res.status: eq 201
-  res.body.detail: eq Parent account created.
-  res.body.membership.role: eq parent
-  res.body.created_user: eq true
+  res.status: eq 202
+  res.body.confirm_url: isString
 }

@@ -64,6 +64,8 @@ else:
 # Invite links → Next.js on the school subdomain, not the API host.
 if not TENANT_FRONTEND_ORIGIN_TEMPLATE:  # noqa: F405
     TENANT_FRONTEND_ORIGIN_TEMPLATE = 'http://{slug}.localhost:3000'  # noqa: F405
+if not PLATFORM_FRONTEND_ORIGIN:  # noqa: F405
+    PLATFORM_FRONTEND_ORIGIN = 'http://platform.localhost:3001'
 TENANT_FRONTEND_SCHEME = env('TENANT_FRONTEND_SCHEME', default='http')  # noqa: F405
 TENANT_FRONTEND_PORT = env('TENANT_FRONTEND_PORT', default='3000')  # noqa: F405
 

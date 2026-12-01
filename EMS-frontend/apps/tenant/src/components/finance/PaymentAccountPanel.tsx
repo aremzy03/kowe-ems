@@ -15,6 +15,7 @@ import { Toast } from "@/components/ui/client";
 import { financeApi } from "@/lib/api/finance";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
+import { useAppSession } from "@/lib/auth/use-app-session";
 
 type SettlementAccount = {
   bank_code?: string;
@@ -24,6 +25,7 @@ type SettlementAccount = {
   subaccount_code?: string;
   is_verified?: boolean;
   is_active?: boolean;
+  approval_status?: "pending_approval" | "approved";
 };
 
 type PaymentAccountResponse = {
@@ -34,8 +36,11 @@ type PaymentAccountResponse = {
 
 export function PaymentAccountPanel() {
   const queryClient = useQueryClient();
+  const { role } = useAppSession();
+  const canSubmit = role === "admin";
   const [bankCode, setBankCode] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
+  const [totpCode, setTotpCode] = useState("");
   const [toastOpen, setToastOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,19 +54,22 @@ export function PaymentAccountPanel() {
       financeApi.paymentAccount.save({
         bank_code: bankCode.trim(),
         account_number: accountNumber.trim(),
+        totp_code: totpCode.trim(),
       }),
     onSuccess: () => {
       setToastOpen(true);
       setError(null);
       setBankCode("");
       setAccountNumber("");
+      setTotpCode("");
       void queryClient.invalidateQueries({
         queryKey: ["finance", "payment-account"],
       });
     },
     onError: (err) => {
       if (err instanceof ApiRequestError) {
-        setError(mapDrfErrors(err.data).form ?? err.message);
+        const mapped = mapDrfErrors(err.data);
+        setError(mapped.form ?? mapped.fields.totp_code ?? err.message);
       } else {
         setError(err instanceof Error ? err.message : "Save failed");
       }
@@ -70,6 +78,7 @@ export function PaymentAccountPanel() {
 
   const account = query.data?.onboarded ? query.data.account : undefined;
   const configured = Boolean(account?.subaccount_code || account?.is_verified);
+  const pending = configured && account?.approval_status === "pending_approval";
 
   return (
     <div className="mx-auto w-full max-w-lg">
@@ -77,7 +86,9 @@ export function PaymentAccountPanel() {
         title="Payment account"
         description="School settlement account for online fee collection"
         actions={
-          configured ? (
+          pending ? (
+            <Badge variant="warning">Awaiting approval</Badge>
+          ) : configured ? (
             <Badge variant="success">Configured</Badge>
           ) : (
             <Badge variant="warning">Not set</Badge>
@@ -115,10 +126,16 @@ export function PaymentAccountPanel() {
                 <dd style={{ fontFamily: "var(--font-mono)" }}>{account.bank_code}</dd>
               </div>
               <p className="text-ink/70">
-                Online payments settle to this account. Replacing it is not
-                available here.
+                {pending
+                  ? "The platform team checks the bank-registered name against your school before online payments turn on. All school admins get an email when it is approved."
+                  : "Online payments settle to this account. Replacing it is not available here."}
               </p>
             </dl>
+          ) : !canSubmit ? (
+            <p className="text-sm text-ink/70">
+              No settlement account yet. Only a school admin can add one.
+              Parents pay at the bursar until it is set up and approved.
+            </p>
           ) : (
             <>
               <p className="text-sm text-ink/70">
@@ -145,11 +162,30 @@ export function PaymentAccountPanel() {
                   style={{ fontFamily: "var(--font-mono)" }}
                 />
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="pa-totp">Authenticator code</Label>
+                <Input
+                  id="pa-totp"
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="6-digit code"
+                  style={{ fontFamily: "var(--font-mono)" }}
+                />
+                <p className="text-xs text-ink/60">
+                  Required to change where fees are paid. Set up two-factor
+                  authentication first if you have not.
+                </p>
+              </div>
               {error ? <p className="text-sm text-danger">{error}</p> : null}
               <Button
                 onClick={() => save.mutate()}
                 disabled={
-                  save.isPending || !bankCode.trim() || !accountNumber.trim()
+                  save.isPending ||
+                  !bankCode.trim() ||
+                  !accountNumber.trim() ||
+                  totpCode.trim().length < 6
                 }
               >
                 {save.isPending ? "Saving…" : "Save payment account"}
@@ -162,7 +198,7 @@ export function PaymentAccountPanel() {
       <Toast
         open={toastOpen}
         onClose={() => setToastOpen(false)}
-        message="Payment account saved."
+        message="Bank details submitted for approval."
       />
     </div>
   );

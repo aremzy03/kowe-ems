@@ -2,6 +2,8 @@
 
 from .base import *  # noqa: F401, F403
 
+from django.core.exceptions import ImproperlyConfigured
+
 import sentry_sdk
 from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.django import DjangoIntegration
@@ -18,6 +20,41 @@ SECURE_SSL_REDIRECT = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 AUTH_COOKIE_SECURE = env.bool('AUTH_COOKIE_SECURE', default=True)  # noqa: F405
+
+# HSTS (audit L-2). Start lower while testing a new domain; subdomain and
+# preload flags are opt-in because they affect every host under the domain.
+SECURE_HSTS_SECONDS = env.int('SECURE_HSTS_SECONDS', default=31536000)  # noqa: F405
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool(  # noqa: F405
+    'SECURE_HSTS_INCLUDE_SUBDOMAINS', default=False,
+)
+SECURE_HSTS_PRELOAD = env.bool('SECURE_HSTS_PRELOAD', default=False)  # noqa: F405
+
+# TOTP is mandatory for admin, bursar, and platform admin in production
+# (audit H-1). Not configurable here on purpose.
+REQUIRE_ADMIN_2FA = True
+ADMIN_REQUIRE_OTP = True
+
+# Traefik in front of gunicorn = 1 proxy. Add one if Cloudflare proxies too.
+NUM_PROXIES = env.int('NUM_PROXIES', default=1)  # noqa: F405
+REST_FRAMEWORK = {**REST_FRAMEWORK, 'NUM_PROXIES': NUM_PROXIES}  # noqa: F405
+
+# Shared counters for throttles and the login lockout (audit H-2).
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+        'LOCATION': env('CACHE_URL', default=REDIS_URL),  # noqa: F405
+        'KEY_PREFIX': 'ems',
+    }
+}
+
+# JWTs must not be signed with SECRET_KEY in production (audit L-3).
+_jwt_key = env('JWT_SIGNING_KEY', default='')  # noqa: F405
+if len(_jwt_key) < 32:
+    raise ImproperlyConfigured(
+        'Set JWT_SIGNING_KEY (at least 32 random characters, different from '
+        'SECRET_KEY) for production.'
+    )
+SIMPLE_JWT = {**SIMPLE_JWT, 'SIGNING_KEY': _jwt_key}  # noqa: F405
 
 # Email: Django's generic SMTP backend. No provider SDK — point EMAIL_HOST
 # at whichever transactional service you choose. TLS and SSL are mutually

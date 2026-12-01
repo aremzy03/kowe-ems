@@ -19,9 +19,13 @@ from rest_framework_simplejwt.views import (
 )
 
 from accounts.cookies import clear_refresh_cookie, set_refresh_cookie
+from accounts.passwords import revoke_refresh_tokens, send_password_reset_email
 from accounts.serializers import (
     CookieTokenRefreshSerializer,
     EMSTokenObtainPairSerializer,
+    PasswordChangeSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
     TwoFactorEnrollConfirmSerializer,
     TwoFactorVerifySerializer,
     build_enroll_payload,
@@ -218,7 +222,7 @@ class TwoFactorVerifyView(APIView):
             tokens,
             extra={
                 'requires_2fa': False,
-                'role': membership.role,
+                'role': serializer.validated_data['role'],
                 'detail': 'Two-factor authentication successful.',
                 'me': serialize_me(serializer.validated_data['user'], membership),
             },
@@ -233,6 +237,7 @@ class TwoFactorEnrollView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
+    allow_pre_2fa_token = True
 
     def post(self, request, *args, **kwargs):
         payload = build_enroll_payload(request.user)
@@ -248,6 +253,8 @@ class TwoFactorEnrollConfirmView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
+    allow_pre_2fa_token = True
+    throttle_classes = [AuthEndpointThrottle]
 
     def post(self, request, *args, **kwargs):
         serializer = TwoFactorEnrollConfirmSerializer(
@@ -264,7 +271,7 @@ class TwoFactorEnrollConfirmView(APIView):
                 extra={
                     'requires_2fa': False,
                     'enrollment_complete': True,
-                    'role': membership.role,
+                    'role': serializer.validated_data['role'],
                     'detail': 'Two-factor authentication enrolled.',
                     'me': serialize_me(request.user, membership),
                 },
@@ -309,3 +316,91 @@ class CurrentUserView(APIView):
             {'detail': _NO_MEMBERSHIP_DETAIL},
             status=status.HTTP_403_FORBIDDEN,
         )
+
+
+_RESET_SENT_DETAIL = (
+    'If an account exists for that email, a reset link has been sent.'
+)
+
+
+class PasswordResetRequestView(APIView):
+    """
+    POST /api/auth/password/reset/  {email}
+
+    Always 200 with the same message, whether or not the email exists.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [AuthEndpointThrottle]
+
+    def post(self, request, *args, **kwargs):
+        from accounts.models import User
+
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = User.objects.filter(
+            email__iexact=serializer.validated_data['email'],
+            is_active=True,
+        ).first()
+        if user is not None and user.has_usable_password():
+            send_password_reset_email(request, user)
+        return Response({'detail': _RESET_SENT_DETAIL}, status=status.HTTP_200_OK)
+
+
+class PasswordResetConfirmView(APIView):
+    """
+    POST /api/auth/password/reset/confirm/  {uid, token, new_password}
+
+    Sets the new password and blacklists every outstanding refresh token.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [AuthEndpointThrottle]
+
+    def post(self, request, *args, **kwargs):
+        from accounts.lockout import clear_failures
+
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.validated_data['user']
+        user.set_password(serializer.validated_data['new_password'])
+        user.save(update_fields=['password'])
+        revoke_refresh_tokens(user)
+        clear_failures(user.email)
+        response = Response(
+            {'detail': 'Password updated. Log in with your new password.'},
+            status=status.HTTP_200_OK,
+        )
+        clear_refresh_cookie(response)
+        return response
+
+
+class PasswordChangeView(APIView):
+    """
+    POST /api/auth/password/change/  {current_password, new_password}
+
+    Logged-in user. Revokes every refresh token (all devices), so the
+    caller must log in again.
+    """
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [AuthEndpointThrottle]
+
+    def post(self, request, *args, **kwargs):
+        serializer = PasswordChangeSerializer(
+            data=request.data,
+            context={'request': request},
+        )
+        serializer.is_valid(raise_exception=True)
+        user = request.user
+        user.set_password(serializer.validated_data['new_password'])
+        user.save(update_fields=['password'])
+        revoke_refresh_tokens(user)
+        response = Response(
+            {'detail': 'Password changed. Log in again on your other devices.'},
+            status=status.HTTP_200_OK,
+        )
+        clear_refresh_cookie(response)
+        return response

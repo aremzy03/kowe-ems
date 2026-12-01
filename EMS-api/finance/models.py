@@ -22,8 +22,14 @@ class SchoolPaymentAccount(models.Model):
     the share of each transaction that stays with the PLATFORM (main)
     account; the remainder settles directly to this school's bank account.
 
-    Money-safety: ``account_number`` is stored in full for gateway calls but
-    must never leave the API unmasked — serializers expose last 4 digits only.
+    Money-safety: only the last four digits of the account number are kept.
+    The full number is sent to Paystack once, at onboarding, and never
+    stored (audit L-4).
+
+    Approval (audit C-2): a new row is ``is_verified`` (Paystack resolved
+    it) but ``is_active=False`` until a platform admin compares the
+    bank-registered ``account_name`` with the school and approves it.
+    Online checkout stays off until then.
     """
 
     class Gateway(models.TextChoices):
@@ -41,7 +47,7 @@ class SchoolPaymentAccount(models.Model):
     )
     bank_name = models.CharField(max_length=100)
     bank_code = models.CharField(max_length=20)
-    account_number = models.CharField(max_length=32)
+    account_number_last4 = models.CharField(max_length=4, blank=True, default='')
     account_name = models.CharField(
         max_length=255,
         help_text='Bank-registered name resolved via GET /bank/resolve — not admin input.',
@@ -61,6 +67,15 @@ class SchoolPaymentAccount(models.Model):
         on_delete=models.PROTECT,
         related_name='payment_accounts_created',
     )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='payment_accounts_approved',
+        null=True,
+        blank=True,
+        help_text='Platform admin who approved this settlement account.',
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -80,7 +95,13 @@ class SchoolPaymentAccount(models.Model):
 
     @property
     def masked_account_number(self):
-        return f'****{self.account_number[-4:]}' if self.account_number else ''
+        return f'****{self.account_number_last4}' if self.account_number_last4 else ''
+
+    @property
+    def approval_status(self):
+        if self.is_active:
+            return 'approved'
+        return 'pending_approval'
 
 
 class FeeStructure(models.Model):
@@ -262,6 +283,12 @@ class PaymentCheckout(models.Model):
         default=Status.PENDING,
         db_index=True,
     )
+    subaccount_code = models.CharField(
+        max_length=100,
+        blank=True,
+        default='',
+        help_text='Subaccount the checkout was initialized against; verify must match it.',
+    )
     initiated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -309,6 +336,8 @@ class Payment(models.Model):
         PENDING = 'pending', 'Pending'
         SUCCESS = 'success', 'Success'
         FAILED = 'failed', 'Failed'
+        # A manual receipt voided by an admin. Never counts toward paid.
+        REVERSED = 'reversed', 'Reversed'
 
     class Gateway(models.TextChoices):
         PAYSTACK = 'paystack', 'Paystack'
@@ -369,6 +398,34 @@ class Payment(models.Model):
         help_text='Bursar/admin who recorded a cash or bank-transfer payment.',
     )
     notes = models.TextField(blank=True, default='')
+    subaccount_code = models.CharField(
+        max_length=100,
+        blank=True,
+        default='',
+        help_text='Subaccount a Paystack payment was initialized against.',
+    )
+    idempotency_key = models.CharField(
+        max_length=64,
+        null=True,
+        blank=True,
+        unique=True,
+        help_text='Client key for manual recordings; a retry returns the same row.',
+    )
+    overpayment_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        help_text='Part of this payment that took the invoice above its total.',
+    )
+    reversed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='payments_reversed',
+        null=True,
+        blank=True,
+    )
+    reversed_at = models.DateTimeField(null=True, blank=True)
+    reversal_reason = models.TextField(blank=True, default='')
     paid_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -402,3 +459,45 @@ class Payment(models.Model):
 
     def __str__(self):
         return f'{self.reference} {self.amount} [{self.status}]'
+
+
+class FinanceAuditLog(models.Model):
+    """
+    Append-only record of money-affecting actions in this school (audit M-7).
+
+    Written by finance services, never edited. Grades and attendance have
+    their own audit tables; this is the equivalent for fees and payments.
+    """
+
+    class Action(models.TextChoices):
+        MANUAL_PAYMENT_RECORDED = 'manual_payment_recorded', 'Manual payment recorded'
+        PAYMENT_REVERSED = 'payment_reversed', 'Payment reversed'
+        OVERPAYMENT_DETECTED = 'overpayment_detected', 'Overpayment detected'
+        PAYMENT_ACCOUNT_SUBMITTED = 'payment_account_submitted', 'Payment account submitted'
+        PAYMENT_ACCOUNT_APPROVED = 'payment_account_approved', 'Payment account approved'
+        PAYMENT_ACCOUNT_REJECTED = 'payment_account_rejected', 'Payment account rejected'
+        FEE_STRUCTURE_CREATED = 'fee_structure_created', 'Fee structure created'
+        FEE_STRUCTURE_UPDATED = 'fee_structure_updated', 'Fee structure updated'
+        FEE_STRUCTURE_DELETED = 'fee_structure_deleted', 'Fee structure deleted'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    action = models.CharField(max_length=40, choices=Action.choices, db_index=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='finance_audit_entries',
+        null=True,
+        blank=True,
+        help_text='Null for system actions (webhook / verify).',
+    )
+    invoice_id = models.UUIDField(null=True, blank=True, db_index=True)
+    payment_id = models.UUIDField(null=True, blank=True, db_index=True)
+    amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.action} {self.amount or ""} {self.created_at:%Y-%m-%d}'

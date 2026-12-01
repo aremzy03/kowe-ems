@@ -2,6 +2,7 @@ from django.contrib import admin
 
 from finance.models import (
     FeeStructure,
+    FinanceAuditLog,
     Invoice,
     InvoiceLineItem,
     Payment,
@@ -25,8 +26,13 @@ class SchoolPaymentAccountAdmin(admin.ModelAdmin):
     )
     list_filter = ('gateway', 'is_verified', 'is_active')
     search_fields = ('subaccount_code', 'bank_name', 'account_name')
-    raw_id_fields = ('created_by',)
-    readonly_fields = ('subaccount_code', 'account_name', 'created_at')
+    raw_id_fields = ('created_by', 'approved_by')
+    # Activation goes through the platform approve endpoint so the webhook
+    # map and audit log are written (audit C-2).
+    readonly_fields = (
+        'subaccount_code', 'account_name', 'account_number_last4',
+        'is_verified', 'is_active', 'approved_by', 'approved_at', 'created_at',
+    )
 
     @admin.display(description='Account number')
     def masked_account_number(self, obj):
@@ -56,7 +62,9 @@ class InvoiceAdmin(admin.ModelAdmin):
         'student__first_name',
         'student__last_name',
     )
-    readonly_fields = ('student', 'term', 'total_amount', 'created_at')
+    # Status is derived from payments by recompute_invoice_payment_status;
+    # editing it here would desync the ledger (audit M-7).
+    readonly_fields = ('student', 'term', 'total_amount', 'status', 'created_at')
     inlines = [InvoiceLineItemInline]
 
 
@@ -79,7 +87,9 @@ class PaymentCheckoutAdmin(admin.ModelAdmin):
     list_filter = ('status',)
     search_fields = ('reference',)
     raw_id_fields = ('initiated_by',)
-    readonly_fields = ('reference', 'amount', 'paid_at', 'created_at')
+    readonly_fields = (
+        'reference', 'amount', 'status', 'subaccount_code', 'paid_at', 'created_at',
+    )
 
 
 @admin.register(Payment)
@@ -95,18 +105,51 @@ class PaymentAdmin(admin.ModelAdmin):
         'created_at',
     )
     list_filter = ('status', 'gateway', 'method')
+    # Fully read-only: status changes go through verify / manual record /
+    # reverse so the invoice status and audit log stay correct (audit M-7).
     readonly_fields = (
         'invoice',
+        'checkout',
         'amount',
         'reference',
+        'status',
         'gateway',
         'method',
         'initiated_by',
         'recorded_by',
+        'notes',
+        'subaccount_code',
+        'idempotency_key',
+        'overpayment_amount',
+        'reversed_by',
+        'reversed_at',
+        'reversal_reason',
+        'paid_at',
         'created_at',
     )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
     search_fields = (
         'reference',
         'invoice__student__admission_number',
         'invoice__student__last_name',
     )
+
+
+@admin.register(FinanceAuditLog)
+class FinanceAuditLogAdmin(admin.ModelAdmin):
+    list_display = ('created_at', 'action', 'actor', 'amount', 'invoice_id', 'payment_id')
+    list_filter = ('action',)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

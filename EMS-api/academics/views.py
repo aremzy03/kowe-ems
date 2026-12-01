@@ -10,6 +10,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.throttles import LinkingCodeIPThrottle, LinkingCodeUserThrottle
 from academics.class_teacher_assignments import class_teacher_assignments_for_teacher
 from academics.models import (
     Arm,
@@ -384,9 +385,12 @@ class LinkingCodeRedeemView(APIView):
 
     Authenticated parent submits a school-issued code. Marks it used and
     creates/attaches Guardian + StudentGuardianLink for the bound student.
+
+    Throttled per parent and per IP so codes cannot be guessed (audit M-8).
     """
 
     permission_classes = [IsParent]
+    throttle_classes = [LinkingCodeUserThrottle, LinkingCodeIPThrottle]
 
     def post(self, request, *args, **kwargs):
         serializer = LinkingCodeRedeemSerializer(

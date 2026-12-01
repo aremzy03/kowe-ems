@@ -23,26 +23,59 @@ operations below is a security invariant and must not be reordered:
  12. Log the outcome on the public schema and return 200 (idempotent
      retries of the same reference are a safe no-op inside that function).
 
+Response codes (audit M-5): only a transient failure (Paystack verify
+unreachable, unexpected error) returns 5xx so Paystack retries. A delivery
+that can never apply — unknown subaccount or reference, amount/currency/
+subaccount mismatch — is logged and acknowledged with 200, so Paystack
+does not retry it for days.
+
+Unsigned requests (audit M-3) store only a hash and length of the body,
+and at most ``_UNSIGNED_LOG_LIMIT_PER_MINUTE`` of them are logged per
+minute, so the endpoint cannot be used to fill the database.
+
 CSRF-exempt: Paystack cannot send a CSRF token. Auth is the HMAC, not a
 session. Processing is inline (one Paystack verify HTTP + DB writes) then
 200; there is no Celery app in this project yet.
 """
 
+import hashlib
 import json
 import logging
+
+from django.core.cache import cache
 
 from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from django_tenants.utils import get_public_schema_name, schema_context
 
-from finance.paystack import verify_webhook_signature
-from finance.services import verify_and_apply_payment
+from finance.paystack import (
+    PaystackError,
+    subaccount_code_from,
+    verify_webhook_signature,
+)
+from finance.services import PaymentAmountMismatch, verify_and_apply_payment
 from platform_admin.models import SubaccountTenantMap, WebhookLog
 
 logger = logging.getLogger(__name__)
 
 _PAYLOAD_LOG_LIMIT = 16384
+_UNSIGNED_LOG_LIMIT_PER_MINUTE = 60
+
+
+def _unsigned_summary(raw_body):
+    raw = bytes(raw_body or b'')
+    return f'sha256={hashlib.sha256(raw).hexdigest()} bytes={len(raw)}'
+
+
+def _allow_unsigned_log():
+    key = 'ems:webhook-unsigned-log'
+    if cache.add(key, 1, timeout=60):
+        return True
+    try:
+        return cache.incr(key) <= _UNSIGNED_LOG_LIMIT_PER_MINUTE
+    except ValueError:
+        return True
 
 
 def _clip(raw_body):
@@ -59,12 +92,7 @@ def _clip(raw_body):
 
 def _subaccount_code(data):
     """Pull Paystack subaccount_code from verified charge data. Never from Host."""
-    sub = data.get('subaccount')
-    if isinstance(sub, dict):
-        return (sub.get('subaccount_code') or '').strip()
-    if isinstance(sub, str):
-        return sub.strip()
-    return ''
+    return subaccount_code_from(data)
 
 
 def _resolve_tenant(subaccount_code):
@@ -126,11 +154,13 @@ def paystack_webhook(request):
     # --- 3. HMAC-SHA512 of the raw bytes. Fail closed. ---
     if not verify_webhook_signature(raw_body, signature):
         # --- 4. Reject BEFORE json.loads / tenant lookup / apply. ---
-        _log_webhook(
-            signature_valid=False,
-            outcome=WebhookLog.Outcome.SIGNATURE_INVALID,
-            raw_body=raw_body,
-        )
+        # Store a fingerprint, not the body, and cap the rate (audit M-3).
+        if _allow_unsigned_log():
+            _log_webhook(
+                signature_valid=False,
+                outcome=WebhookLog.Outcome.SIGNATURE_INVALID,
+                error_message=_unsigned_summary(raw_body),
+            )
         return HttpResponse(status=401)
 
     # --- 5. Signature OK: parse the SAME bytes that were verified. ---
@@ -182,7 +212,8 @@ def paystack_webhook(request):
             subaccount_code=subaccount_code,
             raw_body=raw_body,
         )
-        return HttpResponse(status=400)
+        # Can never apply; ack so Paystack stops retrying (audit M-5).
+        return HttpResponse(status=200)
 
     if not reference:
         _log_webhook(
@@ -193,12 +224,35 @@ def paystack_webhook(request):
             tenant=tenant,
             raw_body=raw_body,
         )
-        return HttpResponse(status=400)
+        return HttpResponse(status=200)
 
     # --- 10–11. Enter THAT tenant's schema, then the shared apply function. ---
+    from finance.models import Payment, PaymentCheckout
+
+    permanent = None
     try:
         with schema_context(tenant.schema_name):
             verify_and_apply_payment(reference)
+    except (Payment.DoesNotExist, PaymentCheckout.DoesNotExist):
+        permanent = (WebhookLog.Outcome.UNKNOWN_REFERENCE, 'No payment with this reference.')
+    except PaymentAmountMismatch as exc:
+        permanent = (WebhookLog.Outcome.REJECTED, str(exc))
+    except PaystackError as exc:
+        logger.warning(
+            'Paystack verify failed during webhook reference=%s: %s',
+            reference, exc.message,
+        )
+        _log_webhook(
+            signature_valid=True,
+            outcome=WebhookLog.Outcome.ERROR,
+            event=event_type,
+            reference=reference,
+            subaccount_code=subaccount_code,
+            tenant=tenant,
+            error_message=exc.message,
+            raw_body=raw_body,
+        )
+        return HttpResponse(status=502)
     except Exception as exc:
         logger.exception(
             'Paystack webhook apply failed reference=%s schema=%s',
@@ -216,6 +270,20 @@ def paystack_webhook(request):
             raw_body=raw_body,
         )
         return HttpResponse(status=500)
+
+    if permanent is not None:
+        outcome, message = permanent
+        _log_webhook(
+            signature_valid=True,
+            outcome=outcome,
+            event=event_type,
+            reference=reference,
+            subaccount_code=subaccount_code,
+            tenant=tenant,
+            error_message=message,
+            raw_body=raw_body,
+        )
+        return HttpResponse(status=200)
 
     # --- 12. Ack. Duplicate deliveries of the same reference are idempotent. ---
     _log_webhook(

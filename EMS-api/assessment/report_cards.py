@@ -314,6 +314,13 @@ def assert_actor_may_edit_remarks(
             raise ValidationError(
                 'Only school admins may set admin_remark.'
             )
+        from assessment.services import (
+            RESULTS_FROZEN_DETAIL,
+            student_results_published,
+        )
+
+        if student_results_published(student_id=student.pk, term_id=term.pk):
+            raise ValidationError(RESULTS_FROZEN_DETAIL)
         # Reuse the same class-scope gate as student result reads.
         assert_actor_may_view_student_term_results(
             request=request,
