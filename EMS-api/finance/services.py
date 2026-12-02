@@ -21,6 +21,7 @@ so they cannot diverge. Manual recordings never write that log.
 
 import logging
 import uuid
+from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
@@ -56,6 +57,10 @@ logger = logging.getLogger(__name__)
 
 class PaymentAccountExists(Exception):
     """This school already has a payment account for the gateway."""
+
+
+# A Paystack checkout the parent left this long ago is treated as dead.
+ABANDONED_AFTER = timedelta(hours=24)
 
 
 class OnlinePaymentsUnavailable(Exception):
@@ -350,9 +355,11 @@ def _invoice_for_fees(*, student_id, term, fees):
 
 
 @transaction.atomic
-def generate_invoices_for_class_term(*, class_level, term):
+def generate_invoices_for_class_term(*, class_level, term, arm=None):
     """
-    Bill every actively-enrolled student in ``class_level`` + ``term``.
+    Bill every actively-enrolled student in ``class_level`` + ``term``
+    (only those in ``arm`` when one is given; fees are per class, so an arm
+    just narrows who is billed).
 
     Class-level fees for that class and term become one itemized invoice.
     Each school-wide fee (``class_level`` is null, same term) becomes its
@@ -408,6 +415,7 @@ def generate_invoices_for_class_term(*, class_level, term):
             class_level=class_level,
             term=term,
             status=Enrollment.Status.ACTIVE,
+            **({'arm': arm} if arm is not None else {}),
         )
         .order_by('student_id')
         .values_list('student_id', flat=True)
@@ -1018,6 +1026,103 @@ def verify_and_apply_payment(reference):
             'Verified payment does not match the payment on record.'
         )
     return locked
+
+
+def check_online_payment_with_gateway(*, payment, actor):
+    """
+    Staff "Check with Paystack" for one online payment.
+
+    Runs the same ``verify_and_apply_payment`` as the parent redirect and
+    the webhook, so a paid checkout is credited exactly once. If Paystack
+    still says ``abandoned`` and the checkout is older than
+    ``ABANDONED_AFTER``, the attempt is marked failed so it stops showing
+    as pending; a late success is still credited by the webhook, which
+    credits failed rows when Paystack says the money moved.
+
+    Returns ``{'outcome', 'gateway_status', 'message'}``. Raises
+    ValidationError for manual or reversed payments and PaystackError when
+    Paystack cannot be reached.
+    """
+    from finance.paystack import verify_transaction
+
+    if payment.gateway != Payment.Gateway.PAYSTACK:
+        raise ValidationError({'detail': 'Only online (Paystack) payments can be checked.'})
+    if payment.status == Payment.Status.REVERSED:
+        raise ValidationError({'detail': 'This payment was reversed.'})
+
+    before = payment.status
+    checkout = payment.checkout
+    reference = checkout.reference if checkout is not None else payment.reference
+    gateway_status = ''
+    outcome = None
+
+    if before == Payment.Status.SUCCESS:
+        outcome, message = 'already_paid', 'Already paid; nothing to change.'
+    else:
+        try:
+            verify_and_apply_payment(reference)
+        except PaymentAmountMismatch:
+            outcome = 'mismatch'
+        payment.refresh_from_db()
+        if outcome == 'mismatch':
+            message = (
+                "Paystack's amount or account does not match this payment, so it "
+                'was marked failed and not credited. Report it to Kowe support.'
+            )
+        elif payment.status == Payment.Status.SUCCESS:
+            outcome, message = 'paid', 'Paystack confirms the payment. The invoice has been credited.'
+        elif payment.status == Payment.Status.FAILED and before != Payment.Status.FAILED:
+            outcome, message = 'failed', 'Paystack says this payment failed. Nothing was credited.'
+        else:
+            gateway_status = (verify_transaction(reference).get('status') or '').lower()
+            started = checkout.created_at if checkout is not None else payment.created_at
+            stale = timezone.now() - started > ABANDONED_AFTER
+            if (
+                gateway_status == 'abandoned'
+                and stale
+                and payment.status == Payment.Status.PENDING
+            ):
+                with transaction.atomic():
+                    rows = Payment.objects.select_for_update().filter(
+                        **({'checkout': checkout} if checkout is not None else {'pk': payment.pk}),
+                        status=Payment.Status.PENDING,
+                    )
+                    for row in rows:
+                        row.status = Payment.Status.FAILED
+                        row.save(update_fields=['status'])
+                    if checkout is not None:
+                        PaymentCheckout.objects.filter(
+                            pk=checkout.pk, status=PaymentCheckout.Status.PENDING,
+                        ).update(status=PaymentCheckout.Status.FAILED)
+                payment.refresh_from_db()
+                outcome = 'abandoned'
+                message = (
+                    'The parent left the Paystack checkout without paying, so it is now '
+                    'marked failed. If the money arrives later it is still credited.'
+                )
+            elif payment.status == Payment.Status.FAILED:
+                outcome = 'failed'
+                message = 'Paystack has no successful payment for this attempt. Nothing changed.'
+            else:
+                outcome = 'pending'
+                message = (
+                    f'Paystack has not finished this payment yet (status: {gateway_status or "unknown"}). '
+                    'Check again later.'
+                )
+
+    audit(
+        FinanceAuditLog.Action.GATEWAY_CHECKED,
+        actor=actor,
+        invoice_id=payment.invoice_id,
+        payment_id=payment.pk,
+        amount=payment.amount,
+        reference=reference,
+        before=before,
+        after=payment.status,
+        outcome=outcome,
+        gateway_status=gateway_status or None,
+    )
+    return {'outcome': outcome, 'gateway_status': gateway_status, 'message': message}
 
 
 def _new_payment_reference():

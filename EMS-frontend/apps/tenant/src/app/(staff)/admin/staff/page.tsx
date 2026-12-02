@@ -24,6 +24,7 @@ import {
 import { Modal } from "@/components/ui/client";
 import { ApiRequestError } from "@/lib/api/client";
 import { formatApiError, mapDrfErrors } from "@/lib/api/errors";
+import { useAuth } from "@/lib/auth/auth-provider";
 import {
   membershipsApi,
   type MembershipRole,
@@ -33,9 +34,54 @@ import {
 
 const STAFF_ROLES: StaffRole[] = ["teacher", "bursar", "admin"];
 
-function memberName(m: SchoolMembership) {
-  return [m.first_name, m.last_name].filter(Boolean).join(" ") || m.email;
+function fullName(m: SchoolMembership) {
+  return [m.first_name, m.last_name].filter(Boolean).join(" ");
 }
+
+function memberName(m: SchoolMembership) {
+  return fullName(m) || m.email;
+}
+
+const ROLE_LABEL: Record<StaffRole, string> = {
+  admin: "Admin",
+  teacher: "Teacher",
+  bursar: "Bursar",
+};
+
+/** What actually changes for the person, shown before the admin confirms. */
+function roleChangeEffects(from: StaffRole, to: StaffRole): string[] {
+  const effects: string[] = [];
+  if (to === "admin") {
+    effects.push(
+      "Full control of the school: staff and roles, students, results, fees, and the bank account that receives fee payments.",
+    );
+  }
+  if (to === "bursar") {
+    effects.push("Can manage fee structures, invoices and payments, including recording cash.");
+  }
+  if (to === "teacher") {
+    effects.push("Can enter marks and attendance only for the classes they are assigned to.");
+  }
+  if (from === "teacher") {
+    effects.push(
+      "Loses mark entry, attendance and remarks for their assigned classes. Reassign those classes under Assignments.",
+    );
+  }
+  if (from === "admin") {
+    effects.push("Loses admin access immediately.");
+  }
+  if (from === "bursar" && to !== "admin") {
+    // Admins keep fee access; only a move to teacher loses it.
+    effects.push("Loses access to fees and payments.");
+  }
+  effects.push("The change applies straight away, including on any device they are signed in on.");
+  return effects;
+}
+
+type PendingAction =
+  | { kind: "role"; member: SchoolMembership; to: StaffRole }
+  | { kind: "deactivate"; member: SchoolMembership }
+  | { kind: "reactivate"; member: SchoolMembership };
 
 function formatDate(iso?: string) {
   if (!iso) return "—";
@@ -50,6 +96,11 @@ function roleBadgeVariant(role: MembershipRole) {
 
 export default function AdminStaffPage() {
   const queryClient = useQueryClient();
+  const { profile } = useAuth();
+  const [pending, setPending] = useState<PendingAction | null>(null);
+  const [naming, setNaming] = useState<SchoolMembership | null>(null);
+  const [nameDraft, setNameDraft] = useState({ first_name: "", last_name: "" });
+  const [nameError, setNameError] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<StaffRole>("teacher");
@@ -103,20 +154,38 @@ export default function AdminStaffPage() {
     }) => membershipsApi.members.update(id, body),
     onSuccess: () => {
       setPageError(null);
+      setPending(null);
       invalidateStaff();
     },
     onError: (err) => {
+      setPending(null);
       setPageError(formatApiError(err, "Could not update membership"));
     },
+  });
+
+  const nameMutation = useMutation({
+    mutationFn: (args: { id: string; first_name: string; last_name: string }) =>
+      membershipsApi.members.update(args.id, {
+        first_name: args.first_name,
+        last_name: args.last_name,
+      }),
+    onSuccess: () => {
+      setNaming(null);
+      setNameError(null);
+      invalidateStaff();
+    },
+    onError: (err) => setNameError(formatApiError(err, "Could not save the name")),
   });
 
   const deactivateMutation = useMutation({
     mutationFn: (id: string) => membershipsApi.members.deactivate(id),
     onSuccess: () => {
       setPageError(null);
+      setPending(null);
       invalidateStaff();
     },
     onError: (err) => {
+      setPending(null);
       setPageError(formatApiError(err, "Could not deactivate membership"));
     },
   });
@@ -182,7 +251,26 @@ export default function AdminStaffPage() {
               <TBody>
                 {(members.data ?? []).map((m) => (
                   <TR key={m.id}>
-                    <TD className="text-sm">{memberName(m)}</TD>
+                    <TD className="text-sm">
+                      {fullName(m) ? (
+                        fullName(m)
+                      ) : (
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="text-ink/60">No name yet</span>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setNameDraft({ first_name: "", last_name: "" });
+                              setNameError(null);
+                              setNaming(m);
+                            }}
+                          >
+                            Add name
+                          </Button>
+                        </span>
+                      )}
+                    </TD>
                     <TD className="text-sm">{m.email}</TD>
                     <TD>
                       <Select
@@ -190,9 +278,12 @@ export default function AdminStaffPage() {
                         value={STAFF_ROLES.includes(m.role as StaffRole) ? m.role : "teacher"}
                         disabled={rowBusy}
                         onChange={(e) =>
-                          updateMutation.mutate({
-                            id: m.id,
-                            body: { role: e.target.value as StaffRole },
+                          // Never apply on select: confirm first. The select
+                          // stays on the current role until confirmed.
+                          setPending({
+                            kind: "role",
+                            member: m,
+                            to: e.target.value as StaffRole,
                           })
                         }
                       >
@@ -218,7 +309,7 @@ export default function AdminStaffPage() {
                           variant="ghost"
                           size="sm"
                           disabled={rowBusy}
-                          onClick={() => deactivateMutation.mutate(m.id)}
+                          onClick={() => setPending({ kind: "deactivate", member: m })}
                         >
                           Deactivate
                         </Button>
@@ -227,12 +318,7 @@ export default function AdminStaffPage() {
                           variant="secondary"
                           size="sm"
                           disabled={rowBusy}
-                          onClick={() =>
-                            updateMutation.mutate({
-                              id: m.id,
-                              body: { is_active: true },
-                            })
-                          }
+                          onClick={() => setPending({ kind: "reactivate", member: m })}
                         >
                           Reactivate
                         </Button>
@@ -354,6 +440,146 @@ export default function AdminStaffPage() {
           </div>
           {formError ? <p className="text-sm text-danger">{formError}</p> : null}
         </div>
+            </Modal>
+
+      <Modal
+        open={pending !== null}
+        onClose={() => !rowBusy && setPending(null)}
+        title={
+          pending?.kind === "role"
+            ? "Change role"
+            : pending?.kind === "deactivate"
+              ? "Deactivate staff member"
+              : "Reactivate staff member"
+        }
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setPending(null)} disabled={rowBusy}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant={pending?.kind === "reactivate" ? "primary" : "destructive"}
+              disabled={rowBusy}
+              onClick={() => {
+                if (!pending) return;
+                if (pending.kind === "role") {
+                  updateMutation.mutate({ id: pending.member.id, body: { role: pending.to } });
+                } else if (pending.kind === "deactivate") {
+                  deactivateMutation.mutate(pending.member.id);
+                } else {
+                  updateMutation.mutate({ id: pending.member.id, body: { is_active: true } });
+                }
+              }}
+            >
+              {rowBusy
+                ? "Saving…"
+                : pending?.kind === "role"
+                  ? `Make ${ROLE_LABEL[pending.to].toLowerCase()}`
+                  : pending?.kind === "deactivate"
+                    ? "Deactivate"
+                    : "Reactivate"}
+            </Button>
+          </>
+        }
+      >
+        {pending ? (
+          <div className="space-y-3 text-sm">
+            {pending.kind === "role" ? (
+              <>
+                <p>
+                  Change <span className="font-semibold">{memberName(pending.member)}</span> from{" "}
+                  <span className="font-semibold">
+                    {ROLE_LABEL[pending.member.role as StaffRole] ?? pending.member.role}
+                  </span>{" "}
+                  to <span className="font-semibold">{ROLE_LABEL[pending.to]}</span>?
+                </p>
+                <ul className="list-disc space-y-1 pl-5 text-ink/80">
+                  {roleChangeEffects(pending.member.role as StaffRole, pending.to).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </>
+            ) : pending.kind === "deactivate" ? (
+              <>
+                <p>
+                  <span className="font-semibold">{memberName(pending.member)}</span> won&apos;t be
+                  able to sign in to this school. Their past marks, attendance and payment records
+                  stay.
+                </p>
+                <p className="text-ink/70">You can reactivate them at any time.</p>
+              </>
+            ) : (
+              <p>
+                <span className="font-semibold">{memberName(pending.member)}</span> will be able to
+                sign in again as{" "}
+                {ROLE_LABEL[pending.member.role as StaffRole] ?? pending.member.role}.
+              </p>
+            )}
+            {pending.member.user === profile?.id && pending.kind !== "reactivate" ? (
+              <p className="rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-warning px-3 py-2 font-medium">
+                This is your own account. You will lose access to this page as soon as you confirm.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={naming !== null}
+        onClose={() => !nameMutation.isPending && setNaming(null)}
+        title="Add name"
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setNaming(null)} disabled={nameMutation.isPending}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              disabled={
+                nameMutation.isPending || !(nameDraft.first_name.trim() || nameDraft.last_name.trim())
+              }
+              onClick={() =>
+                naming &&
+                nameMutation.mutate({
+                  id: naming.id,
+                  first_name: nameDraft.first_name.trim(),
+                  last_name: nameDraft.last_name.trim(),
+                })
+              }
+            >
+              {nameMutation.isPending ? "Saving…" : "Save name"}
+            </Button>
+          </>
+        }
+      >
+        {naming ? (
+          <div className="space-y-3 text-sm">
+            <p className="text-ink/80">
+              For <span className="font-semibold">{naming.email}</span>. After this, they can
+              change their name themselves from their profile.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="staff-first">First name</Label>
+                <Input
+                  id="staff-first"
+                  value={nameDraft.first_name}
+                  onChange={(e) => setNameDraft((d) => ({ ...d, first_name: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label htmlFor="staff-last">Last name</Label>
+                <Input
+                  id="staff-last"
+                  value={nameDraft.last_name}
+                  onChange={(e) => setNameDraft((d) => ({ ...d, last_name: e.target.value }))}
+                />
+              </div>
+            </div>
+            {nameError ? <p className="text-danger">{nameError}</p> : null}
+          </div>
+        ) : null}
       </Modal>
     </div>
   );

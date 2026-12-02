@@ -5,7 +5,7 @@ import uuid
 from django.db import transaction
 from django.db.models import ProtectedError
 from django.utils import timezone
-from rest_framework import status, viewsets
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -181,6 +181,13 @@ class StudentViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
         if self.action in ('retrieve', 'create', 'regenerate_linking_code'):
             qs = qs.prefetch_related('guardian_links__guardian__user')
         return qs
+
+    @action(detail=True, methods=['get'], url_path='profile')
+    def profile(self, request, pk=None):
+        """GET /api/academics/students/{id}/profile/ — one-page student record."""
+        from academics.student_profile import build_student_profile
+
+        return Response(build_student_profile(self.get_object()))
 
     @action(detail=True, methods=['post'], url_path='regenerate-linking-code')
     def regenerate_linking_code(self, request, pk=None):
@@ -470,3 +477,129 @@ class ParentStudentAccessExampleView(APIView):
                 'admission_number': student.admission_number,
             }
         )
+
+
+# ---------------------------------------------------------------------------
+# Term rollover and promotion
+# ---------------------------------------------------------------------------
+
+
+class _ClassMapEntrySerializer(serializers.Serializer):
+    # ``from`` is a Python keyword, so it is renamed on the way in.
+    to = serializers.UUIDField(allow_null=True, required=False)
+    arm_map = serializers.DictField(child=serializers.UUIDField(), required=False)
+
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data)
+        source = data.get('from') if isinstance(data, dict) else None
+        if not source:
+            raise serializers.ValidationError({'from': 'Required.'})
+        value['from'] = str(source)
+        return value
+
+
+class RolloverSerializer(serializers.Serializer):
+    source_term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.select_related('session'))
+    target_term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.select_related('session'))
+    class_map = _ClassMapEntrySerializer(many=True, required=False)
+    student_actions = serializers.DictField(
+        child=serializers.ChoiceField(choices=['promote', 'repeat', 'withdraw', 'graduate']),
+        required=False,
+    )
+    copy_subject_assignments = serializers.BooleanField(default=True)
+    copy_form_teachers = serializers.BooleanField(default=True)
+    copy_assessment_schemes = serializers.BooleanField(default=True)
+    make_target_current = serializers.BooleanField(default=False)
+    dry_run = serializers.BooleanField(default=True)
+
+
+class RolloverView(APIView):
+    """
+    POST /api/academics/rollover/ — school admin.
+
+    ``dry_run`` (default true) returns the plan without writing. Send the
+    same body with ``dry_run: false`` to apply it in one transaction.
+    See academics/rollover.py for the rules.
+    """
+
+    permission_classes = [IsSchoolAdmin]
+
+    def post(self, request):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        from academics.rollover import plan_rollover
+
+        serializer = RolloverSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            result = plan_rollover(
+                source_term=data['source_term'],
+                target_term=data['target_term'],
+                class_map=data.get('class_map'),
+                student_actions=data.get('student_actions'),
+                copy_subject_assignments=data['copy_subject_assignments'],
+                copy_form_teachers=data['copy_form_teachers'],
+                copy_assessment_schemes=data['copy_assessment_schemes'],
+                make_target_current=data['make_target_current'],
+                dry_run=data['dry_run'],
+            )
+        except DjangoValidationError as exc:
+            detail = exc.message_dict if hasattr(exc, 'message_dict') else {'detail': exc.messages}
+            return Response(detail, status=status.HTTP_400_BAD_REQUEST)
+        return Response(result, status=status.HTTP_200_OK)
+
+
+class StudentImportView(APIView):
+    """
+    POST /api/academics/students/import/ (multipart) — school admin.
+
+    Fields: ``file`` (CSV), optional ``term`` (enrol rows that name a
+    class), ``dry_run`` (default true), ``skip_invalid`` (default false),
+    ``create_missing`` (default false: create classes/arms the file names).
+    GET returns the CSV template. Rules in academics/student_import.py.
+    """
+
+    permission_classes = [IsSchoolAdmin]
+
+    def get(self, request):
+        from django.http import HttpResponse
+
+        from academics.student_import import template_csv
+
+        response = HttpResponse(template_csv(), content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="kowe-students-template.csv"'
+        return response
+
+    def post(self, request):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        from academics.student_import import import_students
+
+        upload = request.FILES.get('file')
+        if upload is None:
+            return Response({'file': ['Choose a CSV file.']}, status=status.HTTP_400_BAD_REQUEST)
+        term = None
+        term_id = (request.data.get('term') or '').strip()
+        if term_id:
+            try:
+                term = Term.objects.select_related('session').get(pk=term_id)
+            except (Term.DoesNotExist, ValueError, DjangoValidationError):
+                return Response({'term': ['Unknown term.']}, status=status.HTTP_400_BAD_REQUEST)
+
+        def flag(name, default):
+            raw = str(request.data.get(name, '')).strip().lower()
+            return default if raw == '' else raw in ('1', 'true', 'yes', 'on')
+
+        try:
+            result = import_students(
+                data=upload.read(),
+                term=term,
+                dry_run=flag('dry_run', True),
+                skip_invalid=flag('skip_invalid', False),
+                create_missing=flag('create_missing', False),
+            )
+        except DjangoValidationError as exc:
+            detail = exc.message_dict if hasattr(exc, 'message_dict') else {'detail': exc.messages}
+            return Response(detail, status=status.HTTP_400_BAD_REQUEST)
+        return Response(result)

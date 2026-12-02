@@ -372,3 +372,18 @@ class PasswordChangeSerializer(serializers.Serializer):
             )
         validate_password(attrs['new_password'], user=user)
         return attrs
+
+
+class ProfileUpdateSerializer(serializers.Serializer):
+    """Your own name (shared across every school you belong to)."""
+
+    first_name = serializers.CharField(max_length=150, allow_blank=True, required=False)
+    last_name = serializers.CharField(max_length=150, allow_blank=True, required=False)
+
+    def validate(self, attrs):
+        for key in ('first_name', 'last_name'):
+            if key in attrs:
+                attrs[key] = attrs[key].strip()
+        if not attrs:
+            raise serializers.ValidationError('Send first_name and/or last_name.')
+        return attrs

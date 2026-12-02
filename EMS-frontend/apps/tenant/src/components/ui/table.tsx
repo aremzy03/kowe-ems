@@ -3,10 +3,19 @@ import { cn } from "@/lib/cn";
 
 export function Table({
   className,
+  bare = false,
   ...props
-}: HTMLAttributes<HTMLTableElement>) {
+}: HTMLAttributes<HTMLTableElement> & {
+  /** Inside a Card that already draws the border: no second frame. */
+  bare?: boolean;
+}) {
   return (
-    <div className="w-full overflow-x-auto rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card">
+    <div
+      className={cn(
+        "w-full overflow-x-auto",
+        !bare && "rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card",
+      )}
+    >
       <table className={cn("w-full border-collapse text-left text-sm", className)} {...props} />
     </div>
   );

@@ -199,9 +199,11 @@ CORS_ALLOW_HEADERS = (*default_headers, 'x-tenant-slug')
 # frontend origin. Django 5 accepts ``https://*.yourapp.com`` wildcards.
 CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[])
 
-# Auth brute-force limit: 5/min per IP on login + refresh only (tunable).
-# Not applied globally — views set throttle_classes=[AuthEndpointThrottle].
+# Auth brute-force limit: 5/min per IP on login, 2FA verify, signup, invite
+# accept and password reset (tunable). Views opt in with AuthEndpointThrottle.
 AUTH_THROTTLE_RATE = env('AUTH_THROTTLE_RATE', default='5/min')
+# Token refresh has its own bucket so page loads cannot use up the login one.
+AUTH_REFRESH_THROTTLE_RATE = env('AUTH_REFRESH_THROTTLE_RATE', default='30/min')
 
 # Number of trusted reverse proxies in front of gunicorn (Traefik, plus
 # Cloudflare if used). DRF throttles read the client IP from that position
@@ -225,11 +227,14 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_THROTTLE_RATES': {
         'auth': AUTH_THROTTLE_RATE,
+        'auth_refresh': AUTH_REFRESH_THROTTLE_RATE,
         'anon': env('ANON_THROTTLE_RATE', default='120/min'),
         'user': env('USER_THROTTLE_RATE', default='600/min'),
         'payment_init': env('PAYMENT_INIT_THROTTLE_RATE', default='10/min'),
         'linking_code': env('LINKING_CODE_THROTTLE_RATE', default='10/hour'),
         'report_card': env('REPORT_CARD_THROTTLE_RATE', default='30/min'),
+        'receipt': env('RECEIPT_THROTTLE_RATE', default='60/min'),
+        'gateway_check': env('GATEWAY_CHECK_THROTTLE_RATE', default='20/min'),
     },
     'NUM_PROXIES': NUM_PROXIES,
     # Every list is capped (audit M-10). Responses are
@@ -323,6 +328,9 @@ LINKING_CODE_EXPIRY_DAYS = env.int('LINKING_CODE_EXPIRY_DAYS', default=30)
 TENANT_FRONTEND_ORIGIN_TEMPLATE = env('TENANT_FRONTEND_ORIGIN_TEMPLATE', default='')
 TENANT_FRONTEND_SCHEME = env('TENANT_FRONTEND_SCHEME', default='https')
 TENANT_FRONTEND_PORT = env('TENANT_FRONTEND_PORT', default='')
+# Parent domain for new schools: provisioning ``greenfield`` creates the
+# Domain ``greenfield.<TENANT_ROOT_DOMAIN>``.
+TENANT_ROOT_DOMAIN = env('TENANT_ROOT_DOMAIN', default='localhost')
 
 # --- WhatsApp (Meta Cloud API / Graph). No BSP SDK. ---
 # Local forces the console backend (prints the template). Production posts

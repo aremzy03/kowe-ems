@@ -5,6 +5,7 @@ from assessment.views import (
     AssessmentComponentViewSet,
     AuditLogViewSet,
     BroadsheetView,
+    ClassResultsStatusView,
     MyAssessmentComponentsView,
     PublishClassResultsView,
     RecomputeClassResultsView,
@@ -39,6 +40,11 @@ urlpatterns = [
         'results/publish/',
         PublishClassResultsView.as_view(),
         name='publish-class-results',
+    ),
+    path(
+        'results/class/',
+        ClassResultsStatusView.as_view(),
+        name='class-results-status',
     ),
     path(
         'results/unpublish/',

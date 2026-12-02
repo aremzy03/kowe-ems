@@ -99,14 +99,19 @@ export function StaffSidebar({ onNavigate, className }: StaffSidebarProps) {
       </nav>
 
       <div className="mt-auto border-t border-ink/15 px-4 py-4">
-        <p
-          className="truncate text-sm font-semibold"
+        <Link
+          href="/profile"
+          className="block truncate text-sm font-semibold underline-offset-2 hover:underline"
           style={{ fontFamily: "var(--font-heading)" }}
+          title="Your profile"
         >
           {displayName}
-        </p>
-        <div className="mt-2">
+        </Link>
+        <div className="mt-2 flex items-center justify-between gap-2">
           <Badge variant="default">{ROLE_BADGE_LABEL[role] ?? role}</Badge>
+          <Link href="/profile" className="text-xs font-medium text-ink/70 underline">
+            Profile
+          </Link>
         </div>
         <Button
           variant="ghost"

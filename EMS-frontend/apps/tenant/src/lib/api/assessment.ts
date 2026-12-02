@@ -69,6 +69,21 @@ export type ComponentListParams = {
   term?: string;
 };
 
+export type RemarkRosterRow = {
+  student: string;
+  student_name: string;
+  admission_number: string;
+  class_level: string;
+  arm: string;
+  class_name: string;
+  /** False until an admin recomputes the class results. */
+  has_summary: boolean;
+  is_published: boolean;
+  teacher_remark: string;
+  admin_remark: string;
+  can_edit: boolean;
+};
+
 export const assessmentApi = {
   components: {
     list: async (params?: ComponentListParams) => {
@@ -140,7 +155,13 @@ export const assessmentApi = {
       body,
       auth: true,
     }),
-  publish: (body: { class_level: string; arm: string; term: string }) =>
+  /** 400 with `code: "missing_marks"` unless `allow_missing_marks` is true. */
+  publish: (body: {
+    class_level: string;
+    arm: string;
+    term: string;
+    allow_missing_marks?: boolean;
+  }) =>
     apiFetch<{
       detail: string;
       class_level: string;
@@ -160,9 +181,20 @@ export const assessmentApi = {
       `/api/assessment/results/student/?student=${encodeURIComponent(student)}&term=${encodeURIComponent(term)}`,
       { auth: true },
     ),
-  remarks: (body: unknown) =>
+  /** Students whose class-teacher remark the caller may write this term. */
+  remarkRoster: (term: string) =>
+    apiFetch<{ results: RemarkRosterRow[] }>(
+      `/api/assessment/results/remarks/?term=${encodeURIComponent(term)}`,
+      { auth: true },
+    ),
+  remarks: (body: {
+    student: string;
+    term: string;
+    teacher_remark?: string;
+    admin_remark?: string;
+  }) =>
     apiFetch("/api/assessment/results/remarks/", {
-      method: "POST",
+      method: "PATCH",
       body,
       auth: true,
     }),
@@ -177,6 +209,18 @@ export const assessmentApi = {
     ).toString();
     return apiFetch(`/api/assessment/broadsheet/?${q}`, { auth: true });
   },
+  unpublish: (body: { class_level: string; arm: string; term: string }) =>
+    apiFetch<{ unpublished_count: number }>("/api/assessment/results/unpublish/", {
+      method: "POST",
+      body,
+      auth: true,
+    }),
+  /** Admin: per-student summary / publish state for one class arm + term. */
+  classResults: (params: { class_level: string; arm: string; term: string }) =>
+    apiFetch<ClassResultsStatus>(
+      `/api/assessment/results/class/?${new URLSearchParams(params).toString()}`,
+      { auth: true },
+    ),
   reportCardPdf: async (student: string, term: string) => {
     const { TENANT_API_URL } = await import("@/lib/api/config");
     const { getAccessToken } = await import("@/lib/auth/token-store");
@@ -202,3 +246,53 @@ export const assessmentApi = {
     return res.blob();
   },
 };
+
+
+export type ClassResultsStatus = {
+  class_level_name: string;
+  arm_name: string;
+  term_name: string;
+  session_name: string;
+  student_count: number;
+  with_summary: number;
+  published_count: number;
+  /** Scores not yet entered in this class's scheme. */
+  missing_marks: {
+    missing_scores: number;
+    students_affected: number;
+    subjects: {
+      subject: string;
+      subject_name: string;
+      missing_scores: number;
+      students_missing: number;
+      /** No student in the class has any score in this subject. */
+      unmarked: boolean;
+    }[];
+    message: string;
+  };
+  rows: {
+    student: string;
+    student_name: string;
+    admission_number: string;
+    has_summary: boolean;
+    overall_average: string | null;
+    class_position: number | null;
+    is_published: boolean;
+    has_teacher_remark: boolean;
+    has_admin_remark: boolean;
+    computed_at: string | null;
+    missing_marks: number;
+  }[];
+};
+
+/** Save a Blob as a file in the browser. */
+export function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

@@ -4,7 +4,21 @@ from rest_framework.views import APIView
 
 from platform_admin.models import Tenant, WebhookLog
 from platform_admin.permissions import IsPlatformAdmin
-from platform_admin.services import InvalidRevenuePeriod, revenue_overview
+from django.core.exceptions import ValidationError as DjangoValidationError
+from rest_framework import serializers, status
+
+from accounts.throttles import AuthEndpointThrottle
+from platform_admin.services import (
+    InvalidRevenuePeriod,
+    change_tenant_address,
+    delete_tenant,
+    invite_tenant_admin,
+    provision_tenant,
+    revenue_overview,
+    tenant_detail,
+    tenant_root_domain,
+    update_tenant,
+)
 
 # Recent deliveries only. The stored payload is already clipped at write time;
 # the list returns a shorter preview so a default GET cannot dump raw bodies.
@@ -93,12 +107,70 @@ def _tenant_slug(tenant, primary_domain):
     return tenant.schema_name.replace('_', '-')
 
 
+def _tenant_row(tenant):
+    primary_domain = _primary_domain_name(tenant)
+    return {
+        'id': str(tenant.id),
+        'school_name': tenant.school_name,
+        'schema_name': tenant.schema_name,
+        'slug': _tenant_slug(tenant, primary_domain),
+        'primary_domain': primary_domain,
+        'is_active': tenant.is_active,
+        'created_at': tenant.created_at,
+    }
+
+
+def _validation_response(exc):
+    detail = exc.message_dict if hasattr(exc, 'message_dict') else {'detail': exc.messages}
+    return Response(detail, status=status.HTTP_400_BAD_REQUEST)
+
+
+class TenantProvisionSerializer(serializers.Serializer):
+    school_name = serializers.CharField(max_length=255)
+    slug = serializers.CharField(max_length=40)
+    admin_email = serializers.EmailField()
+
+
+class TenantUpdateSerializer(serializers.Serializer):
+    school_name = serializers.CharField(max_length=255, required=False)
+    is_active = serializers.BooleanField(required=False)
+
+
+class TenantAdminInviteSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class _StepUpSerializer(serializers.Serializer):
+    confirm_slug = serializers.CharField(max_length=63)
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+    totp_code = serializers.CharField(required=False, allow_blank=True, max_length=8)
+
+
+class TenantChangeAddressSerializer(_StepUpSerializer):
+    new_slug = serializers.CharField(max_length=40)
+    keep_old_address = serializers.BooleanField(default=True)
+
+
+class TenantDeleteSerializer(_StepUpSerializer):
+    pass
+
+
+def _school_or_404(pk):
+    return (
+        Tenant.objects.exclude(schema_name=get_public_schema_name())
+        .prefetch_related('domains')
+        .filter(pk=pk)
+        .first()
+    )
+
+
 class PlatformTenantListView(APIView):
     """
-    GET /api/platform/tenants/ — platform operator only (public schema).
-
-    Schools only. The public-schema tenant row is omitted. Read-only: this
-    does not provision a school.
+    GET  /api/platform/tenants/ — every school (public tenant omitted).
+    POST /api/platform/tenants/ {school_name, slug, admin_email} — provision
+         a school: schema + tenant migrations, primary domain
+         ``{slug}.{TENANT_ROOT_DOMAIN}``, and an emailed invite for the first
+         admin. Takes a few seconds (migrations run inline).
     """
 
     permission_classes = [IsPlatformAdmin]
@@ -109,21 +181,137 @@ class PlatformTenantListView(APIView):
             .prefetch_related('domains')
             .order_by('school_name', 'schema_name')
         )
-        results = []
-        for tenant in tenants:
-            primary_domain = _primary_domain_name(tenant)
-            results.append(
-                {
-                    'id': str(tenant.id),
-                    'school_name': tenant.school_name,
-                    'schema_name': tenant.schema_name,
-                    'slug': _tenant_slug(tenant, primary_domain),
-                    'primary_domain': primary_domain,
-                    'is_active': tenant.is_active,
-                    'created_at': tenant.created_at,
-                }
+        results = [_tenant_row(tenant) for tenant in tenants]
+        return Response(
+            {'count': len(results), 'root_domain': tenant_root_domain(), 'results': results}
+        )
+
+    def post(self, request):
+        serializer = TenantProvisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            tenant, invite_sent = provision_tenant(
+                invited_by=request.user, **serializer.validated_data,
             )
-        return Response({'count': len(results), 'results': results})
+        except DjangoValidationError as exc:
+            return _validation_response(exc)
+        tenant = _school_or_404(tenant.pk)
+        return Response(
+            {**_tenant_row(tenant), 'invite_sent': invite_sent},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class PlatformTenantDetailView(APIView):
+    """
+    GET   /api/platform/tenants/{id}/ — school row plus members, admins,
+          pending admin invites, settlement account, revenue, last webhook.
+    PATCH /api/platform/tenants/{id}/ {school_name?, is_active?}. Turning a
+          school inactive locks every user out and stops webhook routing to it.
+    """
+
+    permission_classes = [IsPlatformAdmin]
+
+    def get(self, request, pk):
+        tenant = _school_or_404(pk)
+        if tenant is None:
+            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({**_tenant_row(tenant), **tenant_detail(tenant)})
+
+    def patch(self, request, pk):
+        tenant = _school_or_404(pk)
+        if tenant is None:
+            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        serializer = TenantUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        try:
+            update_tenant(tenant, actor=request.user, **serializer.validated_data)
+        except DjangoValidationError as exc:
+            return _validation_response(exc)
+        tenant = _school_or_404(pk)
+        return Response({**_tenant_row(tenant), **tenant_detail(tenant)})
+
+
+class PlatformTenantAdminInviteView(APIView):
+    """
+    POST /api/platform/tenants/{id}/admin-invites/ {email}
+
+    Email a school-admin invite, e.g. when a school has lost its admin.
+    Replaces any pending invite for the same email.
+    """
+
+    permission_classes = [IsPlatformAdmin]
+
+    def post(self, request, pk):
+        tenant = _school_or_404(pk)
+        if tenant is None:
+            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        serializer = TenantAdminInviteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            invite, sent = invite_tenant_admin(
+                tenant, email=serializer.validated_data['email'], invited_by=request.user,
+            )
+        except DjangoValidationError as exc:
+            return _validation_response(exc)
+        return Response(
+            {
+                'email': invite.email,
+                'expires_at': invite.expires_at,
+                'invite_sent': sent,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class PlatformTenantChangeAddressView(APIView):
+    """
+    POST /api/platform/tenants/{id}/change-address/
+    {new_slug, confirm_slug, password, totp_code?, keep_old_address=true}
+
+    ``confirm_slug`` must be the current address; ``password`` (and
+    ``totp_code`` when the operator has 2FA) re-verifies the operator.
+    """
+
+    permission_classes = [IsPlatformAdmin]
+    throttle_classes = [AuthEndpointThrottle]
+
+    def post(self, request, pk):
+        tenant = _school_or_404(pk)
+        if tenant is None:
+            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        serializer = TenantChangeAddressSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            change_tenant_address(tenant, actor=request.user, **serializer.validated_data)
+        except DjangoValidationError as exc:
+            return _validation_response(exc)
+        tenant = _school_or_404(pk)
+        return Response({**_tenant_row(tenant), **tenant_detail(tenant)})
+
+
+class PlatformTenantDeleteView(APIView):
+    """
+    POST /api/platform/tenants/{id}/delete/ {confirm_slug, password, totp_code?}
+
+    Permanently deletes an inactive school with no online payment records,
+    including its schema. Re-verifies the operator like change-address.
+    """
+
+    permission_classes = [IsPlatformAdmin]
+    throttle_classes = [AuthEndpointThrottle]
+
+    def post(self, request, pk):
+        tenant = _school_or_404(pk)
+        if tenant is None:
+            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        serializer = TenantDeleteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            snapshot = delete_tenant(tenant, actor=request.user, **serializer.validated_data)
+        except DjangoValidationError as exc:
+            return _validation_response(exc)
+        return Response({'detail': 'School deleted.', **snapshot})
 
 
 class PlatformWebhookLogListView(APIView):

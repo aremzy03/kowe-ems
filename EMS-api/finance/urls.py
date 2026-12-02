@@ -2,12 +2,15 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from finance.views import (
+    CheckGatewayPaymentView,
     CollectionDashboardView,
     FeeStructureViewSet,
     FinanceAuditLogListView,
     InitializePaymentView,
     InvoiceGenerateView,
     MyInvoicesView,
+    MyPaymentCheckView,
+    MyPaymentReceiptView,
     RecordManualPaymentView,
     ReversePaymentView,
     SchoolPaymentAccountView,
@@ -15,6 +18,7 @@ from finance.views import (
     StaffInvoiceListView,
     StaffPaymentDetailView,
     StaffPaymentListView,
+    StaffPaymentReceiptView,
     VerifyPaymentView,
 )
 
@@ -61,6 +65,26 @@ urlpatterns = [
         'payments/manual/',
         RecordManualPaymentView.as_view(),
         name='finance-payment-manual',
+    ),
+    path(
+        'payments/<uuid:pk>/check-gateway/',
+        CheckGatewayPaymentView.as_view(),
+        name='finance-payment-check-gateway',
+    ),
+    path(
+        'payments/<uuid:pk>/receipt/',
+        StaffPaymentReceiptView.as_view(),
+        name='finance-payment-receipt',
+    ),
+    path(
+        'my-payments/<uuid:pk>/check/',
+        MyPaymentCheckView.as_view(),
+        name='finance-my-payment-check',
+    ),
+    path(
+        'my-payments/<uuid:pk>/receipt/',
+        MyPaymentReceiptView.as_view(),
+        name='finance-my-payment-receipt',
     ),
     path(
         'payments/<uuid:pk>/reverse/',

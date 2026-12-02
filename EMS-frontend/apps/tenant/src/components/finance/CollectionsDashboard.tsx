@@ -2,7 +2,6 @@
 
 import {
   Card,
-  CardBody,
   EmptyState,
   KpiCard,
   Money,
@@ -126,17 +125,22 @@ export function CollectionsDashboard({
         </p>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      {/* Phone: money figures full width, rate and invoice count side by side. */}
+      {/* Five across only on wide screens; narrower cards clip large naira totals. */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
         <KpiCard
+          className="col-span-2 sm:col-span-1"
           label="Invoiced"
           value={formatNaira(moneyNumber(data.invoiced_total))}
         />
         <KpiCard
+          className="col-span-2 sm:col-span-1"
           label="Collected"
           value={formatNaira(moneyNumber(data.collected_total))}
           tone="green"
         />
         <KpiCard
+          className="col-span-2 sm:col-span-1"
           label="Outstanding"
           value={formatNaira(moneyNumber(data.outstanding_total))}
           tone="coral"
@@ -154,9 +158,53 @@ export function CollectionsDashboard({
         />
       </div>
 
-      <Card ledger={ledger}>
-        <CardBody className="p-0">
-          <Table className="border-0 shadow-none">
+      {/* Phone: one compact card per class instead of a six-column table. */}
+      <ul className="space-y-2 sm:hidden" aria-label="Collections by class">
+        {byClass.length === 0 ? (
+          <li className="rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card p-4 text-sm text-ink/65">
+            No invoices for this term yet.
+          </li>
+        ) : (
+          byClass.map((row, i) => {
+            const rate = Math.max(0, Math.min(100, moneyNumber(row.collection_rate)));
+            return (
+              <li
+                key={row.class_level_id ?? row.class_level_name ?? i}
+                className="rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card p-4"
+              >
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="font-semibold" style={{ fontFamily: "var(--font-heading)" }}>
+                    {row.class_level_name ?? "Unassigned"}
+                  </p>
+                  <p className="text-sm text-ink/75" style={{ fontFamily: "var(--font-mono)" }}>
+                    {rateLabel(row.collection_rate)} · {countPhrase(row.invoice_count ?? 0, "invoice", "invoices")}
+                  </p>
+                </div>
+                <div className="mt-2 h-1.5 w-full border border-ink bg-kraft" aria-hidden>
+                  <div className="h-full bg-success" style={{ width: `${rate}%` }} />
+                </div>
+                <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                  <div>
+                    <dt className="text-ink/65">Invoiced</dt>
+                    <dd className="mt-0.5 text-sm [overflow-wrap:anywhere]"><Money amount={moneyNumber(row.invoiced_total)} /></dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink/65">Collected</dt>
+                    <dd className="mt-0.5 text-sm text-success-ink [overflow-wrap:anywhere]"><Money amount={moneyNumber(row.collected_total)} /></dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink/65">Outstanding</dt>
+                    <dd className="mt-0.5 text-sm text-accent-2-ink [overflow-wrap:anywhere]"><Money amount={moneyNumber(row.outstanding_total)} /></dd>
+                  </div>
+                </dl>
+              </li>
+            );
+          })
+        )}
+      </ul>
+
+      <Card ledger={ledger} className="hidden overflow-hidden sm:block">
+          <Table bare>
             <THead>
               <TR>
                 <TH>Class</TH>
@@ -200,7 +248,6 @@ export function CollectionsDashboard({
               )}
             </TBody>
           </Table>
-        </CardBody>
       </Card>
     </div>
   );

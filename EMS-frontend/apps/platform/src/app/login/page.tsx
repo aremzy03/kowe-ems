@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -27,8 +28,15 @@ type FormValues = z.infer<typeof schema>;
 const SCHOOL_ACCOUNT_MESSAGE =
   "This account is not a platform admin. Use the school subdomain UI.";
 
-export default function PlatformLoginPage() {
+function PlatformLoginForm() {
   const router = useRouter();
+  const params = useSearchParams();
+  const notice =
+    params.get("reset") === "1"
+      ? "Password updated. Sign in with your new password."
+      : params.get("changed") === "1"
+        ? "Password changed. Sign in again with your new password."
+        : null;
   const { setSession } = useAuth();
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -82,18 +90,26 @@ export default function PlatformLoginPage() {
         >
           Platform sign-in
         </h1>
-        <p className="mt-2 text-ink/75">
-          Operator access. No school tenant header is sent.
-        </p>
+        <p className="mt-2 text-ink/75">Sign in with your platform operator account.</p>
       </div>
       <div className="rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink bg-paper-card p-6 shadow-nb-lg">
+        {notice ? (
+          <p className="mb-4 rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-success px-3 py-2 text-sm">
+            {notice}
+          </p>
+        ) : null}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>
             <Label htmlFor="email">Email</Label>
             <Input id="email" type="email" autoComplete="username" {...register("email")} />
           </div>
           <div>
-            <Label htmlFor="password">Password</Label>
+            <div className="flex items-baseline justify-between gap-3">
+              <Label htmlFor="password">Password</Label>
+              <Link href="/forgot-password" className="text-sm font-medium text-ink/75 underline">
+                Forgot password?
+              </Link>
+            </div>
             <Input
               id="password"
               type="password"
@@ -112,5 +128,13 @@ export default function PlatformLoginPage() {
         </form>
       </div>
     </AuthShell>
+  );
+}
+
+export default function PlatformLoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <PlatformLoginForm />
+    </Suspense>
   );
 }

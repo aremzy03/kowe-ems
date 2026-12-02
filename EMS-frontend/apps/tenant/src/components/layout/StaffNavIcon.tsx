@@ -16,6 +16,12 @@ const icons: Record<string, { d: string; viewBox?: string }> = {
   enrollment: {
     d: "M8 4h8v3H8V4zM5 9h14v11H5V9zm4 3h6M9 15h4",
   },
+  audit: {
+    d: "M6 3h9l3 3v15H6V3zm3 6h6M9 12h6M9 15h4",
+  },
+  rollover: {
+    d: "M4 12a8 8 0 0113.7-5.6L20 8.7V4m0 8a8 8 0 01-13.7 5.6L4 15.3V20",
+  },
   assignments: {
     d: "M7 3h10v3H7V3zM5 8h14v13H5V8zm4 4h6M9 16h4",
   },
@@ -59,6 +65,8 @@ function iconKeyForHref(href: string): keyof typeof icons {
   if (href.endsWith("/students")) return "students";
   if (href.endsWith("/staff")) return "staff";
   if (href.endsWith("/enrollment")) return "enrollment";
+  if (href.endsWith("/rollover")) return "rollover";
+  if (href.endsWith("/audit") || href.endsWith("/finance-log")) return "audit";
   if (href.endsWith("/assignments")) return "assignments";
   if (href.endsWith("/attendance")) return "attendance";
   if (href.endsWith("/fees") || href.includes("fee-structures")) return "fees";

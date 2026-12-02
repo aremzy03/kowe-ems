@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from academics.models import ClassLevel, Term
+from academics.models import Arm, ClassLevel, Term
 from finance.models import (
     FeeStructure,
     FinanceAuditLog,
@@ -253,6 +253,26 @@ class InvoiceGenerateSerializer(serializers.Serializer):
         allow_null=True,
     )
     term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.all())
+    # Optional: bill only one arm of ``class_level``.
+    arm = serializers.PrimaryKeyRelatedField(
+        queryset=Arm.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+    def validate(self, attrs):
+        arm = attrs.get('arm')
+        if arm is not None:
+            class_level = attrs.get('class_level')
+            if class_level is None:
+                raise serializers.ValidationError(
+                    {'arm': 'Choose a class before choosing an arm.'}
+                )
+            if arm.class_level_id != class_level.pk:
+                raise serializers.ValidationError(
+                    {'arm': f'This arm is not part of {class_level.name}.'}
+                )
+        return attrs
 
 
 MAX_COMBINED_INVOICES = 20
@@ -401,6 +421,7 @@ class InvoiceNestedPaymentSerializer(serializers.ModelSerializer):
             'overpayment_amount',
             'reversed_at',
             'reversal_reason',
+            'receipt_number',
             'paid_at',
             'created_at',
         )
@@ -474,6 +495,7 @@ class ParentPaymentSerializer(serializers.ModelSerializer):
             'status',
             'gateway',
             'method',
+            'receipt_number',
             'paid_at',
             'created_at',
         )
@@ -490,6 +512,7 @@ class ParentInvoiceSerializer(InvoiceSerializer):
 
 class FinanceAuditLogSerializer(serializers.ModelSerializer):
     actor_email = serializers.SerializerMethodField()
+    actor_name = serializers.SerializerMethodField()
 
     class Meta:
         model = FinanceAuditLog
@@ -498,6 +521,7 @@ class FinanceAuditLogSerializer(serializers.ModelSerializer):
             'action',
             'actor',
             'actor_email',
+            'actor_name',
             'invoice_id',
             'payment_id',
             'amount',
@@ -508,3 +532,9 @@ class FinanceAuditLogSerializer(serializers.ModelSerializer):
 
     def get_actor_email(self, obj):
         return obj.actor.email if obj.actor_id else None
+
+    def get_actor_name(self, obj):
+        if not obj.actor_id:
+            return None
+        name = f'{obj.actor.first_name} {obj.actor.last_name}'.strip()
+        return name or obj.actor.email

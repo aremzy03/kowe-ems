@@ -7,6 +7,7 @@ import {
   Card,
   CardBody,
   EmptyState,
+  ListCard,
   PageHeader,
   Table,
   TBody,
@@ -25,6 +26,8 @@ const OUTCOME_LABEL: Record<string, string> = {
   ignored_event: "Ignored",
   unknown_subaccount: "Unknown subaccount",
   missing_reference: "Missing reference",
+  unknown_reference: "Unknown reference",
+  rejected: "Rejected (mismatch)",
 };
 
 function outcomeVariant(outcome: string): BadgeVariant {
@@ -81,7 +84,43 @@ export default function WebhooksPage() {
       ) : null}
 
       {data && logs.length > 0 ? (
-        <Card>
+        <div className="space-y-3 md:hidden">
+          {logs.map((row) => {
+            const detail = detailText(row.error_message, row.payload_preview);
+            return (
+              <ListCard
+                key={row.id}
+                title={row.school_name ?? "Unknown school"}
+                meta={formatWhen(row.received_at)}
+                badge={
+                  <>
+                    <Badge variant={outcomeVariant(row.outcome)}>
+                      {OUTCOME_LABEL[row.outcome] ?? row.outcome}
+                    </Badge>
+                    {!row.signature_valid ? <Badge variant="danger">Bad signature</Badge> : null}
+                  </>
+                }
+                fields={[
+                  { label: "Event", value: row.event || "—", mono: Boolean(row.event) },
+                  { label: "Reference", value: row.reference || "—", mono: Boolean(row.reference) },
+                  {
+                    label: "Subaccount",
+                    value: row.subaccount_code || "—",
+                    mono: Boolean(row.subaccount_code),
+                  },
+                  {
+                    label: "Detail",
+                    value: <span className="line-clamp-3">{detail}</span>,
+                  },
+                ]}
+              />
+            );
+          })}
+        </div>
+      ) : null}
+
+      {data && logs.length > 0 ? (
+        <Card className="hidden md:block">
           <CardBody className="p-0">
             <Table className="border-0 shadow-none">
               <THead>

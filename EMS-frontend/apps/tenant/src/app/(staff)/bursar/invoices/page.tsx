@@ -21,6 +21,7 @@ import {
 } from "@/components/ui";
 import { academicsApi } from "@/lib/api/academics";
 import { financeApi, type Invoice } from "@/lib/api/finance";
+import { useFinanceBase } from "@/lib/finance/use-finance-base";
 
 function statusLabel(status?: string): string {
   if (status === "paid") return "Paid";
@@ -45,6 +46,7 @@ function termLabel(inv: Invoice): string {
 }
 
 export default function BursarInvoicesPage() {
+  const financeBase = useFinanceBase();
   const [termId, setTermId] = useState("");
   const [classLevelId, setClassLevelId] = useState("");
   const filtering = Boolean(termId || classLevelId);
@@ -197,14 +199,14 @@ export default function BursarInvoicesPage() {
                       <TD className="text-right">
                         <div className="flex justify-end gap-3">
                           <Link
-                            href={`/bursar/invoices/${inv.id}`}
+                            href={`${financeBase}/invoices/${inv.id}`}
                             className="text-sm font-medium text-ink underline"
                           >
                             View
                           </Link>
                           {balance > 0 ? (
                             <Link
-                              href={`/bursar/payments/manual?invoice=${inv.id}`}
+                              href={`${financeBase}/payments/manual?invoice=${inv.id}`}
                               className="text-sm font-medium text-ink underline"
                             >
                               Record

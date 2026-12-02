@@ -65,6 +65,16 @@ function cellKey(studentId: string, componentId: string): string {
   return `${studentId}:${componentId}`;
 }
 
+/** Why a typed score can't be saved, or null when it can (blank = skipped). */
+function scoreError(raw: string, component: SchemeComponent): string | null {
+  const value = raw.trim();
+  if (!value) return null;
+  if (!SCORE_PATTERN.test(value)) return "Numbers only, up to 2 decimals";
+  const max = Number(component.max_score);
+  if (Number.isFinite(max) && Number(value) > max) return `Max is ${max}`;
+  return null;
+}
+
 function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
   const qc = useQueryClient();
   const components = useQuery({
@@ -104,8 +114,11 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
     },
   });
 
-  const scheme = (components.data ?? []) as SchemeComponent[];
-  const rows = sheet.data?.rows ?? [];
+  const scheme = useMemo(
+    () => (components.data ?? []) as SchemeComponent[],
+    [components.data],
+  );
+  const rows = useMemo(() => sheet.data?.rows ?? [], [sheet.data]);
   const [scores, setScores] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [toastOpen, setToastOpen] = useState(false);
@@ -126,15 +139,21 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
     seeded.current = true;
   }, [sheet.isSuccess, sheet.data, components.isSuccess, components.data]);
 
-  const filledCount = useMemo(() => {
+  const { filledCount, cellErrors } = useMemo(() => {
     let count = 0;
+    const errors: Record<string, string> = {};
     for (const row of rows) {
       for (const component of scheme) {
-        if ((scores[cellKey(row.student, component.id)] ?? "").trim()) count += 1;
+        const key = cellKey(row.student, component.id);
+        const raw = scores[key] ?? "";
+        const problem = scoreError(raw, component);
+        if (problem) errors[key] = problem;
+        else if (raw.trim()) count += 1;
       }
     }
-    return count;
+    return { filledCount: count, cellErrors: errors };
   }, [rows, scheme, scores]);
+  const invalidCount = Object.keys(cellErrors).length;
 
   const save = useMutation({
     mutationFn: (entries: {
@@ -167,10 +186,9 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
       for (const component of scheme) {
         const raw = (scores[cellKey(row.student, component.id)] ?? "").trim();
         if (!raw) continue;
-        if (!SCORE_PATTERN.test(raw)) {
-          setError(
-            `Enter a score with up to 2 decimal places for ${row.student_name}.`,
-          );
+        const problem = scoreError(raw, component);
+        if (problem) {
+          setError(`${row.student_name}, ${component.name}: ${problem}.`);
           return;
         }
         entries.push({
@@ -259,11 +277,16 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                       </TD>
                       {scheme.map((component) => {
                         const key = cellKey(row.student, component.id);
+                        const problem = cellErrors[key];
+                        const errorId = `score-error-${key}`;
                         return (
-                          <TD key={component.id} className="min-w-28">
+                          <TD key={component.id} className="min-w-28 align-top">
                             <Input
                               aria-label={`${row.student_name} ${component.name}`}
+                              aria-invalid={problem ? true : undefined}
+                              aria-describedby={problem ? errorId : undefined}
                               inputMode="decimal"
+                              autoComplete="off"
                               value={scores[key] ?? ""}
                               onChange={(event) =>
                                 setScores((current) => ({
@@ -271,9 +294,14 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                                   [key]: event.target.value,
                                 }))
                               }
-                              className="py-1.5 text-sm"
+                              className="py-1.5 text-sm aria-invalid:border-2 aria-invalid:border-danger aria-invalid:bg-wash-danger"
                               style={{ fontFamily: "var(--font-mono)" }}
                             />
+                            {problem ? (
+                              <span id={errorId} className="mt-1 block text-xs text-danger">
+                                {problem}
+                              </span>
+                            ) : null}
                           </TD>
                         );
                       })}
@@ -284,12 +312,23 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
             </CardBody>
           )}
           <div className="flex flex-wrap items-center gap-3 border-t border-ink/15 px-5 py-4">
-            <Button type="submit" disabled={save.isPending || !ready || filledCount === 0}>
+            <Button
+              type="submit"
+              disabled={save.isPending || !ready || filledCount === 0 || invalidCount > 0}
+            >
               {save.isPending ? "Saving…" : "Submit scores"}
             </Button>
-            <p className="text-sm text-ink/70">
+            <p className="text-sm text-ink/70" aria-live="polite">
               {filledCount} {filledCount === 1 ? "score" : "scores"} ready.
-              Blank cells are left unchanged.
+              {invalidCount > 0 ? (
+                <span className="font-medium text-danger">
+                  {" "}
+                  Fix {invalidCount} {invalidCount === 1 ? "cell" : "cells"} in red
+                  to submit.
+                </span>
+              ) : (
+                " Blank cells are left unchanged."
+              )}
             </p>
           </div>
           {error ? (

@@ -24,6 +24,73 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 
 `communications` is no longer an empty app.
 
+## Missing marks, parent payment check, attendance rate (2026-12-02)
+
+- **Unmarked subjects leave the average.** `TermResult.is_assessed` (migration `assessment.0005`, backfills existing rows) is false when the student has no score in any component of the subject. Recompute averages assessed subjects only (a never-marked English used to count as 0 and halve the average). A partly marked subject still counts missing scores as 0. `is_assessed` is in `TermResultSerializer` (student results) and the report card prints "Not assessed (no marks entered; not in the average)".
+- **Publish gate.** `GET /api/assessment/results/class/` adds `missing_marks` (`missing_scores`, `students_affected`, per-subject `missing_scores`/`students_missing`/`unmarked`, `message`) and `rows[].missing_marks`. `POST /api/assessment/results/publish/` with scores missing returns **400** `code: missing_marks` plus the breakdown unless `allow_missing_marks: true`. Services: `class_missing_marks`, `missing_marks_message`, `MissingMarksError`.
+- **Attendance rate** is now attended (present + late) ÷ days the register was taken (`days_marked`), not present ÷ `Term.total_school_days`: mid-term, or when registers were skipped, unmarked days counted as absences (one present day of ten showed 10%). New `days_attended` in the summary; the report card shows "Days recorded N of M school days" and explains the %.
+- **`POST /api/finance/my-payments/{id}/check/`** (parent, own children only, `gateway_check` throttle): the staff "Check with Paystack" for a parent's unconfirmed attempt, so they can see it credited instead of paying twice. Other families' payments 404; logged with the parent as actor.
+- Tests: `assessment/test_missing_marks.py` (4), parent check (3, staff/parent share `_GatewayCheckBase`), attendance % test updated. Suite: **416 passed**.
+
+## Report-card remarks belong to the form teacher (2026-12-02)
+
+- `PATCH /api/assessment/results/remarks/`: a teacher may write `teacher_remark` only as the **form teacher** (`ClassTeacherAssignment`) of the student's class/arm/term. A subject teacher who merely teaches the class used to be able to overwrite it; now gets **403** "Only the form teacher of JSS1 A can write the class teacher's remark…". Admins unchanged (both remarks, any student).
+- New `GET /api/assessment/results/remarks/?term=<uuid>`: the students whose remark the caller may write (teacher: their form classes; admin: the whole term) with `class_name`, the saved `teacher_remark`/`admin_remark`, `has_summary`, `is_published`, `can_edit`. Form teachers no longer need a subject assignment in the class to see its students.
+- Tests: `assessment/test_remark_ownership.py` (8). Suite: **409 passed**.
+
+## Check with Paystack; finance log for bursars (2026-12-02)
+
+- `POST /api/finance/payments/{id}/check-gateway/` (admin, bursar): re-verifies an online payment that is pending (or failed) through the same `verify_and_apply_payment` as the redirect and webhook, so a paid checkout is credited once and gets a receipt. If Paystack still says `abandoned` and the checkout is over 24 h old (`ABANDONED_AFTER`), it is marked failed (with its combined-checkout siblings) so it stops showing as pending; a late success is still credited. Mismatches are marked failed, never credited. Returns `{outcome: paid|failed|abandoned|pending|mismatch|already_paid, gateway_status, message, payment}`. Manual/reversed payments: 400. Throttle scope `gateway_check` (20/min).
+- Every check writes a `gateway_checked` finance log entry (before/after status, outcome, Paystack status). Migration `finance.0008` (choices only).
+- Finance log rows include `actor_name`.
+- Tests: `finance/test_gateway_check.py` (6); 401 passing.
+
+## Payment receipts; invoice generation by arm (2026-12-02)
+
+- **Fix:** `POST /api/finance/invoices/generate/` now accepts `arm`. Before, the arm picked on the Generate page was ignored and the whole class was billed. The arm must belong to `class_level` and needs a class (400 otherwise).
+- **Receipts:** every successful payment gets `receipt_number` (`RCT-<year>-<00001>`, sequential per school and year, locked counter `ReceiptSequence`). It is assigned in `Payment.save()` on the move to success, so manual receipts, Paystack verify and the webhook are all covered; reversed payments keep their number. Migration `finance.0007` adds the field and numbers existing successful/reversed payments in paid order.
+- `GET /api/finance/payments/{id}/receipt/` (admin, bursar) and `GET /api/finance/my-payments/{id}/receipt/` (parent, own children only; 404 otherwise): A5 PDF with school, receipt number, student/class/term, amount in figures and words, method, teller/slip number, who received it, invoice lines, and paid-to-date and balance **as at that payment**. Reversed payments render stamped REVERSED with the reason. Pending/failed: 404. Throttle scope `receipt` (`RECEIPT_THROTTLE_RATE`, 60/min).
+- `receipt_number` added to staff and parent payment serializers, the manual-payment response, and `receipts[]` to the Paystack verify response.
+- Tests: `finance/test_receipts.py` (5), arm generation (2), verify receipt (1); 395 passing.
+
+## Bulk import, student profile, class results status (2026-12-01)
+
+- `POST /api/academics/students/import/` (multipart, school admin): CSV with forgiving headers ("Admission No", "DOB", "Sex", …), day-first dates, M/F. Preview (`dry_run`, default) reports per-row errors: missing fields, duplicates in the file or school, bad dates/gender/relationship, unknown class/arm. Import is all-or-nothing, or `skip_invalid=true` imports only the valid rows. Creates students with linking codes, optional guardian contact, and enrollment into `term` for rows with a class. Up to 2,000 rows / 2 MB. `GET` on the same URL returns the template.
+- `GET /api/academics/students/{id}/profile/`: details and guardians, current class, enrollment history, per-term results summary and attendance, invoices with paid/outstanding/overpaid, and recent payments.
+- `GET /api/assessment/results/class/?class_level=&arm=&term=` (admin): per-student summary, average, position, published flag and remarks, for the Results page.
+- Import: `create_missing=true` (admin opt-in) creates classes/arms the file names that the school hasn't set up, once each and only those used by imported rows, in the same transaction. The preview always lists them under `missing`; the result lists `created_classes` / `created_arms`. A new class still needs an arm in the file. Relationships other than mother/father (aunt, uncle, …) are now saved as guardian with a warning instead of failing the row.
+- Tests: `academics/test_import_profile.py` (9); 387 passing.
+
+## Term rollover and promotion (2026-12-01)
+
+- `POST /api/academics/rollover/` (school admin), logic in `academics/rollover.py`. Same body for preview (`dry_run: true`, default) and run (`dry_run: false`, one transaction).
+- Same session = term rollover (same class/arm). Later session = promotion: `class_map` `[{from, to|null, arm_map}]`; the preview fills unmapped classes with a natural-order suggestion, and a run requires the full map. Arms match by name; unmatched arms are conflicts that block the run.
+- `student_actions`: `repeat`, `withdraw` (source enrollment → withdrawn), `graduate` (→ graduated); default `promote`.
+- Copies subject-teacher assignments, form teachers (active teachers only) and complete (100%) assessment schemes class-for-class; existing target rows are kept. `make_target_current` switches the current term and session.
+- Re-runnable: students already enrolled in the target term are skipped. Students with no active enrollment in the source term (new admissions) are not touched.
+- Tests: `academics/test_rollover.py` (10); 378 passing. Full browser run checked against a throwaway Postgres.
+
+## Staff names (2026-12-01)
+
+- `PATCH /api/auth/me/` `{first_name?, last_name?}`: anyone sets their own name.
+- `PATCH /api/memberships/members/{id}/` accepts `first_name` / `last_name`, but only to fill in a blank name. A name the person already set can only be changed by them, because the name lives on the shared `User` across schools.
+- Tests: `memberships/test_staff_names.py`; 368 passing.
+
+## Tenant address change and deletion (2026-12-01)
+
+- `POST /api/platform/tenants/{id}/change-address/` and `POST /api/platform/tenants/{id}/delete/`, both behind step-up verification: the typed current address, the operator's password (failures count toward the login lockout), and the TOTP code when the operator has a confirmed device. Both use the 5/min auth throttle.
+- Address change moves the primary `Domain`; the schema never changes, so signed-in users keep working. The old domain stays as an alias unless `keep_old_address=false`. Active school admins are emailed the new address.
+- Delete requires an inactive school with no `PlatformTransactionLog` rows (the commission ledger would cascade), then `tenant.delete(force_drop=True)`. Shared users are kept.
+- `PlatformAuditLog` (public schema, migration `platform_admin.0005`) records provision, rename, (de)activation, admin invites, address changes and deletions, with a school-name/schema snapshot that survives deletion. Tenant detail returns `domains`, `history`, `can_delete`, `delete_blocked_reason`.
+- 364 tests passing. Checked on Postgres: both addresses resolve after a change; delete drops the schema and keeps the four audit entries.
+
+## Platform tenant management (2026-12-01)
+
+- `POST /api/platform/tenants/` provisions a school (schema, tenant migrations, primary domain `{slug}.{TENANT_ROOT_DOMAIN}`, emailed first-admin invite). Slugs are 3–40 lowercase letters/digits/hyphens; platform hostnames (`api`, `platform`, `www`, …) are reserved. A failed provision drops the partial schema.
+- `GET` / `PATCH /api/platform/tenants/{id}/` (detail; edit `school_name`, `is_active`) and `POST /api/platform/tenants/{id}/admin-invites/`.
+- New settings: `TENANT_ROOT_DOMAIN` (default `localhost`) and `AUTH_REFRESH_THROTTLE_RATE` (default `30/min`). Token refresh now has its own throttle bucket instead of sharing the 5/min login limit.
+- Tests: `platform_admin/test_tenant_management.py`; 354 passing. Real provisioning was checked against a throwaway Postgres (schema + 31 tables in ~3.4 s, invite email with the school link).
+
 ## Deployment setup (2026-12-01)
 
 - `scripts/start.sh` is the image entrypoint. `SERVICE_ROLE=web` (default) runs `migrate_schemas`, `collectstatic`, then gunicorn on `$PORT`; `SERVICE_ROLE=worker` runs the Celery worker. Both default to `config.settings.production`. `RUN_MIGRATIONS=false` skips migrations on extra web replicas.

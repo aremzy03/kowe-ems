@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Button, Card, CardBody, PageHeader } from "@/components/ui";
-import { financeApi } from "@/lib/api/finance";
+import { financeApi, type VerifyReceipt } from "@/lib/api/finance";
+import { ReceiptButton } from "@/components/finance/ReceiptButton";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
 
@@ -16,6 +17,7 @@ function ResultPanel() {
     reference ? "loading" : searchParams.get("status") === "failed" ? "failed" : "failed",
   );
   const [message, setMessage] = useState<string>("");
+  const [receipts, setReceipts] = useState<VerifyReceipt[]>([]);
 
   useEffect(() => {
     if (!reference) {
@@ -26,8 +28,9 @@ function ResultPanel() {
     let cancelled = false;
     (async () => {
       try {
-        await financeApi.verifyPayment({ reference });
+        const result = await financeApi.verifyPayment({ reference });
         if (!cancelled) {
+          setReceipts(result?.receipts ?? []);
           setStatus("success");
           setMessage("Payment verified with the school ledger.");
         }
@@ -62,6 +65,22 @@ function ResultPanel() {
               : "Payment failed"}
         </p>
         <p className="text-ink/75">{message}</p>
+        {ok && receipts.length ? (
+          <ul className="space-y-2 text-sm">
+            {receipts.map((r) => (
+              <li key={r.payment_id} className="flex items-center justify-center gap-3">
+                <span style={{ fontFamily: "var(--font-mono)" }}>{r.receipt_number}</span>
+                <ReceiptButton
+                  paymentId={r.payment_id}
+                  receiptNumber={r.receipt_number}
+                  mine
+                  label="Download receipt"
+                  variant="secondary"
+                />
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {status !== "loading" ? (
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
             <Link href="/parent/fees">
@@ -79,7 +98,7 @@ export default function ParentFeesResultPage() {
     <div className="mx-auto w-full max-w-md">
       <PageHeader
         title="Payment result"
-        description="Verifies the Paystack reference with EMS-api"
+        description="Confirming your payment with Paystack"
       />
       <Suspense
         fallback={

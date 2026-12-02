@@ -71,6 +71,7 @@ function LedgerBody() {
               <option value="success">Success</option>
               <option value="pending">Pending</option>
               <option value="failed">Failed</option>
+              <option value="reversed">Reversed</option>
             </Select>
           </div>
           <div className="min-w-[12rem] flex-1">

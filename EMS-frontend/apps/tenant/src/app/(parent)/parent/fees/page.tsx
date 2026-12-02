@@ -11,8 +11,106 @@ import {
   Money,
   PageHeader,
 } from "@/components/ui";
-import { financeApi, type Invoice } from "@/lib/api/finance";
+import {
+  financeApi,
+  type GatewayCheckResult,
+  type Invoice,
+  type Payment,
+} from "@/lib/api/finance";
+import { formatDateTime } from "@/lib/format-date";
 import { useParentChildren } from "@/lib/parent/children";
+import { CheckGatewayButton } from "@/components/finance/CheckGatewayButton";
+import { ReceiptButton } from "@/components/finance/ReceiptButton";
+
+const STATUS_LABEL: Record<string, string> = {
+  success: "Paid",
+  pending: "Not confirmed",
+  failed: "Failed",
+  reversed: "Reversed",
+};
+
+function methodLabel(payment: Payment): string {
+  if (payment.gateway !== "manual") return "Paystack";
+  return payment.method === "bank_transfer" ? "Bank transfer" : "Cash";
+}
+
+/** Payment attempts on one invoice, with dates and a status check for unconfirmed Paystack ones. */
+function PaymentRows({
+  payments,
+  checks,
+  onCheck,
+}: {
+  payments: Payment[];
+  checks: Record<string, GatewayCheckResult>;
+  onCheck: (id: string, result: GatewayCheckResult) => void;
+}) {
+  return (
+    <ul className="space-y-2 border-t border-ink/15 pt-3 text-sm">
+      {payments.map((payment) => {
+        const online = payment.gateway !== "manual";
+        const unconfirmed = online && payment.status === "pending";
+        const check = checks[payment.id];
+        const when = payment.status === "success" ? payment.paid_at : payment.created_at;
+        return (
+          <li key={payment.id} className="space-y-2">
+            <div className="flex flex-wrap items-start justify-between gap-2 text-ink/80">
+              <span>
+                <span className={unconfirmed ? "font-semibold text-ink" : undefined}>
+                  {STATUS_LABEL[payment.status] ?? payment.status}
+                </span>{" "}
+                · {methodLabel(payment)}
+                <span className="block text-xs text-ink/60">{formatDateTime(when)}</span>
+              </span>
+              <span className="flex items-center gap-2" style={{ fontFamily: "var(--font-mono)" }}>
+                <Money amount={Number(payment.amount ?? 0)} />
+                {payment.receipt_number ? (
+                  <ReceiptButton
+                    paymentId={payment.id}
+                    receiptNumber={payment.receipt_number}
+                    mine
+                  />
+                ) : null}
+              </span>
+            </div>
+            {unconfirmed ? (
+              <div className="rounded-md border-2 border-ink bg-wash-warning p-3 text-sm">
+                <p>
+                  The school hasn&apos;t received confirmation of this payment yet. If money left
+                  your account, <strong>don&apos;t pay again</strong>. Check its status first.
+                </p>
+                <div className="mt-2">
+                  <CheckGatewayButton
+                    paymentId={payment.id}
+                    mine
+                    variant="secondary"
+                    label="Check payment status"
+                    onResult={(result) => onCheck(payment.id, result)}
+                  />
+                </div>
+                <p className="mt-2 text-xs text-ink/70">
+                  Still not confirmed? Give the bursar this reference:{" "}
+                  <span style={{ fontFamily: "var(--font-mono)" }}>{payment.reference}</span>
+                </p>
+              </div>
+            ) : null}
+            {check ? (
+              <p
+                role="status"
+                className={
+                  check.outcome === "paid" || check.outcome === "already_paid"
+                    ? "text-sm text-success-ink"
+                    : "text-sm text-ink/80"
+                }
+              >
+                {check.message}
+              </p>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 function feeVariant(status?: string): "success" | "warning" | "danger" | "info" {
   const s = (status ?? "").toLowerCase();
@@ -39,6 +137,8 @@ export default function ParentFeesPage() {
     queryFn: () => financeApi.myInvoices(),
   });
   const [picked, setPicked] = useState<string[]>([]);
+  // Check results live here: a checked row can change status and lose its box.
+  const [checks, setChecks] = useState<Record<string, GatewayCheckResult>>({});
 
   const openInvoices = useMemo(
     () => invoices.filter((inv) => balanceOf(inv) > 0),
@@ -66,9 +166,8 @@ export default function ParentFeesPage() {
       <PageHeader
         title="Fees"
         description={
-          selected
-            ? `Invoices for your linked children. ${selected.name} is selected above.`
-            : "Invoices for your linked children. Select more than one to pay them together."
+          (selected ? "Invoices for all your linked children. " : "Invoices for your linked children. ") +
+          "Tick more than one to pay them together."
         }
       />
 
@@ -161,33 +260,13 @@ export default function ParentFeesPage() {
                       ) : null}
                     </div>
                     {(inv.payments ?? []).length > 0 ? (
-                      <ul className="space-y-1 border-t border-ink/15 pt-3 text-sm">
-                        {(inv.payments ?? []).map((payment) => (
-                          <li
-                            key={payment.id}
-                            className="flex flex-wrap justify-between gap-2 text-ink/80"
-                          >
-                            <span>
-                              {payment.status === "success"
-                                ? "Paid"
-                                : payment.status === "pending"
-                                  ? "Pending"
-                                  : payment.status === "failed"
-                                    ? "Failed"
-                                    : payment.status}{" "}
-                              ·{" "}
-                              {payment.gateway === "manual"
-                                ? payment.method === "bank_transfer"
-                                  ? "Bank transfer"
-                                  : "Cash"
-                                : "Paystack"}
-                            </span>
-                            <span style={{ fontFamily: "var(--font-mono)" }}>
-                              <Money amount={Number(payment.amount ?? 0)} />
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      <PaymentRows
+                        payments={inv.payments ?? []}
+                        checks={checks}
+                        onCheck={(id, result) =>
+                          setChecks((current) => ({ ...current, [id]: result }))
+                        }
+                      />
                     ) : null}
                   </CardBody>
                 </Card>

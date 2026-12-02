@@ -34,7 +34,8 @@ export function Card({
         "relative rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card",
         raised && "rounded-[var(--radius-nb-lg)] border-[3px] shadow-nb-lg",
         accentTop && cn("border-t", accentTopClasses[accentTop]),
-        ledger && "pl-12 sm:pl-16",
+        // The ruled margin costs too much width on a phone.
+        ledger && "sm:pl-16",
         className,
       )}
       {...props}
@@ -42,7 +43,7 @@ export function Card({
       {ledger ? (
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 left-8 w-[1.5px] bg-accent-2/45 sm:left-12"
+          className="pointer-events-none absolute inset-y-0 left-12 hidden w-[1.5px] bg-accent-2/45 sm:block"
         />
       ) : null}
       {children}

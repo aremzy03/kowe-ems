@@ -341,8 +341,10 @@ class TermAttendanceSummaryTests(TenantTestCase):
         )
         self.assertFalse(placeholder.available)
 
-    def test_summary_percentage_present_over_total_school_days(self):
-        # 3 present, 1 late, 1 absent → % = 3/60 = 5.00 (late not in numerator)
+    def test_summary_percentage_attended_over_days_marked(self):
+        # 3 present, 1 late, 1 absent → attended 4 of 5 marked = 80.00.
+        # total_school_days (60) is display-only: mid-term it would turn
+        # unmarked days into absences.
         self._mark(date(2026, 9, 7), DailyAttendance.Status.PRESENT)  # Mon
         self._mark(date(2026, 9, 8), DailyAttendance.Status.PRESENT)
         self._mark(date(2026, 9, 9), DailyAttendance.Status.PRESENT)
@@ -358,7 +360,9 @@ class TermAttendanceSummaryTests(TenantTestCase):
         self.assertEqual(summary.days_late, 1)
         self.assertEqual(summary.days_absent, 1)
         self.assertEqual(summary.total_school_days, 60)
-        self.assertEqual(summary.attendance_percentage, Decimal('5.00'))
+        self.assertEqual(summary.days_marked, 5)
+        self.assertEqual(summary.days_attended, 4)
+        self.assertEqual(summary.attendance_percentage, Decimal('80.00'))
 
         placeholder = get_attendance_summary_for_report(
             student=self.student,
@@ -366,7 +370,8 @@ class TermAttendanceSummaryTests(TenantTestCase):
         )
         self.assertTrue(placeholder.available)
         self.assertEqual(placeholder.days_present, 3)
-        self.assertEqual(placeholder.attendance_percentage, '5.00')
+        self.assertEqual(placeholder.attendance_percentage, '80.00')
+        self.assertEqual(placeholder.days_marked, 5)
 
     def test_summary_api_as_class_teacher(self):
         self._mark(date(2026, 9, 7), DailyAttendance.Status.PRESENT)

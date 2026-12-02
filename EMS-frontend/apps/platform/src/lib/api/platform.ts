@@ -12,8 +12,43 @@ export type PlatformTenant = {
 
 export type PlatformTenantList = {
   count: number;
+  /** Parent domain new schools are created under (``{slug}.{root_domain}``). */
+  root_domain?: string;
   results: PlatformTenant[];
 };
+
+export type PlatformTenantDetail = PlatformTenant & {
+  schema_ready: boolean;
+  /** Active memberships by role: admin, teacher, bursar, parent. */
+  members: Partial<Record<"admin" | "teacher" | "bursar" | "parent", number>>;
+  student_count: number;
+  admins: { email: string; name: string; is_active: boolean; joined_at: string }[];
+  pending_admin_invites: { email: string; created_at: string; expires_at: string }[];
+  payment_account: {
+    bank_name: string;
+    account_number: string;
+    account_name: string;
+    approval_status: PaymentAccountStatus;
+    approved_at: string | null;
+  } | null;
+  revenue: { gross_amount: string; commission_amount: string; transaction_count: number };
+  last_webhook_at: string | null;
+  domains: { domain: string; is_primary: boolean }[];
+  can_delete: boolean;
+  delete_blocked_reason: string | null;
+  history: {
+    action: string;
+    label: string;
+    actor_email: string;
+    details: Record<string, string | null>;
+    created_at: string;
+  }[];
+};
+
+/** Re-verification the API requires before an address change or delete. */
+export type StepUp = { confirm_slug: string; password: string; totp_code?: string };
+
+export type CreateTenantInput = { school_name: string; slug: string; admin_email: string };
 
 export type PlatformWebhookLog = {
   id: string;
@@ -40,9 +75,109 @@ export async function fetchTenants() {
   });
 }
 
+export async function fetchTenant(id: string) {
+  return apiFetch<PlatformTenantDetail>(`/api/platform/tenants/${encodeURIComponent(id)}/`, {
+    auth: true,
+    scope: "platform",
+  });
+}
+
+/** Creates the schema, runs migrations and emails the first admin. Takes a few seconds. */
+export async function createTenant(input: CreateTenantInput) {
+  return apiFetch<PlatformTenant & { invite_sent: boolean }>("/api/platform/tenants/", {
+    method: "POST",
+    body: input,
+    auth: true,
+    scope: "platform",
+  });
+}
+
+export async function updateTenant(
+  id: string,
+  changes: { school_name?: string; is_active?: boolean },
+) {
+  return apiFetch<PlatformTenantDetail>(`/api/platform/tenants/${encodeURIComponent(id)}/`, {
+    method: "PATCH",
+    body: changes,
+    auth: true,
+    scope: "platform",
+  });
+}
+
+export async function inviteTenantAdmin(id: string, email: string) {
+  return apiFetch<{ email: string; expires_at: string; invite_sent: boolean }>(
+    `/api/platform/tenants/${encodeURIComponent(id)}/admin-invites/`,
+    { method: "POST", body: { email }, auth: true, scope: "platform" },
+  );
+}
+
+export async function changeTenantAddress(
+  id: string,
+  input: StepUp & { new_slug: string; keep_old_address: boolean },
+) {
+  return apiFetch<PlatformTenantDetail>(
+    `/api/platform/tenants/${encodeURIComponent(id)}/change-address/`,
+    { method: "POST", body: input, auth: true, scope: "platform" },
+  );
+}
+
+/** Permanently deletes an inactive school with no payment records. */
+export async function deleteTenant(id: string, input: StepUp) {
+  return apiFetch<{ detail: string; school_name: string; schema_name: string; address: string }>(
+    `/api/platform/tenants/${encodeURIComponent(id)}/delete/`,
+    { method: "POST", body: input, auth: true, scope: "platform" },
+  );
+}
+
 export async function fetchWebhookLogs() {
   return apiFetch<PlatformWebhookList>("/api/platform/webhooks/", {
     auth: true,
     scope: "platform",
   });
+}
+
+/** Settlement bank account a school submitted (audit C-2 approval flow). */
+export type PaymentAccountStatus = "pending_approval" | "approved";
+
+export type PlatformPaymentAccount = {
+  schema_name: string;
+  school_name: string;
+  id: string;
+  subaccount_code: string;
+  bank_name: string;
+  /** Masked (``****1234``); empty when only older data without digits exists. */
+  account_number: string;
+  /** Name registered at the bank, resolved by Paystack. */
+  account_name: string;
+  approval_status: PaymentAccountStatus;
+  submitted_by: string | null;
+  created_at: string;
+  approved_at: string | null;
+};
+
+export type PlatformPaymentAccountList = {
+  count: number;
+  results: PlatformPaymentAccount[];
+};
+
+export async function fetchPaymentAccounts(status?: PaymentAccountStatus) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiFetch<PlatformPaymentAccountList>(`/api/platform/payment-accounts/${qs}`, {
+    auth: true,
+    scope: "platform",
+  });
+}
+
+export async function approvePaymentAccount(schemaName: string) {
+  return apiFetch<PlatformPaymentAccount>(
+    `/api/platform/payment-accounts/${encodeURIComponent(schemaName)}/approve/`,
+    { method: "POST", auth: true, scope: "platform" },
+  );
+}
+
+export async function rejectPaymentAccount(schemaName: string, reason: string) {
+  return apiFetch<{ detail: string }>(
+    `/api/platform/payment-accounts/${encodeURIComponent(schemaName)}/reject/`,
+    { method: "POST", body: { reason }, auth: true, scope: "platform" },
+  );
 }

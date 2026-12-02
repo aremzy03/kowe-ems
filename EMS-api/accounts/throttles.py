@@ -56,6 +56,18 @@ class AuthEndpointThrottle(ClientIPMixin, SimpleRateThrottle):
         }
 
 
+class RefreshEndpointThrottle(AuthEndpointThrottle):
+    """
+    Token refresh gets its own, looser bucket (AUTH_REFRESH_THROTTLE_RATE).
+
+    A refresh token is a long random secret, not something to guess, so
+    the login-sized 5/min limit buys nothing here. Sharing that bucket let
+    ordinary page loads use up the allowance for login and password reset.
+    """
+
+    scope = 'auth_refresh'
+
+
 class _ScopedUserThrottle(ClientIPMixin, UserRateThrottle):
     """Per-user rate for one expensive or guessable action."""
 
@@ -70,6 +82,18 @@ class ReportCardThrottle(_ScopedUserThrottle):
     """PDF rendering is CPU-heavy (audit M-10)."""
 
     scope = 'report_card'
+
+
+class GatewayCheckThrottle(_ScopedUserThrottle):
+    """Each staff "Check with Paystack" calls Paystack's API."""
+
+    scope = 'gateway_check'
+
+
+class ReceiptThrottle(_ScopedUserThrottle):
+    """Receipt PDFs are rendered on request, like report cards."""
+
+    scope = 'receipt'
 
 
 class LinkingCodeUserThrottle(_ScopedUserThrottle):

@@ -121,3 +121,489 @@ def revenue_overview(*, from_raw='', to_raw=''):
         },
         'by_school': by_school,
     }
+
+
+# ---------------------------------------------------------------------------
+# Tenant provisioning and maintenance (platform operator)
+# ---------------------------------------------------------------------------
+
+import logging
+import re
+from types import SimpleNamespace
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django_tenants.utils import get_public_schema_name, schema_exists, tenant_context
+
+logger = logging.getLogger(__name__)
+
+# Subdomain label: becomes the school's web address and (hyphens → _) its
+# Postgres schema. Short, lowercase, starts with a letter.
+_SLUG_RE = re.compile(r'^[a-z][a-z0-9-]{1,38}[a-z0-9]$')
+# Hosts the platform itself uses, plus Postgres-reserved schema names.
+RESERVED_SLUGS = frozenset(
+    {
+        'www', 'api', 'app', 'admin', 'platform', 'mail', 'static', 'media',
+        'help', 'support', 'status', 'docs', 'blog', 'public', 'postgres',
+        'information-schema', 'information_schema', 'test',
+    }
+)
+
+
+def _audit(action, tenant, actor, **details):
+    from platform_admin.models import PlatformAuditLog
+
+    try:
+        PlatformAuditLog.record(
+            getattr(PlatformAuditLog.Action, action), tenant=tenant, actor=actor, **details,
+        )
+    except Exception:
+        logger.exception('Could not write PlatformAuditLog %s for %s', action, tenant)
+
+
+def _primary_domain(tenant):
+    domain = (
+        tenant.domains.filter(is_primary=True).first()
+        or tenant.domains.order_by('domain').first()
+    )
+    return domain.domain if domain else ''
+
+
+def tenant_root_domain() -> str:
+    """Parent domain for school subdomains (``{slug}.{root}``)."""
+    return (getattr(settings, 'TENANT_ROOT_DOMAIN', '') or 'localhost').strip().lower().strip('.')
+
+
+def normalize_slug(raw) -> str:
+    return str(raw or '').strip().lower()
+
+
+def _validate_slug_format(slug: str) -> str:
+    """Format and reserved-name rules shared by provisioning and address change."""
+    if not _SLUG_RE.match(slug) or '--' in slug:
+        raise ValidationError(
+            {
+                'slug': (
+                    '3–40 characters: lowercase letters, digits and hyphens, '
+                    'starting with a letter and not ending with a hyphen.'
+                )
+            }
+        )
+    schema_name = slug.replace('-', '_')
+    if (
+        slug in RESERVED_SLUGS
+        or schema_name in RESERVED_SLUGS
+        or schema_name == get_public_schema_name()
+        or schema_name.startswith('pg_')
+    ):
+        raise ValidationError({'slug': 'This address is reserved. Choose another.'})
+    return schema_name
+
+
+def validate_new_slug(slug: str) -> str:
+    """Return the schema name for a new school slug, or raise ValidationError."""
+    from platform_admin.models import Domain, Tenant
+
+    schema_name = _validate_slug_format(slug)
+    domain = f'{slug}.{tenant_root_domain()}'
+    if (
+        Tenant.objects.filter(schema_name=schema_name).exists()
+        or schema_exists(schema_name)
+        or Domain.objects.filter(domain__iexact=domain).exists()
+    ):
+        raise ValidationError({'slug': 'A school already uses this address.'})
+    return schema_name
+
+
+def _validate_address_for(tenant, slug: str) -> str:
+    """
+    New address for an existing school. Returns the full domain.
+
+    The school may move back to one of its own aliases, but not onto an
+    address (or schema name) another school uses.
+    """
+    from platform_admin.models import Domain, Tenant
+
+    schema_name = _validate_slug_format(slug)
+    domain = f'{slug}.{tenant_root_domain()}'
+    if Domain.objects.filter(domain__iexact=domain).exclude(tenant=tenant).exists() or (
+        Tenant.objects.filter(schema_name=schema_name).exclude(pk=tenant.pk).exists()
+    ):
+        raise ValidationError({'new_slug': 'A school already uses this address.'})
+    return domain
+
+
+def _send_admin_invite(tenant, *, email, invited_by):
+    """
+    Create (or replace) a pending admin StaffInvite in ``tenant`` and email it.
+
+    Returns ``(invite, sent)``. A mail failure is logged and reported, never
+    raised: the school exists either way and the invite can be resent.
+    """
+    from memberships.emails import send_staff_invite_email
+    from memberships.models import SchoolMembership, StaffInvite
+
+    with tenant_context(tenant):
+        if SchoolMembership.objects.filter(
+            user__email__iexact=email, is_active=True,
+        ).exists():
+            raise ValidationError(
+                {'email': 'This email already has an active membership at this school.'}
+            )
+        with transaction.atomic():
+            StaffInvite.objects.filter(
+                email__iexact=email, status=StaffInvite.Status.PENDING,
+            ).update(status=StaffInvite.Status.EXPIRED)
+            invite = StaffInvite.objects.create(
+                email=email,
+                role=StaffInvite.Role.ADMIN,
+                invited_by=invited_by,
+            )
+        try:
+            send_staff_invite_email(
+                request=SimpleNamespace(tenant=tenant),
+                invite=invite,
+                school_name=tenant.school_name,
+            )
+            sent = True
+        except Exception:
+            logger.exception('Could not email admin invite for %s', tenant.schema_name)
+            sent = False
+    return invite, sent
+
+
+def provision_tenant(*, school_name, slug, admin_email, invited_by):
+    """
+    Create a school: schema (with tenant migrations), primary domain, and an
+    emailed invite for its first admin.
+
+    The operator never sets a school user's password; the admin accepts the
+    invite and chooses their own. Returns ``(tenant, invite_sent)``.
+    """
+    from django.contrib.auth import get_user_model
+
+    from platform_admin.models import Domain, Tenant
+
+    school_name = (school_name or '').strip()
+    if not school_name:
+        raise ValidationError({'school_name': 'Enter the school name.'})
+    slug = normalize_slug(slug)
+    schema_name = validate_new_slug(slug)
+    admin_email = get_user_model().objects.normalize_email((admin_email or '').strip())
+    if not admin_email:
+        raise ValidationError({'admin_email': 'Enter the first admin\'s email.'})
+
+    tenant = Tenant(schema_name=schema_name, school_name=school_name, is_active=True)
+    try:
+        # auto_create_schema: creates the schema and runs tenant migrations.
+        tenant.save()
+        Domain.objects.create(
+            domain=f'{slug}.{tenant_root_domain()}', tenant=tenant, is_primary=True,
+        )
+    except Exception:
+        logger.exception('Provisioning %s failed; removing partial tenant', schema_name)
+        if tenant.pk and Tenant.objects.filter(pk=tenant.pk).exists():
+            tenant.delete(force_drop=True)
+        raise
+
+    _invite, sent = _send_admin_invite(tenant, email=admin_email, invited_by=invited_by)
+    _audit('PROVISIONED', tenant, invited_by, address=_primary_domain(tenant), admin_email=admin_email)
+    return tenant, sent
+
+
+def invite_tenant_admin(tenant, *, email, invited_by):
+    from django.contrib.auth import get_user_model
+
+    email = get_user_model().objects.normalize_email((email or '').strip())
+    if not email:
+        raise ValidationError({'email': 'Enter an email address.'})
+    result = _send_admin_invite(tenant, email=email, invited_by=invited_by)
+    _audit('ADMIN_INVITED', tenant, invited_by, email=email)
+    return result
+
+
+def update_tenant(tenant, *, school_name=None, is_active=None, actor=None):
+    fields = []
+    events = []
+    if school_name is not None:
+        school_name = school_name.strip()
+        if not school_name:
+            raise ValidationError({'school_name': 'Enter the school name.'})
+        if school_name != tenant.school_name:
+            events.append(('RENAMED', {'from': tenant.school_name, 'to': school_name}))
+        tenant.school_name = school_name
+        fields.append('school_name')
+    if is_active is not None and bool(is_active) != tenant.is_active:
+        tenant.is_active = bool(is_active)
+        fields.append('is_active')
+        events.append(('REACTIVATED' if tenant.is_active else 'DEACTIVATED', {}))
+    if fields:
+        tenant.save(update_fields=fields)
+    for action, details in events:
+        _audit(action, tenant, actor, **details)
+    return tenant
+
+
+def tenant_detail(tenant):
+    """Everything the platform detail page shows for one school."""
+    from django.db.models import Count, Max
+
+    from academics.models import Student
+    from finance.models import SchoolPaymentAccount
+    from memberships.models import SchoolMembership, StaffInvite
+    from platform_admin.models import PlatformTransactionLog, WebhookLog
+
+    data = {'members': {}, 'admins': [], 'pending_admin_invites': [], 'payment_account': None}
+    if schema_exists(tenant.schema_name):
+        with tenant_context(tenant):
+            counts = (
+                SchoolMembership.objects.filter(is_active=True)
+                .values('role')
+                .annotate(n=Count('id'))
+            )
+            data['members'] = {row['role']: row['n'] for row in counts}
+            data['student_count'] = Student.objects.count()
+            data['admins'] = [
+                {
+                    'email': m.user.email,
+                    'name': m.user.get_full_name(),
+                    'is_active': m.is_active,
+                    'joined_at': m.joined_at,
+                }
+                for m in SchoolMembership.objects.select_related('user')
+                .filter(role=SchoolMembership.Role.ADMIN)
+                .order_by('-is_active', 'joined_at')
+            ]
+            for invite in StaffInvite.objects.filter(
+                role=StaffInvite.Role.ADMIN, status=StaffInvite.Status.PENDING,
+            ).order_by('-created_at'):
+                if invite.mark_expired_if_needed() == StaffInvite.Status.PENDING:
+                    data['pending_admin_invites'].append(
+                        {
+                            'email': invite.email,
+                            'created_at': invite.created_at,
+                            'expires_at': invite.expires_at,
+                        }
+                    )
+            account = SchoolPaymentAccount.objects.first()
+            if account is not None:
+                data['payment_account'] = {
+                    'bank_name': account.bank_name,
+                    'account_number': account.masked_account_number,
+                    'account_name': account.account_name,
+                    'approval_status': account.approval_status,
+                    'approved_at': account.approved_at,
+                }
+    else:
+        data['student_count'] = 0
+
+    revenue = PlatformTransactionLog.objects.filter(tenant=tenant).aggregate(
+        gross_amount=Sum('gross_amount'),
+        commission_amount=Sum('commission_amount'),
+        transaction_count=Count('id'),
+    )
+    data['revenue'] = {
+        'gross_amount': _money(revenue['gross_amount']),
+        'commission_amount': _money(revenue['commission_amount']),
+        'transaction_count': revenue['transaction_count'],
+    }
+    data['last_webhook_at'] = WebhookLog.objects.filter(tenant=tenant).aggregate(
+        last=Max('received_at')
+    )['last']
+    data['schema_ready'] = schema_exists(tenant.schema_name)
+    data['domains'] = [
+        {'domain': d.domain, 'is_primary': d.is_primary}
+        for d in tenant.domains.order_by('-is_primary', 'domain')
+    ]
+    has_payments = data['revenue']['transaction_count'] > 0
+    data['can_delete'] = not tenant.is_active and not has_payments
+    data['delete_blocked_reason'] = (
+        'Deactivate the school first.' if tenant.is_active
+        else 'It has online payment records; keep it deactivated instead.' if has_payments
+        else None
+    )
+    from platform_admin.models import PlatformAuditLog
+
+    data['history'] = [
+        {
+            'action': entry.action,
+            'label': entry.get_action_display(),
+            'actor_email': entry.actor_email,
+            'details': entry.details,
+            'created_at': entry.created_at,
+        }
+        for entry in PlatformAuditLog.objects.filter(tenant=tenant)[:20]
+    ]
+    return data
+
+
+
+# ---------------------------------------------------------------------------
+# Destructive operations: step-up verification, address change, deletion
+# ---------------------------------------------------------------------------
+
+
+def verify_operator_step_up(user, *, password, totp_code=''):
+    """
+    Re-check the operator before a destructive action.
+
+    Password always; the authenticator code too when the operator has a
+    confirmed TOTP device. Wrong passwords count toward the account lockout,
+    so this endpoint cannot be used to guess passwords.
+    """
+    from accounts.lockout import clear_failures, is_locked_out, record_failure
+    from accounts.two_factor import get_confirmed_totp_device
+
+    if is_locked_out(user.email):
+        raise ValidationError(
+            {'password': 'Too many failed attempts. Try again in a few minutes.'}
+        )
+    if not password or not user.check_password(password):
+        record_failure(user.email)
+        raise ValidationError({'password': 'Incorrect password.'})
+    device = get_confirmed_totp_device(user)
+    if device is not None:
+        code = (totp_code or '').strip()
+        if not code:
+            raise ValidationError({'totp_code': 'Enter the code from your authenticator app.'})
+        if not device.verify_token(code):
+            raise ValidationError({'totp_code': 'Invalid authentication code.'})
+    clear_failures(user.email)
+
+
+def _check_typed_confirmation(tenant, typed):
+    expected = (tenant_slug_or_schema(tenant) or '').lower()
+    if (typed or '').strip().lower() != expected:
+        raise ValidationError(
+            {'confirm_slug': f'Type the school\'s current address, {expected}, to confirm.'}
+        )
+
+
+def tenant_slug_or_schema(tenant):
+    domain = _primary_domain(tenant)
+    return domain.split('.')[0] if domain else tenant.schema_name.replace('_', '-')
+
+
+def _notify_school_admins(tenant, *, subject, body):
+    from django.core.mail import send_mail
+
+    from memberships.models import SchoolMembership
+
+    with tenant_context(tenant):
+        emails = sorted(
+            {
+                e
+                for e in SchoolMembership.objects.filter(
+                    role=SchoolMembership.Role.ADMIN, is_active=True,
+                ).values_list('user__email', flat=True)
+                if e
+            }
+        )
+    if not emails:
+        return
+    try:
+        send_mail(
+            subject=subject,
+            message=body,
+            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
+            recipient_list=emails,
+            fail_silently=False,
+        )
+    except Exception:
+        logger.exception('Could not email admins of %s', tenant.schema_name)
+
+
+def change_tenant_address(
+    tenant, *, new_slug, confirm_slug, password, totp_code='', keep_old_address=True, actor,
+):
+    """
+    Move a school to ``{new_slug}.{TENANT_ROOT_DOMAIN}``.
+
+    The schema name never changes. Signed-in users keep working (their
+    tokens carry the schema). With ``keep_old_address`` the old domain stays
+    as a non-primary alias, so links in earlier emails still resolve.
+    """
+    from platform_admin.models import Domain
+
+    _check_typed_confirmation(tenant, confirm_slug)
+    new_slug = normalize_slug(new_slug)
+    new_domain = _validate_address_for(tenant, new_slug)
+    old_domain = _primary_domain(tenant)
+    if new_domain.lower() == (old_domain or '').lower():
+        raise ValidationError({'new_slug': 'This is already the school\'s address.'})
+    verify_operator_step_up(actor, password=password, totp_code=totp_code)
+
+    with transaction.atomic():
+        Domain.objects.filter(tenant=tenant, is_primary=True).update(is_primary=False)
+        target = Domain.objects.filter(tenant=tenant, domain__iexact=new_domain).first()
+        if target is None:
+            target = Domain(tenant=tenant, domain=new_domain)
+        target.is_primary = True
+        target.save()
+        if not keep_old_address and old_domain:
+            Domain.objects.filter(tenant=tenant, domain__iexact=old_domain).delete()
+
+    _audit(
+        'ADDRESS_CHANGED', tenant, actor,
+        from_address=old_domain, to_address=new_domain,
+        old_address_kept=keep_old_address,
+    )
+    from platform_admin.tenancy import frontend_origin_for_tenant
+
+    _notify_school_admins(
+        tenant,
+        subject=f'{tenant.school_name} has a new web address',
+        body=(
+            f'The platform team changed the web address for {tenant.school_name}.\n\n'
+            f'New address: {frontend_origin_for_tenant(tenant)}\n'
+            + (
+                f'The old address ({old_domain}) keeps working for now.\n'
+                if keep_old_address
+                else f'The old address ({old_domain}) no longer works.\n'
+            )
+            + '\nShare the new address with your staff and parents.\n'
+        ),
+    )
+    return tenant
+
+
+def delete_tenant(tenant, *, confirm_slug, password, totp_code='', actor):
+    """
+    Permanently delete a school and its schema (all school data).
+
+    Guards: the school must already be inactive; it must have no online
+    payment records (the platform commission ledger would go with it); the
+    operator types the address and re-enters their password (and TOTP code).
+    Shared user accounts are kept: people can belong to other schools.
+    """
+    from platform_admin.models import PlatformTransactionLog
+
+    if tenant.is_active:
+        raise ValidationError(
+            {'detail': 'Deactivate the school before deleting it.'}
+        )
+    if PlatformTransactionLog.objects.filter(tenant=tenant).exists():
+        raise ValidationError(
+            {
+                'detail': (
+                    'This school has online payment records, which are part of '
+                    'the platform ledger. Keep it deactivated instead of deleting it.'
+                )
+            }
+        )
+    _check_typed_confirmation(tenant, confirm_slug)
+    verify_operator_step_up(actor, password=password, totp_code=totp_code)
+
+    snapshot = {
+        'school_name': tenant.school_name,
+        'schema_name': tenant.schema_name,
+        'address': _primary_domain(tenant),
+    }
+    _audit('DELETED', tenant, actor, address=snapshot['address'])
+    tenant.delete(force_drop=True)
+    logger.warning(
+        'School %s (%s) deleted by %s', snapshot['school_name'], snapshot['schema_name'],
+        getattr(actor, 'email', None),
+    )
+    return snapshot

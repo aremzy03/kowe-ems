@@ -26,12 +26,13 @@ from accounts.serializers import (
     PasswordChangeSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
+    ProfileUpdateSerializer,
     TwoFactorEnrollConfirmSerializer,
     TwoFactorVerifySerializer,
     build_enroll_payload,
     serialize_me,
 )
-from accounts.throttles import AuthEndpointThrottle
+from accounts.throttles import AuthEndpointThrottle, RefreshEndpointThrottle
 from accounts.two_factor import request_uses_pre_2fa_token, resolve_login_membership
 from memberships.permissions import resolve_request_membership
 
@@ -155,7 +156,7 @@ class CookieTokenRefreshView(CsrfProtectedAPIMixin, TokenRefreshView):
     """
 
     serializer_class = CookieTokenRefreshSerializer
-    throttle_classes = [AuthEndpointThrottle]
+    throttle_classes = [RefreshEndpointThrottle]
 
     def post(self, request, *args, **kwargs):
         response = super().post(request, *args, **kwargs)
@@ -291,7 +292,8 @@ _NO_MEMBERSHIP_DETAIL = 'Active membership at this school is required.'
 
 class CurrentUserView(APIView):
     """
-    GET /api/auth/me/
+    GET   /api/auth/me/
+    PATCH /api/auth/me/ {first_name?, last_name?}
 
     Authenticated caller plus the current tenant's school name. Any active
     school role (admin / teacher / bursar / parent) — not admin-only and not
@@ -316,6 +318,26 @@ class CurrentUserView(APIView):
             {'detail': _NO_MEMBERSHIP_DETAIL},
             status=status.HTTP_403_FORBIDDEN,
         )
+
+    def patch(self, request, *args, **kwargs):
+        """PATCH /api/auth/me/ {first_name?, last_name?} — set your own name."""
+        membership = resolve_request_membership(request)
+        is_operator = (
+            getattr(request.user, 'is_platform_admin', False)
+            and connection.schema_name == get_public_schema_name()
+        )
+        if membership is None and not is_operator:
+            return Response(
+                {'detail': _NO_MEMBERSHIP_DETAIL},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = ProfileUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = request.user
+        for key, value in serializer.validated_data.items():
+            setattr(user, key, value)
+        user.save(update_fields=list(serializer.validated_data))
+        return Response(serialize_me(user, membership))
 
 
 _RESET_SENT_DETAIL = (

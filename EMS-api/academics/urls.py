@@ -13,6 +13,8 @@ from academics.views import (
     MyClassTeacherAssignmentsView,
     MyStudentsPlaceholderView,
     ParentStudentAccessExampleView,
+    RolloverView,
+    StudentImportView,
     SessionViewSet,
     StudentGuardianLinkViewSet,
     StudentViewSet,
@@ -61,6 +63,9 @@ urlpatterns = [
         ParentStudentAccessExampleView.as_view(),
         name='parent-student-detail-placeholder',
     ),
+    path('rollover/', RolloverView.as_view(), name='academics-rollover'),
+    # Before the router so "import" is not read as a student id.
+    path('students/import/', StudentImportView.as_view(), name='student-import'),
     path(
         'my-assignments/',
         MyClassSubjectAssignmentsView.as_view(),

@@ -1,5 +1,12 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  Button,
+  Label,
+  Textarea,
   Badge,
   EmptyState,
   Money,
@@ -10,7 +17,14 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import type { Payment } from "@/lib/api/finance";
+import { Modal } from "@/components/ui/client";
+import { financeApi, type Payment } from "@/lib/api/finance";
+import { formatApiError } from "@/lib/api/errors";
+import { useAppSession } from "@/lib/auth/use-app-session";
+import { useFinanceBase } from "@/lib/finance/use-finance-base";
+import { ReceiptButton } from "@/components/finance/ReceiptButton";
+import { CheckGatewayButton } from "@/components/finance/CheckGatewayButton";
+import type { GatewayCheckResult } from "@/lib/api/finance";
 
 function moneyAmount(value?: string | null): number {
   const parsed = Number(value ?? 0);
@@ -32,10 +46,18 @@ function methodLabel(payment: Payment): string {
   return payment.gateway || "—";
 }
 
+/** Whole days since an ISO timestamp (0 when unknown). */
+function daysSince(iso?: string | null): number {
+  if (!iso) return 0;
+  const ms = Date.now() - new Date(iso).getTime();
+  return Number.isFinite(ms) ? Math.floor(ms / 86_400_000) : 0;
+}
+
 function paymentStatusLabel(status?: string): string {
   if (status === "success") return "Success";
   if (status === "pending") return "Pending";
   if (status === "failed") return "Failed";
+  if (status === "reversed") return "Reversed";
   return status || "—";
 }
 
@@ -45,6 +67,7 @@ function paymentStatusVariant(
   if (status === "success") return "success";
   if (status === "pending") return "warning";
   if (status === "failed") return "danger";
+  if (status === "reversed") return "danger";
   return "info";
 }
 
@@ -62,6 +85,35 @@ export function PaymentsTable({
   emptyHeadline = "No payments yet",
   emptyBody = "Recorded cash, transfers, and Paystack checkouts will show here.",
 }: PaymentsTableProps) {
+  const financeBase = useFinanceBase();
+  const { role } = useAppSession();
+  const queryClient = useQueryClient();
+  const [reversing, setReversing] = useState<Payment | null>(null);
+  const [reason, setReason] = useState("");
+  const reverse = useMutation({
+    mutationFn: (args: { id: string; reason: string }) =>
+      financeApi.reversePayment(args.id, args.reason),
+    onSuccess: () => {
+      setReversing(null);
+      setReason("");
+      void queryClient.invalidateQueries({ queryKey: ["finance"] });
+      void queryClient.invalidateQueries({ queryKey: ["academics", "student-profile"] });
+    },
+  });
+  // Only admins may void a receipt, and only a successful manual one;
+  // Paystack payments are refunded through Paystack.
+  const canReverse = (p: Payment) =>
+    role === "admin" && p.gateway === "manual" && p.status === "success";
+  const anyReversible = payments.some(canReverse);
+  // Online attempts staff can re-check with Paystack.
+  const canCheck = (p: Payment) =>
+    (role === "admin" || role === "bursar") &&
+    p.gateway === "paystack" &&
+    (p.status === "pending" || p.status === "failed");
+  const [checks, setChecks] = useState<Record<string, GatewayCheckResult>>({});
+  const anyReceipt = payments.some((p) => Boolean(p.receipt_number));
+  const showActions = showStudent || anyReversible || anyReceipt || payments.some(canCheck);
+
   if (payments.length === 0) {
     return (
       <div className="p-4">
@@ -71,6 +123,7 @@ export function PaymentsTable({
   }
 
   return (
+    <>
     <Table>
       <THead>
         <TR>
@@ -78,15 +131,15 @@ export function PaymentsTable({
           {showStudent ? <TH>Student</TH> : null}
           <TH className="text-right">Amount</TH>
           <TH>Method</TH>
-          <TH>Reference</TH>
+          <TH>Reference / receipt</TH>
           <TH>Status</TH>
-          {showStudent ? <TH /> : null}
+          {showActions ? <TH /> : null}
         </TR>
       </THead>
       <TBody>
         {payments.map((payment) => (
           <TR key={payment.id}>
-            <TD>{formatWhen(payment.paid_at || payment.created_at)}</TD>
+            <TD className="whitespace-nowrap">{formatWhen(payment.paid_at || payment.created_at)}</TD>
             {showStudent ? (
               <TD>
                 <div>{payment.student_name || "Student"}</div>
@@ -108,27 +161,137 @@ export function PaymentsTable({
               <span style={{ fontFamily: "var(--font-mono)" }} className="text-xs">
                 {payment.reference}
               </span>
+              {payment.receipt_number ? (
+                <div
+                  className="text-xs font-semibold"
+                  style={{ fontFamily: "var(--font-mono)" }}
+                >
+                  {payment.receipt_number}
+                </div>
+              ) : null}
             </TD>
             <TD>
               <Badge variant={paymentStatusVariant(payment.status)}>
                 {paymentStatusLabel(payment.status)}
               </Badge>
-            </TD>
-            {showStudent && payment.invoice ? (
-              <TD className="text-right">
-                <Link
-                  href={`/bursar/invoices/${payment.invoice}`}
-                  className="text-sm font-medium text-ink underline"
+              {Number(payment.overpayment_amount ?? 0) > 0 ? (
+                <div className="mt-1 text-xs text-ink/70">
+                  Overpaid <Money amount={Number(payment.overpayment_amount)} />
+                </div>
+              ) : null}
+              {payment.gateway === "paystack" && payment.status === "pending" && daysSince(payment.created_at) >= 1 ? (
+                <div className="mt-1 text-xs text-ink/70">
+                  Waiting {daysSince(payment.created_at)} day{daysSince(payment.created_at) === 1 ? "" : "s"}
+                </div>
+              ) : null}
+              {checks[payment.id] ? (
+                <div
+                  role="status"
+                  className={`mt-1 max-w-[18rem] text-xs ${
+                    checks[payment.id].outcome === "paid"
+                      ? "font-medium text-success-ink"
+                      : checks[payment.id].outcome === "mismatch"
+                        ? "text-danger"
+                        : "text-ink/70"
+                  }`}
                 >
-                  Invoice
-                </Link>
+                  {checks[payment.id].message}
+                </div>
+              ) : null}
+              {payment.status === "reversed" && payment.reversal_reason ? (
+                <div className="mt-1 max-w-[16rem] text-xs text-ink/70">
+                  {payment.reversal_reason}
+                </div>
+              ) : null}
+            </TD>
+            {showActions ? (
+              <TD className="whitespace-nowrap text-right">
+                {payment.receipt_number ? (
+                  <ReceiptButton paymentId={payment.id} receiptNumber={payment.receipt_number} />
+                ) : null}
+                {canCheck(payment) ? (
+                  <CheckGatewayButton
+                    paymentId={payment.id}
+                    onResult={(r) => setChecks((prev) => ({ ...prev, [payment.id]: r }))}
+                  />
+                ) : null}
+                {showStudent && payment.invoice ? (
+                  <Link
+                    href={`${financeBase}/invoices/${payment.invoice}`}
+                    className="ml-2 text-sm font-medium text-ink underline"
+                  >
+                    Invoice
+                  </Link>
+                ) : null}
+                {canReverse(payment) ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="ml-2"
+                    onClick={() => {
+                      reverse.reset();
+                      setReason("");
+                      setReversing(payment);
+                    }}
+                  >
+                    Reverse
+                  </Button>
+                ) : null}
               </TD>
-            ) : showStudent ? (
-              <TD />
             ) : null}
           </TR>
         ))}
       </TBody>
     </Table>
+    <Modal
+      open={reversing !== null}
+      onClose={() => !reverse.isPending && setReversing(null)}
+      title="Reverse payment"
+      footer={
+        <>
+          <Button variant="secondary" size="sm" onClick={() => setReversing(null)} disabled={reverse.isPending}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={reverse.isPending || !reason.trim()}
+            onClick={() => reversing && reverse.mutate({ id: reversing.id, reason: reason.trim() })}
+          >
+            {reverse.isPending ? "Reversing…" : "Reverse payment"}
+          </Button>
+        </>
+      }
+    >
+      {reversing ? (
+        <div className="space-y-3 text-sm">
+          <p>
+            Reverse the <Money amount={moneyAmount(reversing.amount)} />{" "}
+            {methodLabel(reversing).toLowerCase()} receipt{" "}
+            <span style={{ fontFamily: "var(--font-mono)" }}>{reversing.reference}</span>
+            {reversing.student_name ? ` for ${reversing.student_name}` : ""}?
+          </p>
+          <p className="text-ink/70">
+            Use this when a receipt was recorded by mistake. The payment stays in the ledger
+            marked “Reversed”, the invoice balance goes back up, and the reversal is written to
+            the finance log.
+          </p>
+          <div className="space-y-1.5">
+            <Label htmlFor="reverse-reason">Reason</Label>
+            <Textarea
+              id="reverse-reason"
+              rows={3}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. Recorded twice; the parent paid once."
+            />
+          </div>
+          {reverse.isError ? (
+            <p className="text-danger">{formatApiError(reverse.error, "Could not reverse the payment")}</p>
+          ) : null}
+        </div>
+      ) : null}
+    </Modal>
+    </>
   );
 }

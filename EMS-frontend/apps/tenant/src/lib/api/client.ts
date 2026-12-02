@@ -191,7 +191,9 @@ export async function apiFetch<T = unknown>(
     method !== "GET" ||
     auth;
 
-  if (body !== undefined) {
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+  // FormData (file uploads): the browser sets multipart + boundary itself.
+  if (body !== undefined && !isFormData) {
     headers["Content-Type"] = headers["Content-Type"] ?? "application/json";
   }
 
@@ -216,9 +218,11 @@ export async function apiFetch<T = unknown>(
     body:
       body === undefined
         ? undefined
-        : typeof body === "string"
-          ? body
-          : JSON.stringify(body),
+        : isFormData
+          ? (body as FormData)
+          : typeof body === "string"
+            ? body
+            : JSON.stringify(body),
     signal,
   });
 

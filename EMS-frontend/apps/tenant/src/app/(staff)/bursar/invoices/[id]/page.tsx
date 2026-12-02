@@ -20,6 +20,7 @@ import {
   TR,
 } from "@/components/ui";
 import { financeApi } from "@/lib/api/finance";
+import { useFinanceBase } from "@/lib/finance/use-finance-base";
 
 function moneyAmount(value?: string): number {
   const parsed = Number(value ?? 0);
@@ -44,6 +45,7 @@ function termLabel(session?: string, term?: string): string {
 }
 
 export default function BursarInvoiceDetailPage() {
+  const financeBase = useFinanceBase();
   const params = useParams<{ id: string }>();
   const invoiceId = params.id;
 
@@ -71,14 +73,14 @@ export default function BursarInvoiceDetailPage() {
         actions={
           <div className="flex flex-wrap gap-2">
             <Link
-              href="/bursar/invoices"
+              href={`${financeBase}/invoices`}
               className="text-sm font-medium text-ink underline"
             >
               All invoices
             </Link>
             {data && balance > 0 ? (
               <Link
-                href={`/bursar/payments/manual?invoice=${data.id}`}
+                href={`${financeBase}/payments/manual?invoice=${data.id}`}
                 className="text-sm font-medium text-ink underline"
               >
                 Record payment
@@ -133,6 +135,14 @@ export default function BursarInvoiceDetailPage() {
             </Card>
           </div>
 
+          {moneyAmount(data.overpaid_amount) > 0 ? (
+            <p className="rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-warning px-3 py-2 text-sm">
+              This invoice was overpaid by <Money amount={moneyAmount(data.overpaid_amount)} />,
+              usually two payments for the same fees. Refund the parent or carry the credit
+              forward.
+            </p>
+          ) : null}
+
           <Card>
             <CardHeader>
               <CardTitle>Line items</CardTitle>
@@ -167,7 +177,7 @@ export default function BursarInvoiceDetailPage() {
             <CardHeader className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>Payments</CardTitle>
               <Link
-                href={`/bursar/payments?invoice=${data.id}`}
+                href={`${financeBase}/payments?invoice=${data.id}`}
                 className="text-sm font-medium text-ink underline"
               >
                 Open in ledger

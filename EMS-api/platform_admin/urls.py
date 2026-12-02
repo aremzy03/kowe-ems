@@ -5,6 +5,10 @@ from platform_admin.views import (
     PlatformPaymentAccountListView,
     PlatformPaymentAccountRejectView,
     PlatformRevenueOverviewView,
+    PlatformTenantAdminInviteView,
+    PlatformTenantChangeAddressView,
+    PlatformTenantDeleteView,
+    PlatformTenantDetailView,
     PlatformTenantListView,
     PlatformWebhookLogListView,
 )
@@ -34,6 +38,26 @@ urlpatterns = [
         'tenants/',
         PlatformTenantListView.as_view(),
         name='platform-tenant-list',
+    ),
+    path(
+        'tenants/<uuid:pk>/',
+        PlatformTenantDetailView.as_view(),
+        name='platform-tenant-detail',
+    ),
+    path(
+        'tenants/<uuid:pk>/admin-invites/',
+        PlatformTenantAdminInviteView.as_view(),
+        name='platform-tenant-admin-invite',
+    ),
+    path(
+        'tenants/<uuid:pk>/change-address/',
+        PlatformTenantChangeAddressView.as_view(),
+        name='platform-tenant-change-address',
+    ),
+    path(
+        'tenants/<uuid:pk>/delete/',
+        PlatformTenantDeleteView.as_view(),
+        name='platform-tenant-delete',
     ),
     path(
         'webhooks/',

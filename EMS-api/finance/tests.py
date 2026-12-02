@@ -665,6 +665,38 @@ class InvoiceGenerationTests(FinanceInvoicingTestCase):
         names = {li['name'] for li in first['line_items']}
         self.assertEqual(names, {'Tuition', 'PTA Levy', 'Sports Fee'})
 
+    def test_arm_bills_only_that_arm(self):
+        from academics.models import Arm, Enrollment
+        from finance.models import Invoice
+
+        self._make_fees()
+        arm_b = Arm.objects.create(class_level=self.class_level, name='B')
+        Enrollment.objects.filter(student=self.students[2]).update(arm=arm_b)
+
+        response = self._generate(self.bursar, arm=str(arm_b.id))
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.data['created_count'], 1)
+        self.assertEqual(
+            list(Invoice.objects.values_list('student_id', flat=True)),
+            [self.students[2].id],
+        )
+
+        # Arm A next: the other two; arm B is not billed twice.
+        rest = self._generate(self.bursar, arm=str(self.arm.id))
+        self.assertEqual(rest.data['created_count'], 2)
+        self.assertEqual(Invoice.objects.count(), 3)
+
+    def test_arm_must_belong_to_class_and_needs_a_class(self):
+        from academics.models import Arm
+        self._make_fees()
+        other_arm = Arm.objects.create(class_level=self.other_class_level, name='A')
+        wrong = self._generate(self.admin, arm=str(other_arm.id))
+        self.assertEqual(wrong.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('arm', wrong.data)
+        no_class = self._generate(self.admin, class_level=None, arm=str(self.arm.id))
+        self.assertEqual(no_class.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('arm', no_class.data)
+
     def test_rerun_skips_existing_invoices_no_duplicates(self):
         from finance.models import Invoice
 
@@ -1994,6 +2026,21 @@ class VerifyAndApplyPaymentTests(FinanceInvoicingTestCase):
         self.assertEqual(payment.status, Payment.Status.SUCCESS)
         self.assertEqual(self.invoice.status, Invoice.Status.PAID)
         self.assertEqual(successful_paid_total(self.invoice), Decimal('157500.50'))
+
+    def test_verify_endpoint_returns_the_receipt(self):
+        payment = self._pending()
+        with mock.patch(
+            'finance.paystack.requests.request',
+            return_value=_response(_verify_payload(payment.reference, payment.amount)),
+        ):
+            response = self._verify(self.parent, payment.reference)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        payment.refresh_from_db()
+        self.assertTrue(payment.receipt_number.startswith('RCT-'))
+        self.assertEqual(
+            response.data['receipts'],
+            [{'payment_id': str(payment.id), 'receipt_number': payment.receipt_number, 'amount': str(payment.amount)}],
+        )
 
     def test_partial_success_marks_invoice_partially_paid(self):
         from finance.models import Invoice, Payment

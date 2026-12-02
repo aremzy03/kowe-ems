@@ -22,6 +22,7 @@ from django.core.exceptions import ValidationError
 from django.db import connection, transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied
 
 from academics.models import Enrollment, Student, Term
 from assessment.models import (
@@ -30,7 +31,6 @@ from assessment.models import (
     TermResult,
     TermResultSummary,
 )
-from assessment.services import assert_actor_may_view_student_term_results
 from memberships.models import SchoolMembership
 from memberships.permissions import resolve_request_membership
 
@@ -45,6 +45,8 @@ class ReportCardAttendance:
     days_absent: int | None = None
     days_late: int | None = None
     days_excused: int | None = None
+    days_marked: int | None = None
+    days_attended: int | None = None
     total_school_days: int | None = None
     attendance_percentage: str | None = None
 
@@ -56,6 +58,8 @@ class ReportCardAttendance:
             'days_absent': self.days_absent,
             'days_late': self.days_late,
             'days_excused': self.days_excused,
+            'days_marked': self.days_marked,
+            'days_attended': self.days_attended,
             'total_school_days': self.total_school_days,
             'attendance_percentage': self.attendance_percentage,
         }
@@ -75,8 +79,8 @@ def get_attendance_summary_for_report(*, student, term) -> ReportCardAttendance:
     Resolve attendance for the report card via compute-on-read summary.
 
     Never raises on missing attendance helpers. Zero DailyAttendance rows
-    → available=False (no misleading all-absent zeros). Percentage is only
-    set when the admin has configured ``Term.total_school_days``.
+    → available=False (no misleading all-absent zeros). Percentage is
+    attended (present + late) over the days the register was taken.
     """
     try:
         from attendance.services import (  # noqa: WPS433
@@ -106,6 +110,8 @@ def get_attendance_summary_for_report(*, student, term) -> ReportCardAttendance:
         days_absent=summary.days_absent,
         days_late=summary.days_late,
         days_excused=summary.days_excused,
+        days_marked=summary.days_marked,
+        days_attended=summary.days_attended,
         total_school_days=summary.total_school_days,
         attendance_percentage=str(pct) if pct is not None else None,
     )
@@ -227,6 +233,7 @@ def build_report_card_context(*, student: Student, term: Term) -> dict[str, Any]
                 'subject_name': result.subject.name,
                 'subject_code': result.subject.code,
                 'computed_score': result.computed_score,
+                'is_assessed': result.is_assessed,
                 'computed_at': result.computed_at,
                 'components': breakdown,
             }
@@ -292,8 +299,10 @@ def assert_actor_may_edit_remarks(
     fields: set[str],
 ) -> SchoolMembership:
     """
-    Teacher: ``teacher_remark`` only, and only for students in an assigned
-    class/arm/term (any ClassSubjectAssignment for that class).
+    Teacher: ``teacher_remark`` only, and only as the form (class) teacher
+    of the student's class/arm/term (``ClassTeacherAssignment``). It is the
+    class teacher's comment on the report card, so a subject teacher who
+    merely teaches the class cannot overwrite it.
     Admin: ``admin_remark`` and/or ``teacher_remark`` for any student.
     """
     membership = resolve_request_membership(request)
@@ -321,12 +330,31 @@ def assert_actor_may_edit_remarks(
 
         if student_results_published(student_id=student.pk, term_id=term.pk):
             raise ValidationError(RESULTS_FROZEN_DETAIL)
-        # Reuse the same class-scope gate as student result reads.
-        assert_actor_may_view_student_term_results(
-            request=request,
-            student=student,
-            term=term,
+        from academics.models import ClassTeacherAssignment
+
+        enrollment = (
+            Enrollment.objects.filter(
+                student_id=student.pk,
+                term_id=term.pk,
+                status=Enrollment.Status.ACTIVE,
+            )
+            .select_related('class_level', 'arm')
+            .first()
         )
+        if enrollment is None:
+            raise ValidationError('Student has no active enrollment for this term.')
+        is_form_teacher = ClassTeacherAssignment.objects.filter(
+            teacher_id=request.user.pk,
+            class_level_id=enrollment.class_level_id,
+            arm_id=enrollment.arm_id,
+            term_id=term.pk,
+        ).exists()
+        if not is_form_teacher:
+            raise PermissionDenied(
+                'Only the form teacher of '
+                f'{enrollment.class_level.name} {enrollment.arm.name} can write the '
+                "class teacher's remark for this student."
+            )
         return membership
 
     raise ValidationError('Only school admins or teachers may edit remarks.')
@@ -366,3 +394,73 @@ def update_term_result_remarks(
     if update_fields:
         summary.save(update_fields=update_fields)
     return summary
+
+
+def remark_roster(*, request, term: Term) -> list[dict[str, Any]]:
+    """
+    Students whose class teacher's remark the caller may write this term,
+    with the remark already saved (if any).
+
+    Teacher: students in the classes they are form teacher of
+    (``ClassTeacherAssignment``) for ``term``. Admin: every active
+    enrollment in the term. ``can_edit`` is false when there is no result
+    summary yet (recompute first) or, for teachers, when results are
+    published.
+    """
+    from academics.models import ClassTeacherAssignment
+
+    membership = resolve_request_membership(request)
+    if membership is None:
+        raise ValidationError('Active membership at this school is required.')
+
+    enrollments = Enrollment.objects.filter(
+        term_id=term.pk, status=Enrollment.Status.ACTIVE,
+    ).select_related('student', 'class_level', 'arm')
+
+    if membership.role == SchoolMembership.Role.TEACHER:
+        form_classes = list(
+            ClassTeacherAssignment.objects.filter(
+                teacher_id=request.user.pk, term_id=term.pk,
+            ).values_list('class_level_id', 'arm_id')
+        )
+        if not form_classes:
+            return []
+        from django.db.models import Q
+
+        scope = Q()
+        for class_level_id, arm_id in form_classes:
+            scope |= Q(class_level_id=class_level_id, arm_id=arm_id)
+        enrollments = enrollments.filter(scope)
+    elif membership.role != SchoolMembership.Role.ADMIN:
+        raise PermissionDenied('Only admins and form teachers write remarks.')
+
+    enrollments = enrollments.order_by(
+        'class_level__name', 'arm__name', 'student__last_name', 'student__first_name',
+    )
+    summaries = {
+        s.student_id: s
+        for s in TermResultSummary.objects.filter(
+            term_id=term.pk,
+            student_id__in=[e.student_id for e in enrollments],
+        )
+    }
+    is_teacher = membership.role == SchoolMembership.Role.TEACHER
+    rows = []
+    for enrollment in enrollments:
+        student = enrollment.student
+        summary = summaries.get(student.pk)
+        published = bool(summary and summary.is_published)
+        rows.append({
+            'student': str(student.pk),
+            'student_name': f'{student.last_name} {student.first_name}'.strip(),
+            'admission_number': student.admission_number,
+            'class_level': str(enrollment.class_level_id),
+            'arm': str(enrollment.arm_id),
+            'class_name': f'{enrollment.class_level.name} {enrollment.arm.name}',
+            'has_summary': summary is not None,
+            'is_published': published,
+            'teacher_remark': summary.teacher_remark if summary else '',
+            'admin_remark': summary.admin_remark if summary else '',
+            'can_edit': summary is not None and not (is_teacher and published),
+        })
+    return rows

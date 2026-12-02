@@ -42,8 +42,15 @@ class SchoolMembershipSerializer(serializers.ModelSerializer):
     """
 
     email = serializers.EmailField(source='user.email', read_only=True)
-    first_name = serializers.CharField(source='user.first_name', read_only=True)
-    last_name = serializers.CharField(source='user.last_name', read_only=True)
+    # Writable only to fill in a missing name (see validate). The name lives
+    # on the shared User, so changing a name someone already set is left to
+    # them (PATCH /api/auth/me/), not to one school's admin.
+    first_name = serializers.CharField(
+        source='user.first_name', required=False, allow_blank=True, max_length=150,
+    )
+    last_name = serializers.CharField(
+        source='user.last_name', required=False, allow_blank=True, max_length=150,
+    )
 
     class Meta:
         model = SchoolMembership
@@ -61,12 +68,27 @@ class SchoolMembershipSerializer(serializers.ModelSerializer):
             'id',
             'user',
             'email',
-            'first_name',
-            'last_name',
             'joined_at',
         )
 
     def validate(self, attrs):
+        names = attrs.get('user') or {}
+        if names and self.instance is not None:
+            user = self.instance.user
+            for field in ('first_name', 'last_name'):
+                if field not in names:
+                    continue
+                names[field] = (names[field] or '').strip()
+                current = (getattr(user, field) or '').strip()
+                if current and names[field] != current:
+                    raise serializers.ValidationError(
+                        {
+                            field: (
+                                'This person has already set their name. They can '
+                                'change it from their own profile.'
+                            )
+                        }
+                    )
         if self.instance is not None and 'role' in attrs:
             parent = SchoolMembership.Role.PARENT
             if (self.instance.role == parent) != (attrs['role'] == parent):
@@ -85,6 +107,26 @@ class SchoolMembershipSerializer(serializers.ModelSerializer):
         ):
             raise serializers.ValidationError(LAST_ADMIN_MESSAGE)
         return attrs
+
+    def update(self, instance, validated_data):
+        names = validated_data.pop('user', None)
+        instance = super().update(instance, validated_data)
+        _apply_name_fill(instance, names)
+        return instance
+
+
+def _apply_name_fill(membership, names):
+    """Write filled-in names to the shared User (validated as blanks only)."""
+    if not names:
+        return
+    user = membership.user
+    fields = []
+    for field in ('first_name', 'last_name'):
+        if names.get(field):
+            setattr(user, field, names[field])
+            fields.append(field)
+    if fields:
+        user.save(update_fields=fields)
 
 
 class StaffInviteCreateSerializer(serializers.Serializer):

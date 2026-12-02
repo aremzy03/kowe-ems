@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Receipt {{ receipt_number }}</title>
+  <style>
+    @page { size: A5; margin: 12mm 12mm 14mm 12mm; }
+    body {
+      font-family: DejaVu Sans, Helvetica, Arial, sans-serif;
+      font-size: 9.5pt;
+      color: #1a1a1a;
+      line-height: 1.35;
+    }
+    .header { display: table; width: 100%; border-bottom: 2px solid #222; padding-bottom: 6px; margin-bottom: 10px; }
+    .header > div { display: table-cell; vertical-align: bottom; }
+    .header .right { text-align: right; }
+    .school { font-size: 14pt; font-weight: bold; margin: 0; }
+    .doc { font-size: 10pt; letter-spacing: 0.08em; text-transform: uppercase; margin: 2px 0 0; color: #333; }
+    .no { font-family: DejaVu Sans Mono, monospace; font-size: 10.5pt; font-weight: bold; }
+    .muted { color: #555; }
+    table { width: 100%; border-collapse: collapse; }
+    .meta td { padding: 2px 0; vertical-align: top; }
+    .meta td.k { width: 34%; color: #555; }
+    .amount-box { border: 1.5px solid #222; padding: 8px 10px; margin: 10px 0; }
+    .amount { font-size: 16pt; font-weight: bold; }
+    .words { font-style: italic; margin-top: 2px; }
+    h2 { font-size: 9.5pt; text-transform: uppercase; letter-spacing: 0.06em; margin: 12px 0 4px; border-bottom: 1px solid #bbb; padding-bottom: 2px; }
+    .lines td { padding: 2px 0; }
+    .lines td.r, .totals td.r { text-align: right; white-space: nowrap; }
+    .totals td { padding: 2px 0; }
+    .totals tr:first-child td { border-top: 1px solid #bbb; padding-top: 4px; }
+    .totals tr.bal td { font-weight: bold; border-top: 1px solid #222; padding-top: 4px; }
+    .paid-stamp { display: inline-block; border: 1.5px solid #1d6b3a; color: #1d6b3a; padding: 1px 6px; font-weight: bold; letter-spacing: 0.08em; font-size: 8.5pt; }
+    .void { border: 2px solid #a12020; color: #a12020; padding: 6px 10px; margin-bottom: 10px; }
+    .void strong { letter-spacing: 0.1em; }
+    .footer { margin-top: 16px; font-size: 7.5pt; color: #666; border-top: 1px solid #ccc; padding-top: 4px; }
+    .mono { font-family: DejaVu Sans Mono, monospace; font-size: 8.5pt; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <p class="school">{{ school_name }}</p>
+      <p class="doc">Payment receipt</p>
+    </div>
+    <div class="right">
+      <div class="no">{{ receipt_number }}</div>
+      <div class="muted">{{ date }}{% if time %}, {{ time }}{% endif %}</div>
+    </div>
+  </div>
+
+  {% if reversed %}
+  <div class="void">
+    <strong>REVERSED</strong> on {{ reversed_on }}. This payment no longer counts towards the invoice.
+    {% if reversal_reason %}<br>Reason: {{ reversal_reason }}{% endif %}
+  </div>
+  {% endif %}
+
+  <table class="meta">
+    <tr><td class="k">Received for</td><td><strong>{{ student_name }}</strong></td></tr>
+    <tr><td class="k">Admission no.</td><td class="mono">{{ admission_number }}</td></tr>
+    {% if class_name %}<tr><td class="k">Class</td><td>{{ class_name }}</td></tr>{% endif %}
+    <tr><td class="k">Term</td><td>{{ term_label }}</td></tr>
+    {% if paid_by %}<tr><td class="k">Paid by</td><td>{{ paid_by }}</td></tr>{% endif %}
+  </table>
+
+  <div class="amount-box">
+    <div class="muted">Amount received</div>
+    <div class="amount">{{ amount }}</div>
+    <div class="words">{{ amount_words }}</div>
+  </div>
+
+  <table class="meta">
+    <tr><td class="k">Payment method</td><td>{{ method }}</td></tr>
+    {% if slip_number %}<tr><td class="k">Teller / slip no.</td><td class="mono">{{ slip_number }}</td></tr>{% endif %}
+    <tr><td class="k">{% if slip_number %}Kowe reference{% else %}Reference{% endif %}</td><td class="mono">{{ reference }}</td></tr>
+    <tr><td class="k">Received by</td><td>{{ received_by }}</td></tr>
+  </table>
+
+  <h2>Invoice</h2>
+  <table class="lines">
+    {% for item in items %}
+    <tr><td>{{ item.name }}</td><td class="r">{{ item.amount }}</td></tr>
+    {% endfor %}
+  </table>
+  <table class="totals">
+    <tr><td>Invoice total</td><td class="r">{{ invoice_total }}</td></tr>
+    <tr><td>Paid to date (including this receipt)</td><td class="r">{{ paid_to_date }}</td></tr>
+    <tr class="bal"><td>Balance after this payment</td><td class="r">{{ balance }}</td></tr>
+  </table>
+  {% if fully_paid and not reversed %}<p><span class="paid-stamp">PAID IN FULL</span></p>{% endif %}
+  {% if overpayment %}<p class="muted">This payment included {{ overpayment }} above the invoice total. The school will apply it to a later bill or refund it.</p>{% endif %}
+
+  <div class="footer">
+    Computer-generated receipt from Kowe; no signature required. Printed {{ issued_at }}.
+    Quote the receipt number for any enquiry.
+  </div>
+</body>
+</html>

@@ -14,6 +14,7 @@ import {
 import { financeApi } from "@/lib/api/finance";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
+import { formatDateTime } from "@/lib/format-date";
 
 function balanceOf(invoice: {
   outstanding_amount?: string;
@@ -52,6 +53,11 @@ function PayForm() {
     .filter((inv) => inv != null);
   const payable = chosen.filter((inv) => balanceOf(inv) > 0);
   const total = payable.reduce((sum, inv) => sum + balanceOf(inv), 0);
+  const unconfirmed = payable.flatMap((inv) =>
+    (inv.payments ?? [])
+      .filter((p) => p.gateway !== "manual" && p.status === "pending")
+      .map((p) => ({ ...p, student_name: inv.student_name })),
+  );
 
   async function pay() {
     if (payable.length === 0) return;
@@ -144,6 +150,26 @@ function PayForm() {
           listed above. Confirm the amount before continuing.
         </p>
 
+        {unconfirmed.length ? (
+          <div className="rounded-md border-2 border-ink bg-wash-warning p-3 text-sm" role="alert">
+            <p className="font-semibold">An earlier payment isn&apos;t confirmed yet</p>
+            <ul className="mt-1 list-disc pl-5">
+              {unconfirmed.map((p) => (
+                <li key={p.id}>
+                  {p.student_name ?? "Student"}: <Money amount={Number(p.amount)} />, started{" "}
+                  {formatDateTime(p.created_at)}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1">
+              If money left your account for it, don&apos;t pay again.{" "}
+              <Link href="/parent/fees" className="font-semibold underline">
+                Check its status on the Fees page
+              </Link>{" "}
+              first. Continuing cancels that attempt and starts a new one.
+            </p>
+          </div>
+        ) : null}
         {error ? <p className="text-sm text-danger">{error}</p> : null}
 
         <Button className="w-full" onClick={() => void pay()} disabled={busy}>

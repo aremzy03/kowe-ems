@@ -19,6 +19,8 @@ import {
   clearPlatformSession,
   getAccessToken,
   getRole,
+  hasSessionHint,
+  isPublicAuthPath,
   setAccessToken,
   setRole,
 } from "@/lib/auth/token-store";
@@ -62,7 +64,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async function hydrate() {
       let token = getAccessToken();
       const existingRole = getRole();
-      if (!token) {
+      // Only restore from the refresh cookie where a session can exist:
+      // not on sign-in / sign-up / 2FA pages, and only if this browser has
+      // signed in before. Otherwise every public page load would spend the
+      // API's auth rate limit on a refresh that is bound to fail.
+      const mayHaveSession =
+        hasSessionHint() && !isPublicAuthPath(window.location.pathname);
+      if (!token && mayHaveSession) {
         const refreshed = await refreshAuth();
         if (cancelled) return;
         if (refreshed?.access) {

@@ -19,6 +19,7 @@ from assessment.services import (
     assert_actor_may_view_broadsheet,
     assert_actor_may_view_student_term_results,
     build_broadsheet,
+    MissingMarksError,
     clone_scheme,
     publish_class_term_results,
     recompute_class_term_summaries,
@@ -452,6 +453,7 @@ class TermResultSerializer(serializers.ModelSerializer):
             'subject_code',
             'term',
             'computed_score',
+            'is_assessed',
             'computed_at',
         )
         read_only_fields = fields
@@ -537,6 +539,11 @@ class PublishClassResultsSerializer(serializers.Serializer):
     class_level = serializers.PrimaryKeyRelatedField(queryset=ClassLevel.objects.all())
     arm = serializers.PrimaryKeyRelatedField(queryset=Arm.objects.all())
     term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.all())
+    allow_missing_marks = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text='Publish even though some scores are missing (admin confirmed).',
+    )
 
     def validate(self, attrs):
         if attrs['arm'].class_level_id != attrs['class_level'].pk:
@@ -551,7 +558,10 @@ class PublishClassResultsSerializer(serializers.Serializer):
                 class_level=validated_data['class_level'],
                 arm=validated_data['arm'],
                 term=validated_data['term'],
+                allow_missing_marks=validated_data.get('allow_missing_marks', False),
             )
+        except MissingMarksError:
+            raise  # the view returns the breakdown
         except DjangoValidationError as exc:
             raise _drf_validation_error(exc) from exc
 
@@ -675,7 +685,7 @@ class TermResultRemarksSerializer(serializers.Serializer):
     """
     PATCH remarks on an existing TermResultSummary.
 
-    Teacher: ``teacher_remark`` only (assigned class).
+    Teacher: ``teacher_remark`` only, as form teacher of the student's class.
     Admin: ``admin_remark`` and/or ``teacher_remark``.
     """
 

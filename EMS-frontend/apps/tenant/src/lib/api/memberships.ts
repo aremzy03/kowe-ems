@@ -59,7 +59,9 @@ export const membershipsApi = {
       }),
     update: (
       id: string,
-      body: Partial<Pick<SchoolMembership, "role" | "is_active">>,
+      body: Partial<
+        Pick<SchoolMembership, "role" | "is_active" | "first_name" | "last_name">
+      >,
     ) =>
       apiFetch<SchoolMembership>(`/api/memberships/members/${id}/`, {
         method: "PATCH",

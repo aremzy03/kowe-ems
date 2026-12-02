@@ -1,7 +1,8 @@
 import uuid
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
+from django.utils import timezone
 
 
 class SchoolPaymentAccount(models.Model):
@@ -426,6 +427,13 @@ class Payment(models.Model):
     )
     reversed_at = models.DateTimeField(null=True, blank=True)
     reversal_reason = models.TextField(blank=True, default='')
+    receipt_number = models.CharField(
+        max_length=20,
+        unique=True,
+        null=True,
+        blank=True,
+        help_text='Sequential per school and year (RCT-2026-00001), set when the payment succeeds.',
+    )
     paid_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -460,6 +468,43 @@ class Payment(models.Model):
     def __str__(self):
         return f'{self.reference} {self.amount} [{self.status}]'
 
+    def save(self, *args, **kwargs):
+        # Every path to success (manual receipt, Paystack verify, webhook)
+        # saves the row, so numbering here covers them all. A number is
+        # never reused: a reversed payment keeps its number.
+        if self.status == self.Status.SUCCESS and not self.receipt_number:
+            self.receipt_number = next_receipt_number(self.paid_at or timezone.now())
+            update_fields = kwargs.get('update_fields')
+            if update_fields is not None:
+                kwargs['update_fields'] = {*update_fields, 'receipt_number'}
+        super().save(*args, **kwargs)
+
+
+class ReceiptSequence(models.Model):
+    """Last receipt number issued per calendar year (tenant schema)."""
+
+    year = models.PositiveIntegerField(primary_key=True)
+    last_number = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return f'{self.year}: {self.last_number}'
+
+
+def next_receipt_number(when) -> str:
+    """
+    Allocate the next receipt number for ``when``'s year.
+
+    The sequence row is locked, so concurrent payments get distinct
+    numbers; if the payment's transaction rolls back, so does the increment.
+    """
+    year = timezone.localtime(when).year if timezone.is_aware(when) else when.year
+    with transaction.atomic():
+        ReceiptSequence.objects.get_or_create(year=year)
+        sequence = ReceiptSequence.objects.select_for_update().get(year=year)
+        sequence.last_number += 1
+        sequence.save(update_fields=['last_number'])
+    return f'RCT-{year}-{sequence.last_number:05d}'
+
 
 class FinanceAuditLog(models.Model):
     """
@@ -479,6 +524,7 @@ class FinanceAuditLog(models.Model):
         FEE_STRUCTURE_CREATED = 'fee_structure_created', 'Fee structure created'
         FEE_STRUCTURE_UPDATED = 'fee_structure_updated', 'Fee structure updated'
         FEE_STRUCTURE_DELETED = 'fee_structure_deleted', 'Fee structure deleted'
+        GATEWAY_CHECKED = 'gateway_checked', 'Checked with Paystack'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     action = models.CharField(max_length=40, choices=Action.choices, db_index=True)

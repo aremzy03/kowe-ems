@@ -26,6 +26,8 @@ type SubjectResult = {
   subject_name?: string;
   subject_code?: string;
   computed_score?: string | number;
+  /** False when no marks were entered; left out of the average. */
+  is_assessed?: boolean;
 };
 
 type ResultsSummary = {
@@ -241,7 +243,13 @@ export default function ParentResultsPage() {
                           {row.subject_code ?? "—"}
                         </TD>
                         <TD style={{ fontFamily: "var(--font-mono)" }}>
-                          {mono(row.computed_score)}
+                          {row.is_assessed === false ? (
+                            <span className="text-sm text-ink/60" style={{ fontFamily: "var(--font-body)" }}>
+                              Not assessed
+                            </span>
+                          ) : (
+                            mono(row.computed_score)
+                          )}
                         </TD>
                       </TR>
                     ))
@@ -250,6 +258,13 @@ export default function ParentResultsPage() {
               </Table>
             </CardBody>
           </Card>
+
+          {subjects.some((row) => row.is_assessed === false) ? (
+            <p className="text-sm text-ink/65">
+              &ldquo;Not assessed&rdquo; means no marks were entered for that subject this
+              term. It is not counted in the average.
+            </p>
+          ) : null}
 
           {summary?.teacher_remark || summary?.admin_remark ? (
             <Card>

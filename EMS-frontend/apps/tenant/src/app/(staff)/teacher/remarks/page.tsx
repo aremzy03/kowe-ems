@@ -1,11 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Badge,
   Button,
   Card,
   CardBody,
+  EmptyState,
   Label,
   PageHeader,
   Textarea,
@@ -15,20 +17,16 @@ import {
   Toast,
   type EntitySearchOption,
 } from "@/components/ui/client";
-import { academicsApi, type Session, type Term } from "@/lib/api/academics";
+import {
+  academicsApi,
+  currentTerm,
+  type Session,
+  type Term,
+} from "@/lib/api/academics";
 import { assessmentApi } from "@/lib/api/assessment";
-import { ApiRequestError } from "@/lib/api/client";
-import { mapDrfErrors } from "@/lib/api/errors";
+import { formatApiError } from "@/lib/api/errors";
 
-type BroadsheetRow = {
-  student?: string;
-  student_name?: string;
-  admission_number?: string;
-};
-
-type BroadsheetPayload = {
-  rows?: BroadsheetRow[];
-};
+const REMARK_MAX = 5000;
 
 function termOptionLabel(term: Term, sessions: Session[]) {
   const session =
@@ -38,8 +36,9 @@ function termOptionLabel(term: Term, sessions: Session[]) {
 }
 
 export default function TeacherRemarksPage() {
+  const queryClient = useQueryClient();
+  const [pickedTerm, setPickedTerm] = useState("");
   const [student, setStudent] = useState("");
-  const [term, setTerm] = useState("");
   const [remark, setRemark] = useState("");
   const [toastOpen, setToastOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,51 +51,15 @@ export default function TeacherRemarksPage() {
     queryKey: ["academics", "terms"],
     queryFn: () => academicsApi.terms.list(),
   });
-  const myClasses = useQuery({
-    queryKey: ["academics", "my-classes"],
-    queryFn: () => academicsApi.myClasses(),
-  });
-  const myAssignments = useQuery({
-    queryKey: ["academics", "my-assignments"],
-    queryFn: () => academicsApi.myAssignments(),
-  });
+  const term = pickedTerm || currentTerm(terms.data)?.id || "";
 
-  const scopes = useMemo(() => {
-    const map = new Map<
-      string,
-      { class_level: string; arm: string; term: string }
-    >();
-    for (const row of [...(myClasses.data ?? []), ...(myAssignments.data ?? [])]) {
-      const key = `${row.class_level}:${row.arm}:${row.term}`;
-      if (!map.has(key)) {
-        map.set(key, {
-          class_level: row.class_level,
-          arm: row.arm,
-          term: row.term,
-        });
-      }
-    }
-    return [...map.values()].filter((s) => !term || s.term === term);
-  }, [myClasses.data, myAssignments.data, term]);
-
-  const broadsheetQueries = useQueries({
-    queries: scopes.map((scope) => ({
-      queryKey: [
-        "assessment",
-        "broadsheet-students",
-        scope.class_level,
-        scope.arm,
-        scope.term,
-      ],
-      queryFn: () =>
-        assessmentApi.broadsheet({
-          class_level: scope.class_level,
-          arm: scope.arm,
-          term: scope.term,
-        }) as Promise<BroadsheetPayload>,
-      enabled: Boolean(term) && scopes.length > 0,
-    })),
+  const roster = useQuery({
+    queryKey: ["assessment", "remark-roster", term],
+    queryFn: () => assessmentApi.remarkRoster(term),
+    enabled: Boolean(term),
   });
+  const rows = useMemo(() => roster.data?.results ?? [], [roster.data]);
+  const row = rows.find((r) => r.student === student);
 
   const termOptions: EntitySearchOption[] = useMemo(
     () =>
@@ -108,56 +71,47 @@ export default function TeacherRemarksPage() {
     [terms.data, sessions.data],
   );
 
-  const studentOptions: EntitySearchOption[] = useMemo(() => {
-    const seen = new Map<string, EntitySearchOption>();
-    for (const q of broadsheetQueries) {
-      const rows = (q.data as BroadsheetPayload | undefined)?.rows ?? [];
-      for (const row of rows) {
-        if (!row.student || seen.has(row.student)) continue;
-        const name = row.student_name ?? "Student";
-        seen.set(row.student, {
-          id: row.student,
-          label: row.admission_number
-            ? `${name} · ${row.admission_number}`
-            : name,
-          keywords: row.admission_number,
-        });
-      }
-    }
-    return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label));
-  }, [broadsheetQueries]);
+  const studentOptions: EntitySearchOption[] = useMemo(
+    () =>
+      rows.map((r) => ({
+        id: r.student,
+        label: `${r.student_name} · ${r.class_name}${r.teacher_remark ? " ✓" : ""}`,
+        keywords: `${r.admission_number} ${r.class_name}`,
+      })),
+    [rows],
+  );
 
-  const studentsLoading =
-    Boolean(term) &&
-    (myClasses.isLoading ||
-      myAssignments.isLoading ||
-      broadsheetQueries.some((q) => q.isLoading));
+  const classNames = [...new Set(rows.map((r) => r.class_name))];
+  const written = rows.filter((r) => r.teacher_remark.trim()).length;
+
+  function chooseStudent(id: string) {
+    setStudent(id);
+    setError(null);
+    setRemark(rows.find((r) => r.student === id)?.teacher_remark ?? "");
+  }
 
   const save = useMutation({
     mutationFn: () =>
-      assessmentApi.remarks({
-        student,
-        term,
-        teacher_remark: remark,
-      }),
+      assessmentApi.remarks({ student, term, teacher_remark: remark.trim() }),
     onSuccess: () => {
       setToastOpen(true);
       setError(null);
+      void queryClient.invalidateQueries({
+        queryKey: ["assessment", "remark-roster", term],
+      });
     },
-    onError: (err) => {
-      setError(
-        err instanceof ApiRequestError
-          ? mapDrfErrors(err.data).form ?? err.message
-          : "Failed",
-      );
-    },
+    onError: (err) => setError(formatApiError(err, "Could not save the remark")),
   });
+
+  const unchanged = row ? remark.trim() === row.teacher_remark.trim() : true;
+  const tooLong = remark.length > REMARK_MAX;
+  const noFormClass = Boolean(term) && roster.isSuccess && rows.length === 0;
 
   return (
     <div className="mx-auto max-w-lg space-y-6">
       <PageHeader
         title="Remarks"
-        description="Short term remarks for report cards"
+        description="The class teacher's remark on each report card in your form class"
       />
       <Card>
         <CardBody className="space-y-3">
@@ -167,51 +121,103 @@ export default function TeacherRemarksPage() {
               id="remark-term"
               value={term}
               onChange={(id) => {
-                setTerm(id);
-                setStudent("");
+                setPickedTerm(id);
+                chooseStudent("");
               }}
               options={termOptions}
               loading={terms.isLoading || sessions.isLoading}
               placeholder="Search session · term…"
             />
           </div>
-          <div>
-            <Label htmlFor="remark-student">Student</Label>
-            <EntitySearchField
-              id="remark-student"
-              value={student}
-              onChange={setStudent}
-              options={studentOptions}
-              loading={studentsLoading}
-              disabled={!term}
-              placeholder={
-                term
-                  ? "Search student name or admission no…"
-                  : "Choose a term first"
-              }
-              emptyMessage={
-                term
-                  ? "No students in your assigned classes for this term"
-                  : "Choose a term first"
-              }
+
+          {noFormClass ? (
+            <EmptyState
+              headline="No form class this term"
+              body="Only a class's form teacher writes the report-card remark. Ask a school admin to make you form teacher of a class if this is yours."
             />
-          </div>
-          <div>
-            <Label htmlFor="remark-text">Remark</Label>
-            <Textarea
-              id="remark-text"
-              value={remark}
-              onChange={(e) => setRemark(e.target.value)}
-              placeholder="Write a short teacher remark…"
-            />
-          </div>
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
-          <Button
-            disabled={save.isPending || !student || !term || !remark.trim()}
-            onClick={() => save.mutate()}
-          >
-            {save.isPending ? "Saving…" : "Save remark"}
-          </Button>
+          ) : (
+            <>
+              {classNames.length ? (
+                <p className="text-sm text-ink/70">
+                  Form class: {classNames.join(", ")} · {written} of {rows.length}{" "}
+                  remarks written
+                </p>
+              ) : null}
+              <div>
+                <Label htmlFor="remark-student">Student</Label>
+                <EntitySearchField
+                  id="remark-student"
+                  value={student}
+                  onChange={chooseStudent}
+                  options={studentOptions}
+                  loading={Boolean(term) && roster.isLoading}
+                  disabled={!term}
+                  placeholder={
+                    term ? "Search student name or admission no…" : "Choose a term first"
+                  }
+                  emptyMessage={term ? "No matching student" : "Choose a term first"}
+                />
+              </div>
+              {roster.isError ? (
+                <p className="text-sm text-danger">
+                  {formatApiError(roster.error, "Could not load your form class")}
+                </p>
+              ) : null}
+
+              {row && !row.has_summary ? (
+                <p className="rounded-md border-2 border-ink bg-wash-warning p-3 text-sm">
+                  Results for {row.class_name} haven&apos;t been computed yet. Ask a
+                  school admin to recompute the class on the Results page, then
+                  write the remark.
+                </p>
+              ) : null}
+              {row?.is_published && !row.can_edit ? (
+                <p className="rounded-md border-2 border-ink bg-wash-info p-3 text-sm">
+                  <Badge variant="info" className="mr-2">
+                    Published
+                  </Badge>
+                  Results are published, so the remark is locked. A school admin
+                  must unpublish the class to change it.
+                </p>
+              ) : null}
+
+              <div>
+                <Label htmlFor="remark-text">Remark</Label>
+                <Textarea
+                  id="remark-text"
+                  value={remark}
+                  onChange={(e) => setRemark(e.target.value)}
+                  disabled={!row?.can_edit}
+                  aria-invalid={tooLong || undefined}
+                  placeholder={
+                    row ? "Write a short class teacher's remark…" : "Choose a student first"
+                  }
+                />
+                {tooLong ? (
+                  <p className="mt-1 text-xs text-danger">
+                    Keep it under {REMARK_MAX.toLocaleString()} characters.
+                  </p>
+                ) : null}
+              </div>
+              {error ? <p className="text-sm text-danger">{error}</p> : null}
+              <Button
+                disabled={
+                  save.isPending ||
+                  !row?.can_edit ||
+                  !remark.trim() ||
+                  unchanged ||
+                  tooLong
+                }
+                onClick={() => save.mutate()}
+              >
+                {save.isPending
+                  ? "Saving…"
+                  : row?.teacher_remark
+                    ? "Update remark"
+                    : "Save remark"}
+              </Button>
+            </>
+          )}
         </CardBody>
       </Card>
       <Toast

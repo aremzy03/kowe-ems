@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -77,6 +78,7 @@ export default function AdminStudentsPage() {
   const [editAdmissionDate, setEditAdmissionDate] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Student | null>(null);
+  const [search, setSearch] = useState("");
 
   async function copyCode(code: string, key: string) {
     try {
@@ -203,7 +205,12 @@ export default function AdminStudentsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Students"
-        description="Admission numbers, parent contacts, and linking codes"
+        description="Admission numbers, parent contacts, and linking codes. Open a student for their full record."
+        actions={
+          <Link href="/admin/students/import">
+            <Button size="sm" variant="secondary">Import from CSV</Button>
+          </Link>
+        }
       />
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <Card>
@@ -302,6 +309,15 @@ export default function AdminStudentsPage() {
           ) : null}
         </CardBody>
       </Card>
+      {(students.data?.length ?? 0) > 0 ? (
+        <Input
+          aria-label="Search students"
+          placeholder="Search name or admission number"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="sm:max-w-sm"
+        />
+      ) : null}
       <Card>
         <CardBody className="p-0">
           {students.isLoading ? (
@@ -324,12 +340,25 @@ export default function AdminStudentsPage() {
                 </TR>
               </THead>
               <TBody>
-                {(students.data ?? []).map((s) => (
+                {(students.data ?? [])
+                  .filter((s) => {
+                    const q = search.trim().toLowerCase();
+                    return (
+                      !q ||
+                      studentName(s).toLowerCase().includes(q) ||
+                      (s.admission_number ?? "").toLowerCase().includes(q)
+                    );
+                  })
+                  .map((s) => (
                   <TR
                     key={s.id}
                     className={selectedId === s.id ? "bg-ink/[0.06]" : undefined}
                   >
-                    <TD>{studentName(s) || "—"}</TD>
+                    <TD>
+                      <Link href={`/admin/students/${s.id}`} className="font-medium underline-offset-2 hover:underline">
+                        {studentName(s) || "—"}
+                      </Link>
+                    </TD>
                     <TD style={{ fontFamily: "var(--font-mono)" }}>
                       {s.admission_number ?? "—"}
                     </TD>

@@ -290,6 +290,14 @@ class TermResult(models.Model):
         ),
     )
     computed_at = models.DateTimeField(default=timezone.now)
+    is_assessed = models.BooleanField(
+        default=True,
+        help_text=(
+            'False when the student has no score in any component of this '
+            'subject. Unassessed subjects are left out of the term average '
+            'and shown as "Not assessed" instead of 0.'
+        ),
+    )
 
     class Meta:
         ordering = ['term', 'student', 'subject']
@@ -335,7 +343,10 @@ class TermResultSummary(models.Model):
     overall_average = models.DecimalField(
         max_digits=8,
         decimal_places=2,
-        help_text='Mean of this student\'s TermResult.computed_score values.',
+        help_text=(
+            'Mean of this student\'s assessed TermResult.computed_score '
+            'values (subjects with no marks at all are left out).'
+        ),
     )
     class_position = models.PositiveIntegerField(
         null=True,

@@ -239,6 +239,7 @@ class TermAttendanceSummaryData:
     days_late: int
     days_excused: int
     days_marked: int
+    days_attended: int
     total_school_days: int | None
     attendance_percentage: Decimal | None
     available: bool
@@ -253,18 +254,20 @@ class TermAttendanceSummaryData:
         return payload
 
 
-def _percentage(days_present: int, total_school_days: int | None) -> Decimal | None:
+def _percentage(days_attended: int, days_marked: int) -> Decimal | None:
     """
-    present / total_school_days × 100, half-up to 2 dp.
+    attended / marked × 100, half-up to 2 dp.
 
-    Only ``present`` counts in the numerator (late / excused / absent are
-    reported separately). Returns None when the admin has not set a positive
-    ``Term.total_school_days``.
+    ``days_attended`` is present + late (a late child was in school).
+    The denominator is the days the register was actually taken for the
+    student, not ``Term.total_school_days``: mid-term, or when a register
+    was skipped, the admin-set total would count unmarked days as absences
+    (a child marked present on the only marked day showed 10%).
     """
-    if total_school_days is None or total_school_days <= 0:
+    if days_marked <= 0:
         return None
     return (
-        Decimal(days_present) * Decimal(100) / Decimal(total_school_days)
+        Decimal(days_attended) * Decimal(100) / Decimal(days_marked)
     ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
 
@@ -276,7 +279,8 @@ def compute_term_attendance_summary(
     """
     Aggregate DailyAttendance for one student+term on the fly.
 
-    Denominator is ``Term.total_school_days`` (admin-set). If the student has
+    Percentage is attended (present + late) over days marked.
+    ``total_school_days`` (admin-set) is passed through for display. If the student has
     no attendance rows for the term, ``available=False`` so UI/PDF can show
     "not available" instead of zeros.
     """
@@ -325,6 +329,7 @@ def compute_term_attendance_summary(
             days_late=0,
             days_excused=0,
             days_marked=0,
+            days_attended=0,
             total_school_days=total_school_days,
             attendance_percentage=None,
             available=False,
@@ -342,8 +347,9 @@ def compute_term_attendance_summary(
         days_late=days_late,
         days_excused=days_excused,
         days_marked=days_marked,
+        days_attended=days_present + days_late,
         total_school_days=total_school_days,
-        attendance_percentage=_percentage(days_present, total_school_days),
+        attendance_percentage=_percentage(days_present + days_late, days_marked),
         available=True,
         message='',
     )

@@ -125,6 +125,16 @@ export async function confirmEnroll2fa(
   });
 }
 
+/** Set your own name (shared by every school you belong to). */
+export async function updateMyProfile(body: { first_name?: string; last_name?: string }) {
+  return apiFetch<MeResponse>("/api/auth/me/", {
+    method: "PATCH",
+    body,
+    auth: true,
+    scope: "tenant",
+  });
+}
+
 export async function me(): Promise<MeResponse> {
   return apiFetch<MeResponse>("/api/auth/me/", {
     auth: true,

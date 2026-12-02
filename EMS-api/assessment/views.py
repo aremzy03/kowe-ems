@@ -421,14 +421,27 @@ class PublishClassResultsView(APIView):
     that group. Email and WhatsApp ``result_published`` notifications are
     queued on commit, and only for summaries that were not already
     published. Teachers and parents cannot call this.
+
+    Missing scores → 400 with ``code: missing_marks`` and the breakdown in
+    ``missing_marks``, unless the body has ``allow_missing_marks: true``.
     """
 
     permission_classes = [IsSchoolAdmin]
 
     def post(self, request, *args, **kwargs):
+        from assessment.services import MissingMarksError
+
         serializer = PublishClassResultsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        result = serializer.save()
+        try:
+            result = serializer.save()
+        except MissingMarksError as exc:
+            missing = dict(exc.missing)
+            missing.pop('by_student', None)
+            return Response(
+                {'detail': exc.messages[0], 'code': 'missing_marks', 'missing_marks': missing},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if result['newly_published_count']:
             detail = 'Results published.'
         else:
@@ -587,16 +600,36 @@ class BroadsheetView(APIView):
 
 class TermResultRemarksView(APIView):
     """
+    GET /api/assessment/results/remarks/?term=<uuid>
+
+    The students whose remark the caller may write, with the saved remark:
+    a teacher's form classes only; an admin's whole term.
+
     PATCH /api/assessment/results/remarks/
 
     Edit remarks on an existing TermResultSummary:
-    - Teacher: ``teacher_remark`` for students in an assigned class/arm/term
+    - Teacher: ``teacher_remark`` as form teacher of the student's class
     - Admin: ``admin_remark`` and/or ``teacher_remark`` for any student
 
     Summary must already exist (from class recompute).
     """
 
     permission_classes = [IsAdminOrTeacher]
+
+    def get(self, request, *args, **kwargs):
+        from academics.models import Term
+        from assessment.report_cards import remark_roster
+
+        term_id = request.query_params.get('term')
+        try:
+            term = Term.objects.get(pk=uuid.UUID(str(term_id)))
+        except (ValueError, TypeError, Term.DoesNotExist):
+            raise ValidationError({'term': 'A valid term is required.'})
+        try:
+            rows = remark_roster(request=request, term=term)
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.messages) from exc
+        return Response({'results': rows})
 
     def patch(self, request, *args, **kwargs):
         serializer = TermResultRemarksSerializer(
@@ -669,3 +702,86 @@ class ReportCardPDFView(APIView):
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         response['Content-Length'] = str(len(pdf_bytes))
         return response
+
+
+class ClassResultsStatusView(APIView):
+    """
+    GET /api/assessment/results/class/?class_level=&arm=&term= — school admin.
+
+    One row per actively enrolled student: whether a result summary exists,
+    the average, class position, whether it is published, and whether
+    remarks are written. Drives the admin Results page (recompute /
+    publish / unpublish / report cards).
+    """
+
+    permission_classes = [IsSchoolAdmin]
+
+    def get(self, request, *args, **kwargs):
+        from academics.models import Arm, ClassLevel, Term
+
+        try:
+            class_level = ClassLevel.objects.get(pk=request.query_params.get('class_level'))
+            arm = Arm.objects.get(pk=request.query_params.get('arm'), class_level=class_level)
+            term = Term.objects.select_related('session').get(pk=request.query_params.get('term'))
+        except (ClassLevel.DoesNotExist, Arm.DoesNotExist, Term.DoesNotExist, ValueError, DjangoValidationError):
+            return Response(
+                {'detail': 'Choose a valid class, arm and term.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        enrollments = (
+            Enrollment.objects.filter(
+                class_level=class_level, arm=arm, term=term, status=Enrollment.Status.ACTIVE,
+            )
+            .select_related('student')
+            .order_by('student__last_name', 'student__first_name')
+        )
+        summaries = {
+            s.student_id: s
+            for s in TermResultSummary.objects.filter(
+                term=term, student_id__in=[e.student_id for e in enrollments],
+            )
+        }
+        from assessment.services import class_missing_marks, missing_marks_message
+
+        missing = class_missing_marks(class_level=class_level, arm=arm, term=term)
+        rows = []
+        for e in enrollments:
+            summary = summaries.get(e.student_id)
+            rows.append(
+                {
+                    'student': str(e.student_id),
+                    'student_name': f'{e.student.last_name}, {e.student.first_name}',
+                    'admission_number': e.student.admission_number,
+                    'has_summary': summary is not None,
+                    'overall_average': str(summary.overall_average)
+                    if summary and summary.overall_average is not None else None,
+                    'class_position': summary.class_position if summary else None,
+                    'is_published': bool(summary and summary.is_published),
+                    'has_teacher_remark': bool(summary and summary.teacher_remark),
+                    'has_admin_remark': bool(summary and summary.admin_remark),
+                    'computed_at': summary.computed_at if summary else None,
+                    'missing_marks': missing['by_student'].get(str(e.student_id), 0),
+                }
+            )
+        published = sum(1 for r in rows if r['is_published'])
+        return Response(
+            {
+                'class_level_name': class_level.name,
+                'arm_name': arm.name,
+                'term_name': term.name,
+                'session_name': term.session.name,
+                'student_count': len(rows),
+                'with_summary': sum(1 for r in rows if r['has_summary']),
+                'published_count': published,
+                'missing_marks': {
+                    'missing_scores': missing['missing_scores'],
+                    'students_affected': missing['students_affected'],
+                    'subjects': missing['subjects'],
+                    'message': missing_marks_message(missing),
+                },
+                'rows': sorted(
+                    rows,
+                    key=lambda r: (r['class_position'] is None, r['class_position'] or 0, r['student_name']),
+                ),
+            }
+        )

@@ -8,7 +8,7 @@ from academics.parent_access import (
     filter_queryset_for_parent_student_access,
     parent_has_link_to_student,
 )
-from accounts.throttles import PaymentInitThrottle
+from accounts.throttles import GatewayCheckThrottle, PaymentInitThrottle, ReceiptThrottle
 from config.pagination import paginate_list
 from finance.models import (
     FeeStructure,
@@ -23,6 +23,7 @@ from finance.serializers import (
     FeeStructureSerializer,
     FinanceAuditLogSerializer,
     ParentInvoiceSerializer,
+    ParentPaymentSerializer,
     ReversePaymentSerializer,
     InitializePaymentSerializer,
     InvoiceDetailSerializer,
@@ -260,7 +261,7 @@ class InvoiceGenerateView(APIView):
     POST /api/finance/invoices/generate/ — admin or bursar.
 
     With ``class_level``, bills every actively enrolled student in that
-    class and term. Without it, bills every class in the term. A fee
+    class and term (only one arm's students when ``arm`` is also sent). Without it, bills every class in the term. A fee
     already on a line item for that student and term is not billed again.
     """
 
@@ -279,6 +280,7 @@ class InvoiceGenerateView(APIView):
                 result = generate_invoices_for_class_term(
                     class_level=class_level,
                     term=term,
+                    arm=serializer.validated_data.get('arm'),
                 )
         except DjangoValidationError as exc:
             detail = exc.message_dict if hasattr(exc, 'message_dict') else str(exc)
@@ -618,6 +620,7 @@ class VerifyPaymentView(APIView):
                         for row in rows
                     ],
                     'invoice_status': None,
+                    'receipts': _receipts_payload(rows),
                 }
             )
 
@@ -632,8 +635,22 @@ class VerifyPaymentView(APIView):
                 'paid_at': applied.paid_at,
                 'invoice': str(invoice.id),
                 'invoice_status': invoice.status,
+                'receipts': _receipts_payload([applied]),
             }
         )
+
+
+def _receipts_payload(payments):
+    """One entry per numbered receipt (a combined checkout has one per invoice)."""
+    return [
+        {
+            'payment_id': str(p.id),
+            'receipt_number': p.receipt_number,
+            'amount': str(p.amount),
+        }
+        for p in payments
+        if p.receipt_number
+    ]
 
 
 class RecordManualPaymentView(APIView):
@@ -673,6 +690,7 @@ class RecordManualPaymentView(APIView):
             {
                 'reference': payment.reference,
                 'payment_id': str(payment.id),
+                'receipt_number': payment.receipt_number,
                 'amount': str(payment.amount),
                 'payment_status': payment.status,
                 'gateway': payment.gateway,
@@ -797,6 +815,142 @@ class StaffPaymentListView(APIView):
             qs = qs.filter(invoice__term=term)
 
         return paginate_list(request, qs, PaymentSerializer, view=self)
+
+
+def _receipt_response(payment):
+    from django.http import HttpResponse
+
+    from finance.receipts import receipt_filename, render_receipt_pdf
+
+    pdf_bytes = render_receipt_pdf(payment)
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="{receipt_filename(payment)}"'
+    response['Content-Length'] = str(len(pdf_bytes))
+    return response
+
+
+class CheckGatewayPaymentView(APIView):
+    """
+    POST /api/finance/payments/{id}/check-gateway/ — admin or bursar.
+
+    "Check with Paystack" for an online payment stuck on pending (or one
+    marked failed that the parent says went through). Credits the invoice
+    if Paystack confirms payment; see ``check_online_payment_with_gateway``.
+    Every check is written to the finance log.
+    """
+
+    permission_classes = [IsAdminOrBursar]
+    throttle_classes = [GatewayCheckThrottle]
+
+    def post(self, request, pk):
+        from finance.services import check_online_payment_with_gateway
+
+        try:
+            payment = Payment.objects.select_related('checkout').get(pk=pk)
+        except (Payment.DoesNotExist, ValueError, DjangoValidationError):
+            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            result = check_online_payment_with_gateway(payment=payment, actor=request.user)
+        except DjangoValidationError as exc:
+            detail = exc.message_dict if hasattr(exc, 'message_dict') else {'detail': str(exc)}
+            return Response(detail, status=status.HTTP_400_BAD_REQUEST)
+        except PaystackError as exc:
+            return Response(
+                {'detail': f'Could not reach Paystack: {exc.message}'},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        refreshed = _staff_payment_queryset().get(pk=payment.pk)
+        return Response({**result, 'payment': PaymentSerializer(refreshed).data})
+
+
+class MyPaymentCheckView(APIView):
+    """
+    POST /api/finance/my-payments/{id}/check/ — parent only.
+
+    "Check payment status" on the parent's own pending (or failed) Paystack
+    attempt: same check as staff "Check with Paystack", so a parent whose
+    money left their account sees the invoice credited instead of paying
+    again. Payments on other families' invoices are 404. Logged like the
+    staff check, with the parent as actor.
+    """
+
+    permission_classes = [IsParent]
+    throttle_classes = [GatewayCheckThrottle]
+
+    def post(self, request, pk):
+        from finance.services import check_online_payment_with_gateway
+
+        qs = filter_queryset_for_parent_student_access(
+            Payment.objects.select_related('checkout'),
+            request.user,
+            student_field='invoice__student_id',
+        )
+        try:
+            payment = qs.get(pk=pk)
+        except (Payment.DoesNotExist, ValueError, DjangoValidationError):
+            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            result = check_online_payment_with_gateway(payment=payment, actor=request.user)
+        except DjangoValidationError as exc:
+            detail = exc.message_dict if hasattr(exc, 'message_dict') else {'detail': str(exc)}
+            return Response(detail, status=status.HTTP_400_BAD_REQUEST)
+        except PaystackError:
+            return Response(
+                {'detail': 'Could not reach Paystack right now. Try again in a few minutes.'},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        payment.refresh_from_db()
+        return Response({**result, 'payment': ParentPaymentSerializer(payment).data})
+
+
+class StaffPaymentReceiptView(APIView):
+    """
+    GET /api/finance/payments/{id}/receipt/ — admin or bursar.
+
+    PDF receipt for a payment that has succeeded (reversed ones are
+    stamped REVERSED). Pending and failed attempts have no receipt: 404.
+    """
+
+    permission_classes = [IsAdminOrBursar]
+    throttle_classes = [ReceiptThrottle]
+
+    def get(self, request, pk):
+        from finance.receipts import receipt_payment_queryset
+
+        try:
+            payment = receipt_payment_queryset().get(pk=pk)
+        except (Payment.DoesNotExist, ValueError, DjangoValidationError):
+            return Response(
+                {'detail': 'No receipt: this payment has not succeeded.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return _receipt_response(payment)
+
+
+class MyPaymentReceiptView(APIView):
+    """
+    GET /api/finance/my-payments/{id}/receipt/ — parent only.
+
+    Same PDF, for a payment on an invoice of a student linked to this
+    parent. Anything else is 404 (no hint that the payment exists).
+    """
+
+    permission_classes = [IsParent]
+    throttle_classes = [ReceiptThrottle]
+
+    def get(self, request, pk):
+        from finance.receipts import receipt_payment_queryset
+
+        qs = filter_queryset_for_parent_student_access(
+            receipt_payment_queryset(),
+            request.user,
+            student_field='invoice__student_id',
+        )
+        try:
+            payment = qs.get(pk=pk)
+        except (Payment.DoesNotExist, ValueError, DjangoValidationError):
+            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        return _receipt_response(payment)
 
 
 class StaffPaymentDetailView(APIView):

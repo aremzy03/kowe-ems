@@ -19,6 +19,7 @@ export { KpiCard, type KpiCardProps, type KpiTone } from "./kpi-card";
 export { PencilAside, type PencilAsideProps } from "./pencil-aside";
 export { PencilBars, type PencilBar, type PencilBarsProps } from "./pencil-bars";
 export { Money, type MoneyProps } from "./money";
+export { ListCard, type ListCardProps, type ListCardField } from "./list-card";
 
 // Client-only primitives (Modal, Toast) live in `@/components/ui/client`
 // so server pages can import this barrel without pulling client chunks.

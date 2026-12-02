@@ -7,6 +7,7 @@ from finance.models import (
     InvoiceLineItem,
     Payment,
     PaymentCheckout,
+    ReceiptSequence,
     SchoolPaymentAccount,
 )
 
@@ -96,6 +97,7 @@ class PaymentCheckoutAdmin(admin.ModelAdmin):
 class PaymentAdmin(admin.ModelAdmin):
     list_display = (
         'reference',
+        'receipt_number',
         'invoice',
         'amount',
         'status',
@@ -124,6 +126,7 @@ class PaymentAdmin(admin.ModelAdmin):
         'reversed_by',
         'reversed_at',
         'reversal_reason',
+        'receipt_number',
         'paid_at',
         'created_at',
     )
@@ -135,6 +138,7 @@ class PaymentAdmin(admin.ModelAdmin):
         return False
     search_fields = (
         'reference',
+        'receipt_number',
         'invoice__student__admission_number',
         'invoice__student__last_name',
     )
@@ -144,6 +148,22 @@ class PaymentAdmin(admin.ModelAdmin):
 class FinanceAuditLogAdmin(admin.ModelAdmin):
     list_display = ('created_at', 'action', 'actor', 'amount', 'invoice_id', 'payment_id')
     list_filter = ('action',)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ReceiptSequence)
+class ReceiptSequenceAdmin(admin.ModelAdmin):
+    """Read-only: editing the counter could issue duplicate receipt numbers."""
+
+    list_display = ('year', 'last_number')
 
     def has_add_permission(self, request):
         return False

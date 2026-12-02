@@ -20,6 +20,8 @@ import {
   clearSchoolSession,
   getAccessToken,
   getRole,
+  hasSessionHint,
+  isPublicAuthPath,
   setAccessToken,
   setRole,
   type SchoolRole,
@@ -31,6 +33,10 @@ type AuthContextValue = {
   ready: boolean;
   displayName: string | null;
   schoolName: string | null;
+  /** Latest GET /api/auth/me/ payload (null until loaded). */
+  profile: MeResponse | null;
+  /** Apply an updated profile (e.g. after PATCH /api/auth/me/). */
+  applyProfile: (profile: MeResponse) => void;
   setSession: (
     access: string,
     role: SchoolRole,
@@ -56,9 +62,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRoleState] = useState<SchoolRole | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [schoolName, setSchoolName] = useState<string | null>(null);
+  const [profile, setProfile] = useState<MeResponse | null>(null);
   const [ready, setReady] = useState(false);
 
   const applyMe = useCallback((profile: MeResponse) => {
+    setProfile(profile);
     setDisplayName(displayNameFromMe(profile));
     setSchoolName(schoolNameFromMe(profile));
     if (isSchoolRole(profile.role)) {
@@ -82,9 +90,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async function hydrate() {
       let token = getAccessToken();
       const existingRole = getRole();
-      if (!token) {
-        // Attempt cookie refresh when SameSite allows (prod / same-site local).
-        // Local *.localhost → localhost:8000 often fails — documented caveat.
+      // Only restore from the refresh cookie where a session can exist:
+      // not on sign-in / sign-up / 2FA pages, and only if this browser has
+      // signed in before. Otherwise every public page load would spend the
+      // API's auth rate limit on a refresh that is bound to fail.
+      const mayHaveSession =
+        hasSessionHint() && !isPublicAuthPath(window.location.pathname);
+      if (!token && mayHaveSession) {
         const refreshed = await refreshAuth();
         if (cancelled) return;
         if (refreshed?.access) {
@@ -128,6 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRoleState(null);
     setDisplayName(null);
     setSchoolName(null);
+    setProfile(null);
   }, []);
 
   const value = useMemo(
@@ -137,10 +150,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ready,
       displayName,
       schoolName,
+      profile,
+      applyProfile: applyMe,
       setSession,
       clearSession,
     }),
     [
+      profile,
+      applyMe,
       accessToken,
       role,
       ready,

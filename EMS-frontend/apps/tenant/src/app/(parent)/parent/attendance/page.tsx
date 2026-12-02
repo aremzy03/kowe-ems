@@ -22,6 +22,7 @@ import {
 } from "@/components/ui";
 import { academicsApi, currentTerm } from "@/lib/api/academics";
 import { attendanceApi } from "@/lib/api/attendance";
+import { formatDay } from "@/lib/format-date";
 import { useParentChildren } from "@/lib/parent/children";
 
 type AttendanceSummary = {
@@ -30,6 +31,7 @@ type AttendanceSummary = {
   days_late?: number;
   days_excused?: number;
   days_marked?: number;
+  days_attended?: number;
   total_school_days?: number | null;
   attendance_percentage?: string | null;
   available?: boolean;
@@ -135,7 +137,7 @@ export default function ParentAttendancePage() {
           }
         />
       ) : summaryData ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <KpiCard
             label="Present"
             value={String(summaryData.days_present ?? 0)}
@@ -151,6 +153,7 @@ export default function ParentAttendancePage() {
             value={String(summaryData.days_excused ?? 0)}
           />
           <KpiCard
+            className="col-span-2 lg:col-span-1"
             label="Rate"
             value={
               summaryData.attendance_percentage != null
@@ -163,11 +166,10 @@ export default function ParentAttendancePage() {
                 : undefined
             }
             rateTone="green"
-            delta={
-              summaryData.total_school_days != null
-                ? `${summaryData.days_marked ?? 0} of ${summaryData.total_school_days} school days`
-                : undefined
-            }
+            delta={`In school ${
+              summaryData.days_attended ??
+              (summaryData.days_present ?? 0) + (summaryData.days_late ?? 0)
+            } of ${summaryData.days_marked ?? 0} days recorded`}
           />
         </div>
       ) : null}
@@ -220,8 +222,8 @@ export default function ParentAttendancePage() {
                   ) : (
                     days.map((row, i) => (
                       <TR key={row.id ?? `${row.date}-${i}`}>
-                        <TD style={{ fontFamily: "var(--font-mono)" }}>
-                          {row.date ?? "—"}
+                        <TD className="whitespace-nowrap">
+                          {formatDay(row.date)}
                         </TD>
                         <TD>
                           <AttendanceStatusBadge status={row.status} />

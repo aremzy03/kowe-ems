@@ -119,6 +119,7 @@
       font-style: italic;
       margin: 0;
     }
+    .not-assessed { font-weight: normal; color: #666; font-size: 9pt; }
     .attendance .pct-note {
       margin: 6px 0 0 0;
       font-size: 9pt;
@@ -167,7 +168,11 @@
       <div class="subject-title">
         {{ subj.subject_name }}
         {% if subj.subject_code %}({{ subj.subject_code }}){% endif %}
+        {% if subj.is_assessed %}
         — Term total: <strong>{{ subj.computed_score }}</strong>
+        {% else %}
+        — <strong>Not assessed</strong> <span class="not-assessed">(no marks entered; not in the average)</span>
+        {% endif %}
       </div>
       {% if subj.components %}
       <table class="scores">
@@ -226,8 +231,8 @@
     {% if attendance.available %}
       <table class="meta">
         <tr>
-          <td class="label">Total school days</td>
-          <td>{% if attendance.total_school_days != None %}{{ attendance.total_school_days }}{% else %}—{% endif %}</td>
+          <td class="label">Days recorded</td>
+          <td>{{ attendance.days_marked }}{% if attendance.total_school_days %} of {{ attendance.total_school_days }} school days{% endif %}</td>
           <td class="label">Days present</td>
           <td>{{ attendance.days_present }}</td>
         </tr>
@@ -244,9 +249,7 @@
           <td>{% if attendance.attendance_percentage %}{{ attendance.attendance_percentage }}%{% else %}—{% endif %}</td>
         </tr>
       </table>
-      {% if not attendance.attendance_percentage %}
-      <p class="pct-note">Attendance percentage is not shown because total school days for this term has not been set by the school.</p>
-      {% endif %}
+      <p class="pct-note">Attendance % counts present and late days out of the days attendance was recorded.</p>
     {% else %}
       <p class="na">{{ attendance.message|default:"Attendance data not available" }}</p>
     {% endif %}

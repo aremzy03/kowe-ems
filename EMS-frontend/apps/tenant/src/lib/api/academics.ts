@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api/client";
+import { fetchAllPages } from "@/lib/api/paginate";
 
 export type Paginated<T> = {
   count?: number;
@@ -12,8 +13,8 @@ function unwrapList<T>(data: Paginated<T> | T[]): T[] {
 }
 
 async function listResource<T>(path: string): Promise<T[]> {
-  const data = await apiFetch<Paginated<T> | T[]>(path, { auth: true });
-  return unwrapList(data);
+  // Follow every page: a school can have more students than one page holds.
+  return fetchAllPages<T>(path);
 }
 
 export type Session = {
@@ -414,4 +415,200 @@ export const academicsApi = {
       body: { email, role },
       auth: true,
     }),
+};
+
+/* ---------------------------------------------------------------------------
+ * Term rollover and promotion (POST /api/academics/rollover/)
+ * ------------------------------------------------------------------------- */
+
+export type RolloverAction = "promote" | "repeat" | "withdraw" | "graduate";
+
+export type RolloverClassMapEntry = {
+  from: string;
+  /** Destination class id, or null to graduate the class. */
+  to: string | null;
+  /** Source arm id → destination arm id, for arms the destination lacks. */
+  arm_map?: Record<string, string>;
+};
+
+export type RolloverRequest = {
+  source_term: string;
+  target_term: string;
+  class_map?: RolloverClassMapEntry[];
+  student_actions?: Record<string, RolloverAction>;
+  copy_subject_assignments: boolean;
+  copy_form_teachers: boolean;
+  copy_assessment_schemes: boolean;
+  make_target_current: boolean;
+  dry_run: boolean;
+};
+
+export type RolloverOutcome = "enroll" | "already_enrolled" | "graduate" | "withdraw" | "conflict";
+
+export type RolloverPlan = {
+  mode: "term" | "promotion";
+  source_term: { id: string; name: string; session: string };
+  target_term: { id: string; name: string; session: string };
+  classes: {
+    from_class: string;
+    from_class_name: string;
+    to_class: string | null;
+    to_class_name: string;
+    suggested: boolean;
+    students: number;
+    arms: {
+      from_arm: string;
+      from_arm_name: string;
+      to_arm: string | null;
+      to_arm_name: string | null;
+      students: number;
+    }[];
+  }[];
+  students: {
+    student: string;
+    name: string;
+    admission_number: string;
+    from_class: string;
+    from_class_name: string;
+    from_arm_name: string;
+    action: RolloverAction;
+    to_class_name: string | null;
+    to_arm_name: string | null;
+    outcome: RolloverOutcome;
+    detail: string;
+  }[];
+  totals: Record<"students" | "enroll" | "already_enrolled" | "graduate" | "withdraw" | "conflict", number>;
+  copies: { subject_assignments: number; form_teachers: number; assessment_schemes: number };
+  copies_skipped: Record<string, number>;
+  conflicts: string[];
+  make_target_current: boolean;
+  applied: boolean;
+};
+
+export const rolloverApi = {
+  /** ``dry_run: true`` previews; ``false`` applies in one transaction. */
+  run: (body: RolloverRequest) =>
+    apiFetch<RolloverPlan>("/api/academics/rollover/", {
+      method: "POST",
+      body,
+      auth: true,
+    }),
+};
+
+
+/* ---------------------------------------------------------------------------
+ * Bulk student import (POST /api/academics/students/import/, multipart)
+ * ------------------------------------------------------------------------- */
+
+export type StudentImportRow = {
+  row: number;
+  first_name: string;
+  last_name: string;
+  admission_number: string;
+  class_name: string | null;
+  arm_name: string | null;
+  status: "ok" | "error";
+  errors: string[];
+  warnings: string[];
+};
+
+export type StudentImportResult = {
+  columns: string[];
+  term: { id: string; name: string; session: string } | null;
+  totals: { rows: number; valid: number; errors: number; will_enroll: number };
+  rows: StudentImportRow[];
+  created: {
+    id: string;
+    name: string;
+    admission_number: string;
+    class_name: string | null;
+    arm_name: string | null;
+    linking_code: string | null;
+    guardian_phone: string;
+  }[];
+  applied: boolean;
+  /** Classes/arms the file names that the school hasn't set up yet. */
+  missing: { classes: string[]; arms: { class_name: string; arm_name: string }[] };
+  create_missing: boolean;
+  created_classes: string[];
+  created_arms: { class_name: string; arm_name: string }[];
+};
+
+export const studentImportApi = {
+  run: (
+    file: File,
+    opts: { term?: string; dryRun: boolean; skipInvalid?: boolean; createMissing?: boolean },
+  ) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (opts.term) form.append("term", opts.term);
+    form.append("dry_run", opts.dryRun ? "true" : "false");
+    form.append("skip_invalid", opts.skipInvalid ? "true" : "false");
+    form.append("create_missing", opts.createMissing ? "true" : "false");
+    return apiFetch<StudentImportResult>("/api/academics/students/import/", {
+      method: "POST",
+      body: form,
+      auth: true,
+    });
+  },
+};
+
+/** Ready-to-fill template; same columns the API expects. */
+export const STUDENT_IMPORT_TEMPLATE =
+  "first_name,last_name,admission_number,date_of_birth,gender,admission_date,guardian_name,guardian_phone,relationship,class,arm\n" +
+  "Adaeze,Okafor,ADM-2026-001,14/03/2014,female,08/09/2026,Ngozi Okafor,08031234567,mother,JSS1,A\n";
+
+/* ---------------------------------------------------------------------------
+ * Student profile (GET /api/academics/students/{id}/profile/)
+ * ------------------------------------------------------------------------- */
+
+export type StudentProfile = Student & {
+  current_enrollment: { class_name: string; arm_name: string; term_name: string; session_name: string } | null;
+  enrollments: {
+    id: string;
+    term: string;
+    term_name: string;
+    session_name: string;
+    class_name: string;
+    arm_name: string;
+    status: EnrollmentStatus;
+  }[];
+  terms: {
+    term: string;
+    term_name: string;
+    session_name: string;
+    is_current: boolean;
+    class_name: string | null;
+    arm_name: string | null;
+    enrollment_status: EnrollmentStatus | null;
+    results: {
+      overall_average: string | null;
+      class_position: number | null;
+      subjects: number;
+      is_published: boolean;
+      teacher_remark: string;
+      admin_remark: string;
+    } | null;
+    attendance: {
+      days_present: number;
+      days_absent: number;
+      days_late: number;
+      days_excused: number;
+      days_marked: number;
+      total_school_days: number | null;
+      attendance_percentage: string | null;
+    };
+  }[];
+  finance: {
+    invoiced_total: string;
+    paid_total: string;
+    outstanding_total: string;
+    invoices: import("@/lib/api/finance").Invoice[];
+    recent_payments: import("@/lib/api/finance").Payment[];
+  };
+};
+
+export const studentProfileApi = {
+  get: (id: string) =>
+    apiFetch<StudentProfile>(`/api/academics/students/${id}/profile/`, { auth: true }),
 };
