@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { useParentChildren } from "@/lib/parent/children";
+import { childSubtitle, useParentChildren } from "@/lib/parent/children";
 
 export function ChildSwitcher({ className }: { className?: string }) {
   const { children, selectedChildId, selectChild, isLoading } =
@@ -53,7 +53,7 @@ export function ChildSwitcher({ className }: { className?: string }) {
               className="mt-0.5 block text-xs text-ink/65"
               style={{ fontFamily: "var(--font-mono)" }}
             >
-              {child.className || "—"}
+              {childSubtitle(child) || "—"}
             </span>
           </button>
         );

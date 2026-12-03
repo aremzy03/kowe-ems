@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { StudentFeeSearch } from "@/components/finance/StudentFeeSearch";
+import { ExportButton } from "@/components/exports/ExportButton";
 import { useQuery } from "@tanstack/react-query";
 import {
   Badge,
@@ -27,10 +30,12 @@ function statusLabel(status?: string): string {
   if (status === "paid") return "Paid";
   if (status === "partially_paid") return "Partially paid";
   if (status === "unpaid") return "Unpaid";
+  if (status === "cancelled") return "Cancelled";
   return status || "—";
 }
 
-function statusVariant(status?: string): "success" | "warning" | "info" {
+function statusVariant(status?: string): "success" | "warning" | "info" | "default" {
+  if (status === "cancelled") return "default";
   if (status === "paid") return "success";
   if (status === "partially_paid") return "warning";
   return "info";
@@ -46,21 +51,33 @@ function termLabel(inv: Invoice): string {
 }
 
 export default function BursarInvoicesPage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-ink/70">Loading invoices…</p>}>
+      <InvoicesList />
+    </Suspense>
+  );
+}
+
+function InvoicesList() {
   const financeBase = useFinanceBase();
-  const [termId, setTermId] = useState("");
+  const params = useSearchParams();
+  // Arrears links open this list as ?term=<id>&balance=outstanding.
+  const [termId, setTermId] = useState(params.get("term") ?? "");
   const [classLevelId, setClassLevelId] = useState("");
-  const filtering = Boolean(termId || classLevelId);
+  const [owingOnly, setOwingOnly] = useState(params.get("balance") === "outstanding");
+  const filtering = Boolean(termId || classLevelId || owingOnly);
 
   const allInvoices = useQuery({
     queryKey: ["finance", "invoices"],
     queryFn: () => financeApi.listInvoices(),
   });
   const filtered = useQuery({
-    queryKey: ["finance", "invoices", termId, classLevelId],
+    queryKey: ["finance", "invoices", termId, classLevelId, owingOnly],
     queryFn: () =>
       financeApi.listInvoices({
         ...(termId ? { term: termId } : {}),
         ...(classLevelId ? { class_level: classLevelId } : {}),
+        ...(owingOnly ? { balance: "outstanding" as const } : {}),
       }),
     enabled: filtering,
   });
@@ -90,7 +107,17 @@ export default function BursarInvoicesPage() {
       <PageHeader
         title="Invoices"
         description="Student bills for this school, with what has been paid and what is still due"
+        actions={
+          <ExportButton
+            kind="invoices"
+            name="invoices"
+            params={{ term: termId, class_level: classLevelId, balance: owingOnly ? "outstanding" : "" }}
+            disabled={rows.length === 0}
+          />
+        }
       />
+
+      <StudentFeeSearch />
 
       {termOptions.length > 0 || showClassFilter ? (
         <Card>
@@ -129,6 +156,14 @@ export default function BursarInvoicesPage() {
                 </Select>
               </div>
             ) : null}
+            <label className="flex items-center gap-2 pb-2 text-sm">
+              <input
+                type="checkbox"
+                checked={owingOnly}
+                onChange={(e) => setOwingOnly(e.target.checked)}
+              />
+              Only invoices with a balance
+            </label>
           </CardBody>
         </Card>
       ) : null}

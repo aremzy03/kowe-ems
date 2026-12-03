@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Transcript — {{ student.name }}</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 16mm 15mm 20mm 15mm;
+      @bottom-left { content: "Transcript{% if code %} · {{ code }}{% else %} · preview{% endif %}"; font-size: 7.5pt; color: #666; }
+      @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #666; }
+    }
+    body { font-family: DejaVu Sans, Helvetica, Arial, sans-serif; font-size: 9.5pt; color: #1a1a1a; line-height: 1.35; }
+    .header { display: table; width: 100%; border-bottom: 2px solid #222; padding-bottom: 8px; margin-bottom: 10px; }
+    .header > div { display: table-cell; vertical-align: middle; }
+    .logo { width: 84px; padding-right: 12px; }
+    .logo img { max-width: 76px; max-height: 76px; }
+    .school-name { font-size: 17pt; font-weight: bold; margin: 0 0 2px; }
+    .motto { margin: 0 0 4px; font-style: italic; font-size: 9pt; color: #333; }
+    .contact { margin: 1px 0 0; font-size: 8pt; color: #444; }
+    .doc-title { text-align: right; width: 230px; }
+    .doc-title p { margin: 0; font-size: 13pt; font-weight: bold; letter-spacing: 0.06em; text-transform: uppercase; }
+    .doc-title span { font-size: 8pt; color: #555; }
+    .preview { border: 2px dashed #b45309; color: #b45309; text-align: center; font-weight: bold; padding: 5px; margin-bottom: 10px; letter-spacing: 0.04em; }
+    .revoked { border: 2px solid #b91c1c; color: #b91c1c; text-align: center; font-weight: bold; padding: 5px; margin-bottom: 10px; }
+    table.meta { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+    table.meta td { padding: 2px 6px 2px 0; vertical-align: top; }
+    table.meta .label { color: #555; font-size: 8.5pt; white-space: nowrap; width: 16%; }
+    .session { page-break-inside: avoid; margin-top: 12px; }
+    .session h2 { font-size: 10.5pt; margin: 0 0 4px; padding: 4px 6px; background: #efece6; border: 1px solid #bbb; }
+    .session h2 .cls { font-weight: normal; color: #444; }
+    table.scores { width: 100%; border-collapse: collapse; font-size: 9pt; }
+    table.scores th, table.scores td { border: 1px solid #bbb; padding: 3px 5px; }
+    table.scores th { background: #f6f4f0; text-align: left; font-weight: bold; }
+    table.scores .num { text-align: right; white-space: nowrap; font-family: DejaVu Sans Mono, monospace; }
+    table.scores .grade { text-align: center; white-space: nowrap; }
+    table.scores .muted { color: #999; }
+    table.scores tfoot td { background: #faf9f6; font-weight: bold; }
+    table.scores tfoot .pos { font-weight: normal; color: #444; font-size: 8pt; }
+    .grade-key { font-size: 8pt; color: #555; margin: 10px 0 0; }
+    .note { font-size: 8pt; color: #555; margin: 3px 0 0; }
+    .footer { display: table; width: 100%; margin-top: 22px; page-break-inside: avoid; }
+    .footer > div { display: table-cell; vertical-align: bottom; }
+    .sign-img { max-height: 40px; max-width: 170px; display: block; margin-bottom: 2px; }
+    .sign-space { height: 42px; }
+    .sign-line { border-top: 1px solid #222; width: 240px; padding-top: 3px; font-size: 9pt; }
+    .sign-line .who { color: #555; }
+    .verify { text-align: right; width: 260px; }
+    .verify-inner { display: inline-table; }
+    .verify-inner > div { display: table-cell; vertical-align: middle; }
+    .verify img { width: 78px; height: 78px; }
+    .verify .text { text-align: left; padding-left: 8px; font-size: 8pt; color: #333; }
+    .verify .code { font-family: DejaVu Sans Mono, monospace; font-size: 10.5pt; font-weight: bold; letter-spacing: 0.04em; color: #111; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    {% if logo_data_uri %}<div class="logo"><img src="{{ logo_data_uri }}" alt=""></div>{% endif %}
+    <div>
+      <p class="school-name">{{ school_name }}</p>
+      {% if school_motto %}<p class="motto">“{{ school_motto }}”</p>{% endif %}
+      {% if school_address %}<p class="contact">{{ school_address|linebreaksbr }}</p>{% endif %}
+      {% if school_phone or school_email %}<p class="contact">{{ school_phone }}{% if school_phone and school_email %} · {% endif %}{{ school_email }}</p>{% endif %}
+    </div>
+    <div class="doc-title">
+      <p>Transcript</p>
+      <span>Academic record · {{ sessions_covered }}</span>
+    </div>
+  </div>
+
+  {% if preview %}<div class="preview">PREVIEW · NOT VALID · NOT YET ISSUED</div>{% endif %}
+  {% if revoked %}<div class="revoked">REVOKED BY THE SCHOOL · NOT VALID</div>{% endif %}
+
+  <table class="meta">
+    <tr>
+      <td class="label">Name</td><td><strong>{{ student.last_name }}, {{ student.first_name }}</strong></td>
+      <td class="label">Admission no.</td><td>{{ student.admission_number }}</td>
+    </tr>
+    <tr>
+      <td class="label">Date of birth</td><td>{{ student.date_of_birth|default:"—" }}</td>
+      <td class="label">Gender</td><td>{{ student.gender|default:"—" }}</td>
+    </tr>
+    <tr>
+      <td class="label">Admitted</td><td>{{ student.admission_date|default:"—" }}</td>
+      <td class="label">Attended</td><td>{{ student.first_term_start|default:"—" }} to {{ student.last_term_end|default:"—" }}</td>
+    </tr>
+  </table>
+
+  {% for s in sessions %}
+  <div class="session">
+    <h2>{{ s.name }} session{% if s.class_name %} <span class="cls">· {{ s.class_name }}</span>{% endif %}</h2>
+    <table class="scores">
+      <thead>
+        <tr>
+          <th>Subject</th>
+          {% for t in s.term_names %}<th class="num">{{ t }} term</th>{% endfor %}
+          <th class="num">Year average</th>
+          <th class="grade">Grade</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sub in s.subjects %}
+        <tr>
+          <td>{{ sub.name }}</td>
+          {% for score in sub.scores %}<td class="num{% if not score %} muted{% endif %}">{{ score|default:"—" }}</td>{% endfor %}
+          <td class="num">{{ sub.average|default:"—" }}</td>
+          <td class="grade">{% if sub.grade %}<strong>{{ sub.grade }}</strong>{% if sub.remark %} <span class="muted">{{ sub.remark }}</span>{% endif %}{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>Term average<br><span class="pos">Position in class</span></td>
+          {% for name in s.term_names %}
+            <td class="num">
+              {% for t in s.terms %}{% if t.name == name %}{{ t.average }}<br><span class="pos">{{ t.position|default:"—" }}</span>{% endif %}{% endfor %}
+              {% if name not in s.published_terms %}<span class="muted">—</span>{% endif %}
+            </td>
+          {% endfor %}
+          <td class="num">{{ s.average }}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  {% endfor %}
+
+  <p class="grade-key">Grades: {% for b in grading_scale %}{{ b.grade }} {{ b.range }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+  <p class="note">Only terms whose results the school has published are shown. “—” means the subject was not taken or not assessed that term. The year average counts the assessed terms only.</p>
+
+  <div class="footer">
+    <div>
+      {% if signature_data_uri and not preview %}<img class="sign-img" src="{{ signature_data_uri }}" alt="">{% else %}<div class="sign-space"></div>{% endif %}
+      <div class="sign-line">
+        {{ principal_name|default:"&nbsp;" }}<br>
+        <span class="who">{{ principal_title }} · Issued {{ issued_at|date:"j F Y" }}</span>
+      </div>
+    </div>
+    {% if qr_data_uri %}
+    <div class="verify">
+      <div class="verify-inner">
+        <div><img src="{{ qr_data_uri }}" alt=""></div>
+        <div class="text">
+          Check this transcript<br>
+          <span class="code">{{ code }}</span><br>
+          {{ verify_url }}
+        </div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</body>
+</html>

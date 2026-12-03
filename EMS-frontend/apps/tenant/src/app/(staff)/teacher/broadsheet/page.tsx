@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   Button,
@@ -9,6 +9,7 @@ import {
   EmptyState,
   Label,
   PageHeader,
+  Select,
   Table,
   TBody,
   TD,
@@ -16,14 +17,10 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import {
-  EntitySearchField,
-  type EntitySearchOption,
-} from "@/components/ui/client";
-import { academicsApi, type Session, type Term } from "@/lib/api/academics";
+import { academicsApi } from "@/lib/api/academics";
 import { assessmentApi } from "@/lib/api/assessment";
-import { ApiRequestError } from "@/lib/api/client";
-import { mapDrfErrors } from "@/lib/api/errors";
+import { formatApiError } from "@/lib/api/errors";
+import { teacherClasses, teacherClassLabel } from "@/lib/teacher/classes";
 
 type BroadsheetColumn = {
   key: string;
@@ -36,8 +33,6 @@ type BroadsheetRow = {
   student?: string;
   student_name?: string;
   admission_number?: string;
-  class_position?: number | null;
-  rank?: number | null;
   cells?: Record<string, string | number | null | undefined>;
 };
 
@@ -48,6 +43,8 @@ type BroadsheetPayload = {
   columns?: BroadsheetColumn[];
   rows?: BroadsheetRow[];
   student_count?: number;
+  is_published?: boolean;
+  stale_hint?: string;
 };
 
 function cellValue(value: string | number | null | undefined): string {
@@ -55,328 +52,189 @@ function cellValue(value: string | number | null | undefined): string {
   return String(value);
 }
 
-function termOptionLabel(term: Term, sessions: Session[]) {
-  const session =
-    term.session_name ||
-    sessions.find((s) => s.id === term.session)?.name;
-  return session ? `${session} · ${term.name}` : term.name;
-}
+/** Sticky first column so names stay put while scores scroll (item 11h). */
+const STICKY = "sticky left-0 z-10 bg-paper-card";
 
 export default function TeacherBroadsheetPage() {
   const assignments = useQuery({
     queryKey: ["academics", "my-assignments"],
     queryFn: () => academicsApi.myAssignments(),
   });
-  const classes = useQuery({
+  const formClasses = useQuery({
     queryKey: ["academics", "my-classes"],
     queryFn: () => academicsApi.myClasses(),
   });
-  const sessions = useQuery({
-    queryKey: ["academics", "sessions"],
-    queryFn: () => academicsApi.sessions.list(),
-  });
-  const terms = useQuery({
-    queryKey: ["academics", "terms"],
-    queryFn: () => academicsApi.terms.list(),
-  });
-  const classLevels = useQuery({
-    queryKey: ["academics", "class-levels"],
-    queryFn: () => academicsApi.classLevels.list(),
-  });
-  const arms = useQuery({
-    queryKey: ["academics", "arms"],
-    queryFn: () => academicsApi.arms.list(),
-  });
-  const subjects = useQuery({
-    queryKey: ["academics", "subjects"],
-    queryFn: () => academicsApi.subjects.list(),
-  });
-
-  const first = assignments.data?.[0] ?? classes.data?.[0];
-  const [classLevel, setClassLevel] = useState("");
-  const [arm, setArm] = useState("");
-  const [term, setTerm] = useState("");
+  const options = useMemo(
+    () => teacherClasses(assignments.data, formClasses.data),
+    [assignments.data, formClasses.data],
+  );
+  const [picked, setPicked] = useState("");
   const [subject, setSubject] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [seeded, setSeeded] = useState(false);
-
-  useEffect(() => {
-    if (seeded || !first) return;
-    setClassLevel(first.class_level);
-    setArm(first.arm);
-    setTerm(first.term);
-    if ("subject" in first && first.subject) setSubject(String(first.subject));
-    setSeeded(true);
-  }, [first, seeded]);
-
-  const classOptions: EntitySearchOption[] = useMemo(() => {
-    const fromCatalog = (classLevels.data ?? []).map((level) => ({
-      id: level.id,
-      label: level.name,
-    }));
-    if (fromCatalog.length) return fromCatalog;
-    const seen = new Map<string, string>();
-    for (const row of [...(assignments.data ?? []), ...(classes.data ?? [])]) {
-      if (!seen.has(row.class_level)) {
-        seen.set(
-          row.class_level,
-          row.class_level_name ?? row.class_level,
-        );
-      }
-    }
-    return [...seen.entries()].map(([id, label]) => ({ id, label }));
-  }, [classLevels.data, assignments.data, classes.data]);
-
-  const armOptions: EntitySearchOption[] = useMemo(() => {
-    const catalog = (arms.data ?? []).filter(
-      (a) => !classLevel || a.class_level === classLevel,
-    );
-    if (catalog.length) {
-      return catalog.map((a) => ({ id: a.id, label: a.name }));
-    }
-    const seen = new Map<string, string>();
-    for (const row of [...(assignments.data ?? []), ...(classes.data ?? [])]) {
-      if (classLevel && row.class_level !== classLevel) continue;
-      if (!seen.has(row.arm)) {
-        seen.set(row.arm, row.arm_name ?? row.arm);
-      }
-    }
-    return [...seen.entries()].map(([id, label]) => ({ id, label }));
-  }, [arms.data, classLevel, assignments.data, classes.data]);
-
-  const termOptions: EntitySearchOption[] = useMemo(() => {
-    if (terms.data?.length) {
-      return terms.data.map((t) => ({
-        id: t.id,
-        label: termOptionLabel(t, sessions.data ?? []),
-        keywords: t.name,
-      }));
-    }
-    const seen = new Map<string, string>();
-    for (const row of [...(assignments.data ?? []), ...(classes.data ?? [])]) {
-      if (!seen.has(row.term)) {
-        seen.set(row.term, row.term_name ?? row.term);
-      }
-    }
-    return [...seen.entries()].map(([id, label]) => ({ id, label }));
-  }, [terms.data, sessions.data, assignments.data, classes.data]);
-
-  const subjectOptions: EntitySearchOption[] = useMemo(() => {
-    if (subjects.data?.length) {
-      return subjects.data.map((s) => ({
-        id: s.id,
-        label: s.code ? `${s.name} (${s.code})` : s.name,
-        keywords: s.code,
-      }));
-    }
-    const seen = new Map<string, string>();
-    for (const row of assignments.data ?? []) {
-      if (!seen.has(row.subject)) {
-        seen.set(
-          row.subject,
-          row.subject_name ?? row.subject_code ?? row.subject,
-        );
-      }
-    }
-    return [...seen.entries()].map(([id, label]) => ({ id, label }));
-  }, [subjects.data, assignments.data]);
-
-  const effective = {
-    class_level: classLevel,
-    arm,
-    term,
-    subject: subject || undefined,
-  };
+  const selected = options.find((c) => c.key === picked) ?? options[0];
 
   const sheet = useQuery({
-    queryKey: ["assessment", "broadsheet", effective],
+    queryKey: ["assessment", "broadsheet", selected?.key, subject],
     queryFn: () =>
       assessmentApi.broadsheet({
-        class_level: effective.class_level,
-        arm: effective.arm,
-        term: effective.term,
-        subject: effective.subject,
-      }),
-    enabled: Boolean(effective.class_level && effective.arm && effective.term),
+        class_level: selected!.class_level,
+        arm: selected!.arm,
+        term: selected!.term,
+        subject: subject || undefined,
+      }) as Promise<BroadsheetPayload>,
+    enabled: Boolean(selected),
   });
 
   const recompute = useMutation({
     mutationFn: () =>
       assessmentApi.recompute({
-        class_level: effective.class_level,
-        arm: effective.arm,
-        term: effective.term,
-        subject: effective.subject,
+        class_level: selected!.class_level,
+        arm: selected!.arm,
+        term: selected!.term,
       }),
     onSuccess: () => {
       setError(null);
       void sheet.refetch();
     },
-    onError: (err) => {
-      setError(
-        err instanceof ApiRequestError
-          ? mapDrfErrors(err.data).form ?? err.message
-          : "Recompute failed",
-      );
-    },
+    onError: (err) => setError(formatApiError(err, "Recompute failed")),
   });
 
-  const payload = sheet.data as BroadsheetPayload | undefined;
+  const loading = assignments.isLoading || formClasses.isLoading;
+  const payload = sheet.data;
   const columns = payload?.columns ?? [];
   const rows = payload?.rows ?? [];
-  const hasRank = rows.some(
-    (row) => row.class_position != null || row.rank != null,
-  );
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Broadsheet" description="Class results grid" />
-      <Card>
-        <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <Label htmlFor="bs-class">Class level</Label>
-            <EntitySearchField
-              id="bs-class"
-              value={classLevel}
-              onChange={(id) => {
-                setClassLevel(id);
-                setArm("");
-              }}
-              options={classOptions}
-              loading={classLevels.isLoading || assignments.isLoading}
-              placeholder="Search class…"
-            />
-          </div>
-          <div>
-            <Label htmlFor="bs-arm">Arm</Label>
-            <EntitySearchField
-              id="bs-arm"
-              value={arm}
-              onChange={setArm}
-              options={armOptions}
-              loading={arms.isLoading}
-              disabled={!classLevel}
-              placeholder={classLevel ? "Search arm…" : "Choose class first"}
-            />
-          </div>
-          <div>
-            <Label htmlFor="bs-term">Term</Label>
-            <EntitySearchField
-              id="bs-term"
-              value={term}
-              onChange={setTerm}
-              options={termOptions}
-              loading={terms.isLoading || sessions.isLoading}
-              placeholder="Search term…"
-            />
-          </div>
-          <div>
-            <Label htmlFor="bs-subject">Subject (optional)</Label>
-            <EntitySearchField
-              id="bs-subject"
-              value={subject}
-              onChange={setSubject}
-              options={subjectOptions}
-              loading={subjects.isLoading || assignments.isLoading}
-              placeholder="Search subject…"
-            />
-          </div>
-        </CardBody>
-      </Card>
-      <div className="flex gap-2">
-        <Button
-          size="sm"
-          disabled={
-            recompute.isPending || !classLevel || !arm || !term
-          }
-          onClick={() => recompute.mutate()}
-        >
-          {recompute.isPending ? "Recomputing…" : "Recompute"}
-        </Button>
-      </div>
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      <PageHeader title="Broadsheet" description="Every score for a class you teach, with live subject totals." />
 
-      {sheet.isLoading ? (
-        <p className="text-sm text-ink/70">Loading broadsheet…</p>
-      ) : sheet.error ? (
-        <p className="text-sm text-danger">
-          {sheet.error instanceof Error
-            ? sheet.error.message
-            : "Failed to load broadsheet"}
-        </p>
-      ) : !payload ? (
+      {loading ? (
+        <p className="text-sm text-ink/70">Loading your classes…</p>
+      ) : options.length === 0 ? (
         <EmptyState
-          headline="No broadsheet data"
-          body="Select a class, arm, and term to load the grid."
-        />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          headline="No students"
-          body="No active enrollments for this class/arm/term."
+          headline="No classes yet"
+          body="When an admin assigns you a subject or a form class, its broadsheet shows up here."
         />
       ) : (
         <Card>
-          <CardBody className="space-y-3 p-0 pt-3">
-            {payload.class_level_name || payload.term_name ? (
-              <p className="px-4 text-sm text-ink/65">
-                {[
-                  [payload.class_level_name, payload.arm_name]
-                    .filter(Boolean)
-                    .join(" "),
-                  payload.term_name,
-                  payload.student_count != null
-                    ? `${payload.student_count} students`
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
+          <CardBody className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="bs-class">Class</Label>
+              <Select
+                id="bs-class"
+                value={selected?.key ?? ""}
+                onChange={(e) => {
+                  setPicked(e.target.value);
+                  setSubject("");
+                }}
+                disabled={options.length === 1}
+              >
+                {options.map((c) => (
+                  <option key={c.key} value={c.key}>
+                    {teacherClassLabel(c)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            {selected && selected.subjects.length > 0 && (selected.isFormClass || selected.subjects.length > 1) ? (
+              <div>
+                <Label htmlFor="bs-subject">Subject</Label>
+                <Select id="bs-subject" value={subject} onChange={(e) => setSubject(e.target.value)}>
+                  <option value="">{selected.isFormClass ? "All subjects" : "All my subjects"}</option>
+                  {selected.subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
             ) : null}
-            <div className="overflow-x-auto">
-              <Table className="border-0 shadow-none">
-                <THead>
-                  <TR>
-                    <TH>Student</TH>
-                    <TH>Admission</TH>
-                    {hasRank ? <TH>Rank</TH> : null}
+          </CardBody>
+        </Card>
+      )}
+
+      {selected ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            size="sm"
+            disabled={recompute.isPending || Boolean(payload?.is_published)}
+            onClick={() => recompute.mutate()}
+          >
+            {recompute.isPending ? "Recomputing…" : "Recompute"}
+          </Button>
+          <p className="text-xs text-ink/65">
+            {payload?.is_published
+              ? "Results for this class are published, so they can't be recomputed."
+              : "Recompute works out averages and positions for the whole class."}
+          </p>
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+
+      {!selected ? null : sheet.isLoading ? (
+        <p className="text-sm text-ink/70">Loading broadsheet…</p>
+      ) : sheet.error ? (
+        <p role="alert" className="text-sm text-danger">
+          {formatApiError(sheet.error, "Could not load the broadsheet")}
+        </p>
+      ) : rows.length === 0 ? (
+        <EmptyState headline="No students" body="No students are enrolled in this class for the term." />
+      ) : columns.length === 0 ? (
+        <EmptyState headline="No scheme yet" body="This class has no assessment components for the term." />
+      ) : (
+        <Card>
+          <CardBody className="space-y-3 p-0 pt-3">
+            <p className="px-4 text-sm text-ink/65">
+              {[
+                [payload?.class_level_name, payload?.arm_name].filter(Boolean).join(" "),
+                payload?.term_name,
+                `${payload?.student_count ?? rows.length} students`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            <Table bare>
+              <THead>
+                <TR>
+                  <TH className={`${STICKY} bg-kraft`}>Student</TH>
+                  {columns.map((col) => (
+                    <TH
+                      key={col.key}
+                      title={col.subject_name}
+                      className={col.kind === "subject_total" ? "text-right" : "text-right font-normal"}
+                    >
+                      {col.label ?? col.key}
+                    </TH>
+                  ))}
+                </TR>
+              </THead>
+              <TBody>
+                {rows.map((row) => (
+                  <TR key={row.student ?? row.admission_number}>
+                    <TD className={`${STICKY} min-w-36 font-medium`}>
+                      <span className="block whitespace-nowrap">{row.student_name ?? "—"}</span>
+                      <span className="block text-xs font-normal text-ink/60" style={{ fontFamily: "var(--font-mono)" }}>
+                        {row.admission_number}
+                      </span>
+                    </TD>
                     {columns.map((col) => (
-                      <TH key={col.key} title={col.subject_name}>
-                        {col.label ?? col.key}
-                      </TH>
-                    ))}
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((row) => (
-                    <TR key={row.student ?? row.admission_number}>
-                      <TD className="whitespace-nowrap font-medium">
-                        {row.student_name ?? "—"}
-                      </TD>
                       <TD
-                        className="whitespace-nowrap"
+                        key={col.key}
+                        className={`whitespace-nowrap text-right ${col.kind === "subject_total" ? "font-semibold" : ""}`}
                         style={{ fontFamily: "var(--font-mono)" }}
                       >
-                        {row.admission_number ?? "—"}
+                        {cellValue(row.cells?.[col.key])}
                       </TD>
-                      {hasRank ? (
-                        <TD style={{ fontFamily: "var(--font-mono)" }}>
-                          {cellValue(row.class_position ?? row.rank)}
-                        </TD>
-                      ) : null}
-                      {columns.map((col) => (
-                        <TD
-                          key={col.key}
-                          className="whitespace-nowrap text-right"
-                          style={{ fontFamily: "var(--font-mono)" }}
-                        >
-                          {cellValue(row.cells?.[col.key])}
-                        </TD>
-                      ))}
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            </div>
+                    ))}
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+            {payload?.stale_hint ? <p className="px-4 pb-3 text-xs text-ink/60">{payload.stale_hint}</p> : null}
           </CardBody>
         </Card>
       )}

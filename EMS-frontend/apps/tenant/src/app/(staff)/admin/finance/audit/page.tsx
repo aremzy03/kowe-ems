@@ -33,6 +33,30 @@ const ACTIONS: Record<string, string> = {
   fee_structure_updated: "Fee changed",
   fee_structure_deleted: "Fee deleted",
   gateway_checked: "Checked with Paystack",
+  reminders_sent: "Fee reminders sent",
+  data_exported: "List downloaded",
+  payment_account_change_requested: "Bank account change requested",
+  payment_account_change_withdrawn: "Bank account change withdrawn",
+  payment_account_released: "Bank account released",
+  adjustment_proposed: "Discount proposed",
+  adjustment_approved: "Discount approved",
+  adjustment_rejected: "Discount rejected",
+  adjustment_removed: "Discount removed",
+  invoice_cancelled: "Invoice cancelled",
+  line_removed: "Invoice line removed",
+  line_added: "Invoice line added",
+  overpayment_credited: "Overpayment carried over",
+  overpayment_refunded: "Overpayment refunded",
+  reversal_requested: "Reversal requested",
+  reversal_request_declined: "Reversal request declined",
+  receipt_sent: "Receipt sent to parent",
+};
+
+const EXPORT_KINDS: Record<string, string> = {
+  invoices: "Invoices",
+  payments: "Payments",
+  fees_owed: "Fees owed",
+  collections: "Collections report",
 };
 
 const CHECK_OUTCOMES: Record<string, string> = {
@@ -70,7 +94,52 @@ function describe(entry: FinanceAuditEntry): string {
     case "payment_account_rejected":
       return d.reason ? `“${d.reason}”` : "";
     case "gateway_checked":
-      return [d.reference, CHECK_OUTCOMES[d.outcome ?? ""] ?? d.outcome].filter(Boolean).join(" · ");
+      return [
+        d.reference,
+        CHECK_OUTCOMES[d.outcome ?? ""] ?? d.outcome,
+        entry.actor ? null : "automatic hourly check",
+      ].filter(Boolean).join(" · ");
+    case "overpayment_credited":
+      return [d.target_term ? `To ${d.target_term}` : null, d.receipt_number].filter(Boolean).join(" · ");
+    case "overpayment_refunded":
+      return [
+        d.method === "bank_transfer" ? "Bank transfer" : d.method === "paystack" ? "Paystack refund" : "Cash",
+        d.reference,
+        d.reason ? `“${d.reason}”` : null,
+      ].filter(Boolean).join(" · ");
+    case "reversal_requested":
+      return [d.receipt_number, d.reason ? `“${d.reason}”` : null].filter(Boolean).join(" · ");
+    case "reversal_request_declined":
+      return [d.receipt_number, d.note ? `“${d.note}”` : null].filter(Boolean).join(" · ");
+    case "receipt_sent": {
+      const n = Number(d.recipients ?? 0);
+      return [d.receipt_number, `${n} ${n === 1 ? "parent" : "parents"}`].filter(Boolean).join(" · ");
+    }
+    case "reminders_sent": {
+      const channel =
+        d.channel === "both" ? "email and WhatsApp" : d.channel === "whatsapp" ? "WhatsApp" : "email";
+      const messages = Number(d.messages ?? 0);
+      const guardians = Number(d.guardians ?? 0);
+      return `${messages} ${messages === 1 ? "message" : "messages"} to ${guardians} ${guardians === 1 ? "guardian" : "guardians"} by ${channel}`;
+    }
+    case "data_exported": {
+      const rows = Number(d.rows ?? 0);
+      return `${EXPORT_KINDS[d.kind ?? ""] ?? d.kind ?? "List"} · ${rows} ${rows === 1 ? "row" : "rows"}`;
+    }
+    case "payment_account_change_requested":
+      return d.reason ? `“${d.reason}”` : "";
+    case "payment_account_released":
+      return d.account_name ?? "";
+    case "adjustment_proposed":
+    case "adjustment_approved":
+    case "adjustment_rejected":
+    case "adjustment_removed":
+      return [d.adjustment, d.student, d.reason ? `“${d.reason}”` : null].filter(Boolean).join(" · ");
+    case "invoice_cancelled":
+      return [d.student, d.reason ? `“${d.reason}”` : null].filter(Boolean).join(" · ");
+    case "line_removed":
+    case "line_added":
+      return [d.line, d.student, d.reason ? `“${d.reason}”` : null].filter(Boolean).join(" · ");
     default:
       return "";
   }

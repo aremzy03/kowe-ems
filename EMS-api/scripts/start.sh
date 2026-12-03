@@ -45,9 +45,16 @@ case "$role" in
     ;;
   worker)
     echo "start.sh: starting Celery worker (${DJANGO_SETTINGS_MODULE})"
+    # CELERY_BEAT=true also runs the periodic jobs (CELERY_BEAT_SCHEDULE).
+    # Turn it on for exactly one worker container.
+    beat_args=""
+    if [ "${CELERY_BEAT:-false}" = "true" ]; then
+      beat_args="--beat --schedule /tmp/celerybeat-schedule"
+    fi
+    # shellcheck disable=SC2086
     exec celery -A config worker \
       --loglevel "${CELERY_LOG_LEVEL:-info}" \
-      --concurrency "${CELERY_CONCURRENCY:-2}"
+      --concurrency "${CELERY_CONCURRENCY:-2}" $beat_args
     ;;
   *)
     echo "start.sh: unknown SERVICE_ROLE '$role' (use web or worker)" >&2

@@ -103,6 +103,11 @@ function LoginForm() {
       </div>
 
       <div className="rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink bg-paper-card p-6 shadow-nb-lg">
+        {searchParams.get("reset") || searchParams.get("changed") ? (
+          <p className="mb-4 rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-success px-3 py-2 text-sm font-medium">
+            Password updated. Sign in with your new password.
+          </p>
+        ) : null}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>
             <Label htmlFor="email">Email</Label>
@@ -117,7 +122,12 @@ function LoginForm() {
             ) : null}
           </div>
           <div>
-            <Label htmlFor="password">Password</Label>
+            <div className="flex items-baseline justify-between gap-2">
+              <Label htmlFor="password">Password</Label>
+              <Link href="/forgot-password" className="text-sm font-semibold text-accent-1 underline">
+                Forgot password?
+              </Link>
+            </div>
             <Input
               id="password"
               type="password"

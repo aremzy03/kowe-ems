@@ -68,7 +68,7 @@ services:
       REDIS_URL: redis://redis:6379/0
     volumes:
       - .:/app
-    command: celery -A config worker --loglevel=info
+    command: celery -A config worker --beat --schedule /tmp/celerybeat-schedule --loglevel=info
     depends_on:
       db:
         condition: service_healthy

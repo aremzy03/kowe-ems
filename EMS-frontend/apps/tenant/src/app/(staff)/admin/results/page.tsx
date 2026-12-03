@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ExportButton } from "@/components/exports/ExportButton";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -375,6 +376,33 @@ export default function AdminPublishResultsPage() {
               </div>
             ) : null}
 
+            {data.subjects_ready && data.subjects_ready.length > 0 ? (
+              <div className="text-sm">
+                <p className="font-semibold">
+                  Teachers&apos; sign-off:{" "}
+                  {data.subjects_ready.filter((s) => s.is_ready).length} of {data.subjects_ready.length} subjects
+                  marked ready for review
+                </p>
+                <ul className="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                  {data.subjects_ready.map((s) => (
+                    <li key={s.subject} className="flex justify-between gap-2">
+                      <span>
+                        {s.subject_name}
+                        {s.teachers.length ? (
+                          <span className="text-ink/60"> · {s.teachers.join(", ")}</span>
+                        ) : null}
+                      </span>
+                      <span className={s.is_ready ? "font-medium text-success" : "text-ink/55"}>
+                        {s.is_ready && s.ready_at
+                          ? `Ready ${new Date(s.ready_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
+                          : "Not yet"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="secondary"
@@ -402,6 +430,12 @@ export default function AdminPublishResultsPage() {
               <Button variant="ghost" size="sm" onClick={() => setShowBroadsheet((v) => !v)}>
                 {showBroadsheet ? "Hide broadsheet" : "Show broadsheet"}
               </Button>
+              <ExportButton
+                kind="classResults"
+                name={`results-${data.class_level_name}-${data.arm_name}-${data.session_name}-${data.term_name}-term`}
+                params={scope}
+                disabled={data.student_count === 0}
+              />
             </div>
             <p className="text-xs text-ink/65">
               {anyPublished

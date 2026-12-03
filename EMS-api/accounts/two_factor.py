@@ -171,6 +171,40 @@ def resolve_login_role(user):
     return None, None
 
 
+def create_reenroll_totp_device(user) -> TOTPDevice:
+    """
+    Pending device for a user who already has a confirmed one. The confirmed
+    device keeps working until the new one is confirmed (see
+    ``confirm_reenroll_totp_device``), so an abandoned re-setup never locks
+    anyone out. Callers must have checked the password and current code.
+    """
+    TOTPDevice.objects.filter(user_id=user.pk, confirmed=False).delete()
+    name = getattr(settings, 'TOTP_DEVICE_NAME', 'default')
+    return TOTPDevice.objects.create(user=user, name=name, confirmed=False)
+
+
+def confirm_reenroll_totp_device(user, code: str) -> bool:
+    """Confirm the pending device with ``code`` and drop the old ones."""
+    device = get_pending_totp_device(user)
+    if device is None or not device.verify_token((code or '').strip()):
+        return False
+    TOTPDevice.objects.filter(user_id=user.pk, confirmed=True).delete()
+    device.confirmed = True
+    device.save(update_fields=['confirmed'])
+    return True
+
+
+def two_factor_status(user, role) -> dict:
+    device = get_confirmed_totp_device(user)
+    return {
+        'enrolled': device is not None,
+        'enrolled_at': device.created_at if device is not None else None,
+        'last_used_at': device.last_used_at if device is not None else None,
+        'applies_to_role': role in ROLES_REQUIRING_2FA,
+        'enforced': role_requires_2fa(role),
+    }
+
+
 def create_unconfirmed_totp_device(user) -> TOTPDevice:
     """
     Replace any prior unconfirmed device and create a fresh one.

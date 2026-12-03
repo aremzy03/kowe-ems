@@ -8,6 +8,8 @@ import {
   Button,
   Card,
   CardBody,
+  Input,
+  Label,
   Money,
   PageHeader,
 } from "@/components/ui";
@@ -42,6 +44,9 @@ function PayForm() {
   const ids = invoiceId ? [invoiceId] : invoiceIds;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Part payment (item 12d): one invoice only; the combined checkout is full.
+  const [mode, setMode] = useState<"full" | "part">("full");
+  const [partAmount, setPartAmount] = useState("");
 
   const { data: invoices = [], isLoading } = useQuery({
     queryKey: ["finance", "my-invoices"],
@@ -59,14 +64,34 @@ function PayForm() {
       .map((p) => ({ ...p, student_name: inv.student_name })),
   );
 
+  const single = payable.length === 1;
+  const part = single && mode === "part";
+  const partValue = Number(partAmount.replace(/[,\s₦]/g, ""));
+  const partError = !part
+    ? null
+    : !partAmount.trim()
+      ? "Enter how much to pay now."
+      : !Number.isFinite(partValue) || partValue <= 0
+        ? "Enter an amount in naira, e.g. 50000."
+        : partValue > total
+          ? "That's more than the balance."
+          : !/^\d+(\.\d{1,2})?$/.test(partAmount.replace(/[,\s₦]/g, ""))
+            ? "Use at most 2 decimal places."
+            : null;
+  const charge = part && !partError ? partValue : total;
+
   async function pay() {
-    if (payable.length === 0) return;
+    if (payable.length === 0 || (part && partError)) return;
     setBusy(true);
     setError(null);
     try {
       const res =
         payable.length === 1
-          ? await financeApi.initializePayment({ invoice: payable[0].id })
+          ? await financeApi.initializePayment(
+              part
+                ? { invoice: payable[0].id, amount: partValue.toFixed(2) }
+                : { invoice: payable[0].id },
+            )
           : await financeApi.initializePayment({
               invoices: payable.map((inv) => inv.id),
             });
@@ -138,16 +163,52 @@ function PayForm() {
           </ul>
         </div>
 
+        {single ? (
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">How much?</legend>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="radio" name="pay-mode" checked={mode === "full"} onChange={() => setMode("full")} />
+              Pay the full balance
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="radio" name="pay-mode" checked={mode === "part"} onChange={() => setMode("part")} />
+              Pay part now
+            </label>
+            {mode === "part" ? (
+              <div>
+                <Label htmlFor="part-amount">Amount (₦)</Label>
+                <Input
+                  id="part-amount"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="e.g. 50000"
+                  value={partAmount}
+                  aria-invalid={Boolean(partAmount && partError) || undefined}
+                  onChange={(e) => setPartAmount(e.target.value)}
+                  style={{ fontFamily: "var(--font-mono)" }}
+                />
+                {partAmount && partError ? <p className="mt-1 text-xs text-danger">{partError}</p> : null}
+                {!partError ? (
+                  <p className="mt-1 text-xs text-ink/65">
+                    Balance after this payment: <Money amount={Math.max(0, total - partValue)} />
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </fieldset>
+        ) : null}
+
         <div className="rounded-[var(--radius-nb)] border-[1.5px] border-ink bg-paper px-4 py-3">
-          <p className="text-sm text-ink/70">Amount due</p>
+          <p className="text-sm text-ink/70">{part ? "Paying now" : "Amount due"}</p>
           <p className="text-3xl font-bold">
-            <Money amount={total} />
+            <Money amount={charge} />
           </p>
         </div>
 
         <p className="text-sm text-ink/70">
-          You will be redirected to Paystack. One charge covers every invoice
-          listed above. Confirm the amount before continuing.
+          {single
+            ? "You will be redirected to Paystack. Confirm the amount before continuing."
+            : "You will be redirected to Paystack. One charge covers every invoice listed above; paying part is only possible one invoice at a time."}
         </p>
 
         {unconfirmed.length ? (
@@ -172,7 +233,7 @@ function PayForm() {
         ) : null}
         {error ? <p className="text-sm text-danger">{error}</p> : null}
 
-        <Button className="w-full" onClick={() => void pay()} disabled={busy}>
+        <Button className="w-full" onClick={() => void pay()} disabled={busy || Boolean(part && partError)}>
           {busy ? "Starting…" : "Continue to Paystack"}
         </Button>
         <Link

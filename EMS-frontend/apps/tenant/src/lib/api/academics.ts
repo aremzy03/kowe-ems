@@ -32,7 +32,9 @@ export type Term = {
   session_name?: string;
   start_date?: string;
   end_date?: string;
-  total_school_days?: number;
+  total_school_days?: number | null;
+  school_days?: number;
+  calculated_school_days?: number;
   is_active?: boolean;
 };
 
@@ -91,6 +93,20 @@ export type GuardianWrite = {
   is_primary_contact?: boolean;
 };
 
+export type ChildTerm = {
+  id: string;
+  name: string;
+  session_name: string;
+  class_name: string;
+  is_active: boolean;
+};
+
+export type MyContact = {
+  phone_number: string;
+  notify_email: boolean;
+  notify_whatsapp: boolean;
+};
+
 export type Student = {
   id: string;
   first_name?: string;
@@ -102,6 +118,23 @@ export type Student = {
   full_name?: string;
   linking_code?: string | null;
   guardian_links?: StudentGuardianLinkNested[];
+  /** Parent list (item 12a, 12f): current class, its term and every term enrolled. */
+  current_class?: string | null;
+  current_term?: string | null;
+  form_teacher?: string | null;
+  enrolled_terms?: ChildTerm[];
+  /** Current-term class and arm (list only). */
+  class_level_name?: string | null;
+  arm_name?: string | null;
+};
+
+export type StudentListParams = {
+  search?: string;
+  class_level?: string;
+  arm?: string;
+  placement?: "unplaced";
+  page?: number;
+  page_size?: number;
 };
 export type EnrollmentStatus = "active" | "withdrawn" | "graduated";
 
@@ -134,6 +167,28 @@ export type ClassSubjectAssignment = {
   term: string;
   term_name?: string;
 };
+export type FormClassList = {
+  term: string | null;
+  term_name: string | null;
+  classes: {
+    class_level: string;
+    arm: string;
+    class_name: string;
+    students: {
+      id: string;
+      name: string;
+      admission_number: string;
+      gender: string;
+      guardians: {
+        name: string;
+        relationship: string;
+        phone_number: string;
+        is_primary_contact: boolean;
+      }[];
+    }[];
+  }[];
+};
+
 export type ClassTeacherAssignment = {
   id: string;
   teacher: string;
@@ -249,6 +304,14 @@ export const academicsApi = {
   },
   students: {
     list: () => listResource<Student>("/api/academics/students/"),
+    /** One page of the Students list, filtered on the server. */
+    page: (params: StudentListParams) => {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(params)) {
+        if (v !== undefined && v !== "") qs.set(k, String(v));
+      }
+      return apiFetch<Paginated<Student>>(`/api/academics/students/?${qs}`, { auth: true });
+    },
     get: (id: string) =>
       apiFetch<Student>(`/api/academics/students/${id}/`, { auth: true }),
     create: (body: Partial<Student> & { guardian?: GuardianWrite }) =>
@@ -394,12 +457,21 @@ export const academicsApi = {
       );
       return unwrapList(data);
     }),
+  myContact: () => apiFetch<MyContact>("/api/academics/my-contact/", { auth: true }),
+  updateMyContact: (body: Partial<MyContact>) =>
+    apiFetch<MyContact>("/api/academics/my-contact/", { method: "PATCH", body, auth: true }),
   myStudent: (id: string) =>
     apiFetch<Student>(`/api/academics/my-students/${id}/`, { auth: true }),
   myAssignments: () =>
     listResource<ClassSubjectAssignment>("/api/academics/my-assignments/"),
   myClasses: () =>
     listResource<ClassTeacherAssignment>("/api/academics/my-classes/"),
+  /** Form teacher's students with guardian contacts (item 11e). */
+  myFormClass: (term?: string) =>
+    apiFetch<FormClassList>(
+      term ? `/api/academics/my-class/?term=${encodeURIComponent(term)}` : "/api/academics/my-class/",
+      { auth: true },
+    ),
   redeemLinkingCode: (code: string, relationship_to_student = "guardian") =>
     apiFetch<{ detail?: string; student_id?: string }>(
       "/api/academics/linking-codes/redeem/",
@@ -439,6 +511,7 @@ export type RolloverRequest = {
   copy_subject_assignments: boolean;
   copy_form_teachers: boolean;
   copy_assessment_schemes: boolean;
+  copy_timetable: boolean;
   make_target_current: boolean;
   dry_run: boolean;
 };
@@ -478,7 +551,9 @@ export type RolloverPlan = {
     detail: string;
   }[];
   totals: Record<"students" | "enroll" | "already_enrolled" | "graduate" | "withdraw" | "conflict", number>;
-  copies: { subject_assignments: number; form_teachers: number; assessment_schemes: number };
+  copies: { subject_assignments: number; form_teachers: number; assessment_schemes: number; timetable_lessons?: number };
+  /** After a run: timetable lessons that could not be copied (item 14c). */
+  timetable_skipped?: { class_name: string; day: string; period: string; subject: string; reason: string }[];
   copies_skipped: Record<string, number>;
   conflicts: string[];
   make_target_current: boolean;
@@ -612,3 +687,25 @@ export const studentProfileApi = {
   get: (id: string) =>
     apiFetch<StudentProfile>(`/api/academics/students/${id}/profile/`, { auth: true }),
 };
+
+export type AdminTodoSeverity = "blocker" | "warning" | "info";
+
+export type AdminTodo = {
+  key: string;
+  severity: AdminTodoSeverity;
+  title: string;
+  detail: string;
+  href: string;
+  count: number | null;
+  items: string[];
+};
+
+export type AdminTodos = {
+  term: { id: string; name: string } | null;
+  results: AdminTodo[];
+};
+
+/** Setup gaps for the current term, worst first. Admin only. */
+export function fetchAdminTodos() {
+  return apiFetch<AdminTodos>("/api/academics/todos/", { auth: true });
+}

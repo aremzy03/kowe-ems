@@ -109,6 +109,7 @@ class RolloverTests(TenantTestCase):
         self.assertEqual(response.data['totals']['enroll'], 4)
         self.assertEqual(response.data['copies'], {
             'subject_assignments': 1, 'form_teachers': 1, 'assessment_schemes': 1,
+            'timetable_lessons': 0,
         })
         self.assertFalse(Enrollment.objects.filter(term=self.t2).exists())
 
@@ -128,6 +129,7 @@ class RolloverTests(TenantTestCase):
         self.assertEqual(again.data['totals']['enroll'], 0)
         self.assertEqual(again.data['copies'], {
             'subject_assignments': 0, 'form_teachers': 0, 'assessment_schemes': 0,
+            'timetable_lessons': 0,
         })
         self.assertEqual(Enrollment.objects.filter(term=self.t2).count(), 4)
 

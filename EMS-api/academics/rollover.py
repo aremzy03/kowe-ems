@@ -140,6 +140,7 @@ def plan_rollover(
     copy_subject_assignments=True,
     copy_form_teachers=True,
     copy_assessment_schemes=True,
+    copy_timetable=True,
     make_target_current=False,
     dry_run=True,
 ):
@@ -280,6 +281,7 @@ def plan_rollover(
     copies = _plan_copies(
         source_term, target_term,
         subject=copy_subject_assignments, form=copy_form_teachers, schemes=copy_assessment_schemes,
+        timetable=copy_timetable,
     )
 
     totals = defaultdict(int)
@@ -319,6 +321,8 @@ def plan_rollover(
             if ids:
                 Enrollment.objects.filter(pk__in=ids).update(status=status)
         _apply_copies(copies, target_term)
+        if copies.get('_timetable_result'):
+            result['timetable_skipped'] = copies['_timetable_result']['skipped']
         if make_target_current:
             Term.objects.exclude(pk=target_term.pk).update(is_active=False)
             Term.objects.filter(pk=target_term.pk).update(is_active=True)
@@ -342,7 +346,7 @@ def _active_teacher_ids():
     )
 
 
-def _plan_copies(source, target, *, subject, form, schemes):
+def _plan_copies(source, target, *, subject, form, schemes, timetable=False):
     from assessment.models import AssessmentComponent
 
     plan = {'subject_assignments': [], 'form_teachers': [], 'assessment_schemes': [], '_skipped': {}}
@@ -395,6 +399,17 @@ def _plan_copies(source, target, *, subject, form, schemes):
                 skipped['assessment_schemes_incomplete'] += 1
             else:
                 plan['assessment_schemes'].append((subject, class_level))
+    if timetable:
+        from academics.models import TimetableSlot
+
+        # Copied after the subject assignments, so the teachers exist in the
+        # target term. Lessons that can't be copied are reported on apply.
+        plan['timetable_lessons'] = list(
+            TimetableSlot.objects.filter(term=source).exclude(
+                arm_id__in=TimetableSlot.objects.filter(term=target).values('arm_id'),
+            ).values_list('pk', flat=True)
+        )
+    plan['_timetable'] = timetable
     plan['_skipped'] = dict(skipped)
     plan['_source'] = source
     return plan
@@ -417,6 +432,10 @@ def _apply_copies(plan, target):
         )
         for row in plan['form_teachers']
     )
+    if plan.get('_timetable'):
+        from academics.timetable import copy_timetable
+
+        plan['_timetable_result'] = copy_timetable(source=plan['_source'], target=target)
     for subject, class_level in plan['assessment_schemes']:
         clone_scheme(
             source_subject=subject,

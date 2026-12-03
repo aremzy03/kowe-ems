@@ -95,7 +95,7 @@ def _method_label(payment: Payment) -> str:
 
 
 def build_receipt_context(payment: Payment) -> dict:
-    from assessment.report_cards import _school_name
+    from academics.school_profile import branding_context
 
     invoice = payment.invoice
     student = invoice.student
@@ -124,12 +124,13 @@ def build_receipt_context(payment: Payment) -> dict:
     balance = max(invoice.total_amount - paid_to_date, Decimal('0'))
 
     items = [
-        {'name': li.fee_structure.name, 'amount': _money(li.amount)}
-        for li in invoice.line_items.select_related('fee_structure').order_by('fee_structure__name')
+        {'name': li.name, 'amount': _money(li.amount)}
+        for li in invoice.line_items.filter(removed_at__isnull=True)
+        .select_related('fee_structure').order_by('kind', 'fee_structure__name', 'created_at')
     ]
     reversed_ = payment.status == Payment.Status.REVERSED
     return {
-        'school_name': _school_name(),
+        **branding_context(),
         'receipt_number': payment.receipt_number,
         'date': timezone.localtime(paid_at).strftime('%d %B %Y'),
         'time': timezone.localtime(paid_at).strftime('%H:%M'),

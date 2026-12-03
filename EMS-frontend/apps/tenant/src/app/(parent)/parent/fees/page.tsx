@@ -130,12 +130,29 @@ function balanceOf(inv: Invoice): number {
   return Math.max(0, due - paid);
 }
 
+const INVOICE_STATUS: Record<string, string> = {
+  unpaid: "Unpaid",
+  partially_paid: "Part paid",
+  paid: "Paid",
+  cancelled: "Cancelled",
+};
+
 export default function ParentFeesPage() {
-  const { selected } = useParentChildren();
-  const { data: invoices = [], isLoading, error } = useQuery({
+  const { selected, children } = useParentChildren();
+  const { data: allInvoices = [], isLoading, error } = useQuery({
     queryKey: ["finance", "my-invoices"],
     queryFn: () => financeApi.myInvoices(),
   });
+  // Follow the child chip, with an "All children" option (item 12h).
+  const [everyone, setEveryone] = useState(false);
+  const several = children.length > 1;
+  const invoices = useMemo(
+    () =>
+      several && !everyone && selected
+        ? allInvoices.filter((inv) => inv.student === selected.id)
+        : allInvoices,
+    [allInvoices, several, everyone, selected],
+  );
   const [picked, setPicked] = useState<string[]>([]);
   // Check results live here: a checked row can change status and lose its box.
   const [checks, setChecks] = useState<Record<string, GatewayCheckResult>>({});
@@ -166,10 +183,21 @@ export default function ParentFeesPage() {
       <PageHeader
         title="Fees"
         description={
-          (selected ? "Invoices for all your linked children. " : "Invoices for your linked children. ") +
-          "Tick more than one to pay them together."
+          (several && !everyone && selected
+            ? `Invoices for ${selected.name}. `
+            : "Invoices for your linked children. ") + "Tick more than one to pay them together."
         }
       />
+      {several ? (
+        <div className="flex gap-2" role="group" aria-label="Whose invoices">
+          <Button size="sm" variant={everyone ? "ghost" : "primary"} aria-pressed={!everyone} onClick={() => setEveryone(false)}>
+            {selected ? `Only ${selected.name}` : "Selected child"}
+          </Button>
+          <Button size="sm" variant={everyone ? "primary" : "ghost"} aria-pressed={everyone} onClick={() => setEveryone(true)}>
+            All children
+          </Button>
+        </div>
+      ) : null}
 
       {isLoading ? (
         <p className="text-sm text-ink/70">Loading invoices…</p>
@@ -232,7 +260,7 @@ export default function ParentFeesPage() {
                         </p>
                       </div>
                       <Badge variant={feeVariant(inv.status)}>
-                        {inv.status ?? "—"}
+                        {INVOICE_STATUS[inv.status ?? ""] ?? inv.status ?? "—"}
                       </Badge>
                     </div>
                     <div className="flex flex-wrap items-end justify-between gap-3">

@@ -26,9 +26,8 @@ from memberships.models import SchoolMembership
 _MEMBERSHIP_RESOLVED_ATTR = '_ems_membership_resolved'
 
 TWO_FACTOR_REQUIRED_MESSAGE = (
-    'Two-factor authentication is required for this role. '
-    'Enroll at POST /api/auth/2fa/enroll/ (then confirm), or finish login '
-    'with POST /api/auth/2fa/verify/ if already enrolled.'
+    'Two-factor authentication is required for your role. Sign out and sign '
+    'in again to set up your authenticator app or enter your code.'
 )
 
 

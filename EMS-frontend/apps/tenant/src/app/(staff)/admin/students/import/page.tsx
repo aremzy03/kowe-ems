@@ -184,7 +184,7 @@ export default function StudentImportPage() {
     <div className="space-y-6">
       <PageHeader
         title="Import students"
-        description="Add many students at once from a spreadsheet. Save your Excel sheet as CSV first."
+        description="Add many students at once from an Excel sheet (.xlsx) or a CSV file."
         actions={<Link href="/admin/students" className="text-sm font-medium underline">Back to students</Link>}
       />
 
@@ -199,7 +199,8 @@ export default function StudentImportPage() {
             guardian; anything else, such as aunt, is saved as guardian), class, arm. Classes and arms
             the school hasn&apos;t set up yet can be created during the import. Dates can be <span style={{ fontFamily: "var(--font-mono)" }}>14/03/2014</span>{" "}
             (day first) or <span style={{ fontFamily: "var(--font-mono)" }}>2014-03-14</span>; gender
-            can be M or F.
+            can be M or F. In Excel, date cells and phone numbers that lost their leading 0 are
+            read correctly; only the first sheet is used.
           </p>
           <Button size="sm" variant="secondary" onClick={downloadTemplate}>Download template</Button>
         </CardBody>
@@ -225,12 +226,12 @@ export default function StudentImportPage() {
             </p>
           </div>
           <div>
-            <Label htmlFor="imp-file">CSV file</Label>
+            <Label htmlFor="imp-file">Excel or CSV file</Label>
             <input
               ref={inputRef}
               id="imp-file"
               type="file"
-              accept=".csv,text/csv"
+              accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               className="block w-full text-sm file:mr-3 file:rounded-[var(--radius-nb-sm)] file:border file:border-ink file:bg-paper-card file:px-3 file:py-1.5 file:text-sm file:font-semibold"
               onChange={(e) => {
                 setSkipInvalid(false);

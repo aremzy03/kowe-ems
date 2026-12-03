@@ -20,10 +20,10 @@ import {
   TR,
   weekdayAttendanceRates,
 } from "@/components/ui";
-import { academicsApi, currentTerm } from "@/lib/api/academics";
 import { attendanceApi } from "@/lib/api/attendance";
 import { formatDay } from "@/lib/format-date";
 import { useParentChildren } from "@/lib/parent/children";
+import { ChildTermPicker, useChildTerm } from "@/lib/parent/use-child-term";
 
 type AttendanceSummary = {
   days_present?: number;
@@ -54,11 +54,7 @@ type DailyPayload = {
 
 export default function ParentAttendancePage() {
   const { selected } = useParentChildren();
-  const terms = useQuery({
-    queryKey: ["academics", "terms"],
-    queryFn: () => academicsApi.terms.list(),
-  });
-  const termId = currentTerm(terms.data)?.id;
+  const { termId, terms, setTermId } = useChildTerm();
   const summary = useQuery({
     queryKey: ["attendance", "summary", selected?.id, termId],
     queryFn: () => attendanceApi.studentSummary(selected!.id, termId!),
@@ -79,8 +75,7 @@ export default function ParentAttendancePage() {
     );
   }
 
-  if (terms.isSuccess && !termId) {
-    const hasTerms = (terms.data?.length ?? 0) > 0;
+  if (!termId) {
     return (
       <div className="mx-auto w-full max-w-5xl space-y-4">
         <PageHeader
@@ -88,12 +83,8 @@ export default function ParentAttendancePage() {
           description={`${selected.name} · term summary and daily log`}
         />
         <EmptyState
-          headline={hasTerms ? "No current term" : "No terms yet"}
-          body={
-            hasTerms
-              ? "Attendance follows the term the school marks as current."
-              : "The school has not added a term yet."
-          }
+          headline="Not in a class yet"
+          body="Attendance shows once the school places your child in a class for a term."
         />
       </div>
     );
@@ -117,10 +108,11 @@ export default function ParentAttendancePage() {
         title="Attendance"
         description={`${selected.name} · term summary and daily log`}
       />
+      <ChildTermPicker terms={terms} value={termId} onChange={setTermId} />
 
       {absentNote ? <PencilAside>{absentNote}</PencilAside> : null}
 
-      {summary.isLoading || terms.isLoading ? (
+      {summary.isLoading ? (
         <p className="text-sm text-ink/70">Loading summary…</p>
       ) : summary.error ? (
         <p className="text-sm text-danger">

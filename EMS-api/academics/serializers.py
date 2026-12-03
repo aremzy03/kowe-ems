@@ -112,6 +112,10 @@ class SessionSerializer(serializers.ModelSerializer):
 
 class TermSerializer(serializers.ModelSerializer):
     session_name = serializers.CharField(source='session.name', read_only=True)
+    school_days = serializers.SerializerMethodField(
+        help_text='Calendar count (weekdays minus closed days), or the override.',
+    )
+    calculated_school_days = serializers.SerializerMethodField()
 
     class Meta:
         model = Term
@@ -124,8 +128,24 @@ class TermSerializer(serializers.ModelSerializer):
             'end_date',
             'is_active',
             'total_school_days',
+            'school_days',
+            'calculated_school_days',
         )
-        read_only_fields = ('id', 'session_name')
+        read_only_fields = ('id', 'session_name', 'school_days', 'calculated_school_days')
+
+    def _days(self, obj):
+        from academics.calendar import school_days_for_term
+
+        cache = self.context.setdefault('_school_days', {})
+        if obj.pk not in cache:
+            cache[obj.pk] = school_days_for_term(obj)
+        return cache[obj.pk]
+
+    def get_school_days(self, obj):
+        return self._days(obj)['effective']
+
+    def get_calculated_school_days(self, obj):
+        return self._days(obj)['calculated']
 
     def validate(self, attrs):
         start = attrs.get('start_date', getattr(self.instance, 'start_date', None))
@@ -197,6 +217,9 @@ class StudentSerializer(serializers.ModelSerializer):
 
     linking_code = serializers.SerializerMethodField(read_only=True)
     guardian = InitialGuardianSerializer(required=False, write_only=True)
+    # Current-term class, filled on the list (annotated); null elsewhere.
+    class_level_name = serializers.SerializerMethodField()
+    arm_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Student
@@ -210,8 +233,16 @@ class StudentSerializer(serializers.ModelSerializer):
             'admission_date',
             'linking_code',
             'guardian',
+            'class_level_name',
+            'arm_name',
         )
         read_only_fields = ('id', 'linking_code')
+
+    def get_class_level_name(self, obj):
+        return getattr(obj, 'class_level_name', None)
+
+    def get_arm_name(self, obj):
+        return getattr(obj, 'arm_name', None)
 
     def get_linking_code(self, obj):
         code = (

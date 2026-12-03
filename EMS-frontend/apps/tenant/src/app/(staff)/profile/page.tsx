@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button, Card, CardBody, Input, Label, PageHeader } from "@/components/ui";
 import { Toast } from "@/components/ui/client";
+import { ChangePasswordCard } from "@/components/account/ChangePasswordCard";
+import { TwoFactorCard } from "@/components/account/TwoFactorCard";
 import { updateMyProfile } from "@/lib/api/auth";
 import { formatApiError } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth/auth-provider";
@@ -91,6 +93,9 @@ export default function ProfilePage() {
           </form>
         </CardBody>
       </Card>
+
+      <ChangePasswordCard />
+      <TwoFactorCard />
 
       <Toast open={saved} message="Name saved." onClose={() => setSaved(false)} />
     </div>

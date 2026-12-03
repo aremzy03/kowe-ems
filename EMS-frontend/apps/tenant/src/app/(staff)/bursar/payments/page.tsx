@@ -1,9 +1,11 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { ExportButton } from "@/components/exports/ExportButton";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { PaymentsTable } from "@/components/finance/PaymentsTable";
+import { ReversalRequestsPanel } from "@/components/finance/ReversalRequestsPanel";
 import {
   Card,
   CardBody,
@@ -56,7 +58,17 @@ function LedgerBody() {
       <PageHeader
         title="Payment ledger"
         description="Every recorded payment in this school. Pending Paystack checkouts are listed but are not treated as paid."
+        actions={
+          <ExportButton
+            kind="payments"
+            name={status ? `payments-${status}` : "payments"}
+            params={{ invoice: invoiceId, status, term: termId }}
+            disabled={(payments.data?.length ?? 0) === 0}
+          />
+        }
       />
+
+      <ReversalRequestsPanel />
 
       <Card>
         <CardBody className="flex flex-wrap items-end gap-3">

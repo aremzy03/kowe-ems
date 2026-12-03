@@ -11,7 +11,10 @@ export type RegisterStudent = {
 
 export type ClassRegister = {
   students?: RegisterStudent[];
+  /** School days in the window: weekends and closed calendar days left out. */
   dates?: string[];
+  /** Closed calendar days in the window (holiday, mid-term, closure). */
+  closed_days?: { date: string; title: string }[];
   grid?: {
     student: RegisterStudent;
     cells: {

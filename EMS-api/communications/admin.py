@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from communications.models import NotificationLog
+from communications.models import Announcement, NotificationLog
 
 
 @admin.register(NotificationLog)
@@ -18,3 +18,12 @@ class NotificationLogAdmin(admin.ModelAdmin):
     search_fields = ('recipient__email', 'error_message')
     raw_id_fields = ('recipient',)
     readonly_fields = ('id', 'created_at', 'sent_at')
+
+
+@admin.register(Announcement)
+class AnnouncementAdmin(admin.ModelAdmin):
+    list_display = ('sent_at', 'title', 'audience', 'channels', 'sent_by', 'recipient_count')
+    list_filter = ('audience', 'channels')
+    search_fields = ('title', 'body')
+    raw_id_fields = ('sent_by', 'term', 'class_level', 'arm')
+    readonly_fields = ('id', 'sent_at')

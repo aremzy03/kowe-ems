@@ -25,16 +25,17 @@
       display: table-cell;
       vertical-align: middle;
     }
-    .header-right { text-align: right; width: 120px; }
-    .logo-box {
-      width: 72px;
-      height: 72px;
-      border: 1.5px dashed #888;
-      text-align: center;
-      font-size: 8pt;
-      color: #666;
-      line-height: 72px;
-    }
+    .header-logo { width: 96px; padding-right: 14px; }
+    .header-logo img { max-width: 84px; max-height: 84px; }
+    .header-right { text-align: right; width: 210px; font-size: 8.5pt; color: #444; }
+    .school-contact { margin: 2px 0 0 0; font-size: 8.5pt; color: #444; }
+    .motto { margin: 2px 0 6px 0; font-style: italic; font-size: 9.5pt; color: #333; }
+    .signatures { display: table; width: 100%; margin-top: 26px; }
+    .signatures > div { display: table-cell; width: 50%; vertical-align: bottom; }
+    .sign-img { max-height: 42px; max-width: 170px; display: block; margin-bottom: 2px; }
+    .sign-space { height: 44px; }
+    .sign-line { border-top: 1px solid #222; width: 190px; padding-top: 3px; font-size: 9pt; }
+    .sign-line .who { color: #555; }
     .school-name {
       font-size: 18pt;
       font-weight: bold;
@@ -130,18 +131,25 @@
       font-size: 8pt;
       color: #666;
     }
-  </style>
+    .grade-key { font-size: 9pt; color: #555; margin: 6px 0 0; }
+</style>
 </head>
 <body>
   <div class="header">
+    {% if logo_data_uri %}
+    <div class="header-left header-logo"><img src="{{ logo_data_uri }}" alt=""></div>
+    {% endif %}
     <div class="header-left">
       <p class="school-name">{{ school_name }}</p>
-      <p class="doc-title">Student Report Card</p>
+      {% if school_motto %}<p class="motto">“{{ school_motto }}”</p>{% endif %}
+      {% if school_address %}<p class="school-contact">{{ school_address|linebreaksbr }}</p>{% endif %}
+      {% if school_phone or school_email %}
+      <p class="school-contact">{{ school_phone }}{% if school_phone and school_email %} · {% endif %}{{ school_email }}</p>
+      {% endif %}
     </div>
     <div class="header-right">
-      {% if logo_placeholder %}
-      <div class="logo-box">Logo</div>
-      {% endif %}
+      <p class="doc-title">Student Report Card</p>
+      <p class="school-contact">{{ session_name }} — {{ term_name }}</p>
     </div>
   </div>
 
@@ -170,6 +178,7 @@
         {% if subj.subject_code %}({{ subj.subject_code }}){% endif %}
         {% if subj.is_assessed %}
         — Term total: <strong>{{ subj.computed_score }}</strong>
+        {% if subj.grade %}· Grade: <strong>{{ subj.grade }}</strong>{% if subj.grade_remark %} ({{ subj.grade_remark }}){% endif %}{% endif %}
         {% else %}
         — <strong>Not assessed</strong> <span class="not-assessed">(no marks entered; not in the average)</span>
         {% endif %}
@@ -209,6 +218,12 @@
     &nbsp;&nbsp;|&nbsp;&nbsp;
     <strong>Class position:</strong> {{ class_position_display }}
   </div>
+
+  {% if grading_scale %}
+  <p class="grade-key"><strong>Grades:</strong>
+    {% for band in grading_scale %}{{ band.grade }} {{ band.range }}{% if not forloop.last %} · {% endif %}{% endfor %}
+  </p>
+  {% endif %}
 
   <h2>Remarks</h2>
   <div class="remarks">
@@ -253,6 +268,23 @@
     {% else %}
       <p class="na">{{ attendance.message|default:"Attendance data not available" }}</p>
     {% endif %}
+  </div>
+
+  <div class="signatures">
+    <div>
+      <div class="sign-space"></div>
+      <div class="sign-line">
+        {{ form_teacher_name|default:"&nbsp;" }}<br>
+        <span class="who">Form teacher</span>
+      </div>
+    </div>
+    <div>
+      {% if signature_data_uri %}<img class="sign-img" src="{{ signature_data_uri }}" alt="">{% else %}<div class="sign-space"></div>{% endif %}
+      <div class="sign-line">
+        {{ principal_name|default:"&nbsp;" }}<br>
+        <span class="who">{{ principal_title }}</span>
+      </div>
+    </div>
   </div>
 
   <p class="footnote">{{ recompute_note }} Generated {{ generated_at|date:"Y-m-d H:i" }}.</p>

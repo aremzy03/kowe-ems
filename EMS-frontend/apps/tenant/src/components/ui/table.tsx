@@ -1,13 +1,25 @@
 import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 
+/**
+ * Phone layout for `stack`: the header row hides and each row becomes a small
+ * card with its cells stacked, so action buttons wrap instead of being cut off.
+ */
+const STACK_ON_PHONE = cn(
+  "max-sm:[&_thead]:hidden max-sm:[&_tbody]:block max-sm:[&_tr]:block",
+  "max-sm:[&_tr]:px-1 max-sm:[&_tr]:py-2 max-sm:[&_td]:block max-sm:[&_td]:py-1",
+);
+
 export function Table({
   className,
   bare = false,
+  stack = false,
   ...props
 }: HTMLAttributes<HTMLTableElement> & {
   /** Inside a Card that already draws the border: no second frame. */
   bare?: boolean;
+  /** Stack each row as a card on phones instead of scrolling sideways. */
+  stack?: boolean;
 }) {
   return (
     <div
@@ -16,7 +28,10 @@ export function Table({
         !bare && "rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card",
       )}
     >
-      <table className={cn("w-full border-collapse text-left text-sm", className)} {...props} />
+      <table
+        className={cn("w-full border-collapse text-left text-sm", stack && STACK_ON_PHONE, className)}
+        {...props}
+      />
     </div>
   );
 }

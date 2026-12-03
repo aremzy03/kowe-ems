@@ -1,13 +1,16 @@
 from django.contrib import admin
 
 from finance.models import (
+    FeeAdjustment,
     FeeStructure,
     FinanceAuditLog,
     Invoice,
     InvoiceLineItem,
+    OverpaymentResolution,
     Payment,
     PaymentCheckout,
     ReceiptSequence,
+    ReversalRequest,
     SchoolPaymentAccount,
 )
 
@@ -172,4 +175,50 @@ class ReceiptSequenceAdmin(admin.ModelAdmin):
         return False
 
     def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(FeeAdjustment)
+class FeeAdjustmentAdmin(admin.ModelAdmin):
+    """Read-only: discounts change money, so they go through the app's approval flow."""
+
+    list_display = ('created_at', 'student', 'term', 'kind', 'method', 'value', 'status')
+    list_filter = ('status', 'kind', 'term')
+    search_fields = ('student__first_name', 'student__last_name', 'student__admission_number')
+    raw_id_fields = ('student', 'term', 'fee_structure', 'proposed_by', 'decided_by')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(OverpaymentResolution)
+class OverpaymentResolutionAdmin(admin.ModelAdmin):
+    """Read-only: credits and refunds move money, so they go through the app."""
+
+    list_display = ('created_at', 'source_invoice', 'kind', 'amount', 'refund_method', 'created_by')
+    list_filter = ('kind', 'refund_method')
+    raw_id_fields = ('source_invoice', 'credit_payment', 'created_by')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ReversalRequest)
+class ReversalRequestAdmin(admin.ModelAdmin):
+    """Read-only: admins answer requests in the app, where the reversal is logged."""
+
+    list_display = ('created_at', 'payment', 'status', 'requested_by', 'decided_by')
+    list_filter = ('status',)
+    raw_id_fields = ('payment', 'requested_by', 'decided_by')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
         return False

@@ -91,10 +91,11 @@ def build_student_profile(student):
             }
         )
 
-    invoiced = sum((i.total_amount for i in invoices), Decimal('0.00'))
-    paid = sum((i.amount_paid_total for i in invoices), Decimal('0.00'))
+    live = [i for i in invoices if i.status != 'cancelled']  # cancelled: listed, not counted
+    invoiced = sum((i.total_amount for i in live), Decimal('0.00'))
+    paid = sum((i.amount_paid_total for i in live), Decimal('0.00'))
     outstanding = sum(
-        (max(i.total_amount - i.amount_paid_total, Decimal('0.00')) for i in invoices),
+        (max(i.total_amount - i.amount_paid_total, Decimal('0.00')) for i in live),
         Decimal('0.00'),
     )
     payments = (

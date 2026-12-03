@@ -115,6 +115,19 @@ class LinkingCodeIPThrottle(ClientIPMixin, SimpleRateThrottle):
         }
 
 
+class TranscriptVerifyThrottle(ClientIPMixin, SimpleRateThrottle):
+    """The public transcript check: stops code guessing from one IP."""
+
+    scope = 'transcript_verify'
+    cache_format = 'throttle_%(scope)s_ip_%(ident)s'
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {
+            'scope': self.scope,
+            'ident': self.get_ident(request),
+        }
+
+
 class ClientIPAnonRateThrottle(ClientIPMixin, AnonRateThrottle):
     """Default anonymous throttle keyed on the real client IP."""
 

@@ -153,6 +153,10 @@ export type PlatformPaymentAccount = {
   submitted_by: string | null;
   created_at: string;
   approved_at: string | null;
+  /** Set when the school asked to change this (approved) account. */
+  change_requested_at?: string | null;
+  change_request_note?: string;
+  change_requested_by?: string | null;
 };
 
 export type PlatformPaymentAccountList = {
@@ -171,6 +175,14 @@ export async function fetchPaymentAccounts(status?: PaymentAccountStatus) {
 export async function approvePaymentAccount(schemaName: string) {
   return apiFetch<PlatformPaymentAccount>(
     `/api/platform/payment-accounts/${encodeURIComponent(schemaName)}/approve/`,
+    { method: "POST", auth: true, scope: "platform" },
+  );
+}
+
+/** Remove an approved account the school asked to change, so it can submit new details. */
+export async function releasePaymentAccount(schemaName: string) {
+  return apiFetch<{ detail: string }>(
+    `/api/platform/payment-accounts/${encodeURIComponent(schemaName)}/release/`,
     { method: "POST", auth: true, scope: "platform" },
   );
 }

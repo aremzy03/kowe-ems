@@ -77,14 +77,25 @@ class SchoolPaymentAccount(models.Model):
         help_text='Platform admin who approved this settlement account.',
     )
     approved_at = models.DateTimeField(null=True, blank=True)
+    # A school admin asked the platform team to change bank details. The
+    # account keeps working until the platform releases it for new details.
+    change_requested_at = models.DateTimeField(null=True, blank=True)
+    change_requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='payment_account_change_requests',
+        null=True,
+        blank=True,
+    )
+    change_request_note = models.TextField(blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['-created_at']
         constraints = [
             # One settlement account per gateway per school. Changing bank
-            # details is a sensitive money operation and intentionally has no
-            # self-service replace path yet.
+            # details goes through a change request the platform team
+            # releases; the school then submits new details.
             models.UniqueConstraint(
                 fields=['gateway'],
                 name='uniq_payment_account_per_gateway',
@@ -186,6 +197,9 @@ class Invoice(models.Model):
         UNPAID = 'unpaid', 'Unpaid'
         PARTIALLY_PAID = 'partially_paid', 'Partially paid'
         PAID = 'paid', 'Paid'
+        # Billed in error. Kept for the trail; left out of every total and
+        # can't be paid. Only an invoice with no successful payment.
+        CANCELLED = 'cancelled', 'Cancelled'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     student = models.ForeignKey(
@@ -205,6 +219,15 @@ class Invoice(models.Model):
         default=Status.UNPAID,
         db_index=True,
     )
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='invoices_cancelled',
+        null=True,
+        blank=True,
+    )
+    cancel_reason = models.CharField(max_length=300, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -222,12 +245,24 @@ class Invoice(models.Model):
 
 class InvoiceLineItem(models.Model):
     """
-    Itemized breakdown of an Invoice — one row per FeeStructure item, so a
-    parent sees what they are being charged for, not just a lump sum.
+    Itemized breakdown of an Invoice.
 
-    ``amount`` is a snapshot of the fee at generation time: editing a
-    FeeStructure later must not silently change already-issued invoices.
+    ``fee``: one row per FeeStructure item. ``amount`` is a snapshot of the
+    fee at generation time: editing a FeeStructure later must not silently
+    change already-issued invoices.
+    ``adjustment``: a discount, scholarship or waiver (negative amount),
+    linked to its FeeAdjustment.
+    ``charge``: a one-off line an admin added to this invoice.
+
+    A removed line stays for the trail (``removed_at`` set) and no longer
+    counts in the invoice total. Generate treats it as billed, so a fee an
+    admin took off is not billed again.
     """
+
+    class Kind(models.TextChoices):
+        FEE = 'fee', 'Fee'
+        ADJUSTMENT = 'adjustment', 'Discount'
+        CHARGE = 'charge', 'Extra charge'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     invoice = models.ForeignKey(
@@ -235,28 +270,68 @@ class InvoiceLineItem(models.Model):
         on_delete=models.CASCADE,
         related_name='line_items',
     )
+    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.FEE)
     fee_structure = models.ForeignKey(
         FeeStructure,
         on_delete=models.PROTECT,
         related_name='invoice_line_items',
+        null=True,
+        blank=True,
     )
+    adjustment = models.ForeignKey(
+        'FeeAdjustment',
+        on_delete=models.PROTECT,
+        related_name='line_items',
+        null=True,
+        blank=True,
+    )
+    description = models.CharField(max_length=150, blank=True, default='')
     amount = models.DecimalField(max_digits=12, decimal_places=2)
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='invoice_lines_added',
+        null=True,
+        blank=True,
+    )
+    added_reason = models.CharField(max_length=300, blank=True, default='')
+    removed_at = models.DateTimeField(null=True, blank=True)
+    removed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='invoice_lines_removed',
+        null=True,
+        blank=True,
+    )
+    removed_reason = models.CharField(max_length=300, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
 
     class Meta:
-        ordering = ['invoice', 'fee_structure__name']
+        ordering = ['invoice', 'kind', 'fee_structure__name', 'created_at']
         constraints = [
             models.UniqueConstraint(
                 fields=['invoice', 'fee_structure'],
+                condition=models.Q(fee_structure__isnull=False),
                 name='uniq_lineitem_invoice_feestructure',
             ),
             models.CheckConstraint(
-                condition=models.Q(amount__gte=0),
-                name='lineitem_amount_non_negative',
+                condition=(
+                    (models.Q(kind='fee') & models.Q(fee_structure__isnull=False) & models.Q(amount__gte=0))
+                    | (models.Q(kind='adjustment') & models.Q(adjustment__isnull=False) & models.Q(amount__lte=0))
+                    | (models.Q(kind='charge') & models.Q(amount__gt=0))
+                ),
+                name='lineitem_kind_fields_consistent',
             ),
         ]
 
+    @property
+    def name(self):
+        if self.kind == self.Kind.FEE and self.fee_structure_id:
+            return self.fee_structure.name
+        return self.description
+
     def __str__(self):
-        return f'{self.fee_structure.name}: {self.amount} (invoice {self.invoice_id})'
+        return f'{self.name}: {self.amount} (invoice {self.invoice_id})'
 
 
 class PaymentCheckout(models.Model):
@@ -311,6 +386,85 @@ class PaymentCheckout(models.Model):
         return f'{self.reference} {self.amount} [{self.status}]'
 
 
+
+class FeeAdjustment(models.Model):
+    """
+    A discount, scholarship or waiver for one student in one term.
+
+    A bursar proposes, an admin approves (an admin's own entry is approved
+    at once). Once approved it becomes a negative line on the student's
+    invoice: the invoice holding ``fee_structure`` when one is given,
+    otherwise the class-fees invoice. If the invoice doesn't exist yet,
+    Generate adds the line when it bills the student.
+    """
+
+    class Kind(models.TextChoices):
+        DISCOUNT = 'discount', 'Discount'
+        SCHOLARSHIP = 'scholarship', 'Scholarship'
+        WAIVER = 'waiver', 'Waiver'
+
+    class Method(models.TextChoices):
+        PERCENT = 'percent', 'Percentage'
+        FIXED = 'fixed', 'Fixed amount'
+
+    class Status(models.TextChoices):
+        PROPOSED = 'proposed', 'Waiting for approval'
+        APPROVED = 'approved', 'Approved'
+        REJECTED = 'rejected', 'Rejected'
+        CANCELLED = 'cancelled', 'Removed'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    student = models.ForeignKey(
+        'academics.Student', on_delete=models.PROTECT, related_name='fee_adjustments',
+    )
+    term = models.ForeignKey(
+        'academics.Term', on_delete=models.PROTECT, related_name='fee_adjustments',
+    )
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    method = models.CharField(max_length=10, choices=Method.choices)
+    value = models.DecimalField(
+        max_digits=12, decimal_places=2,
+        help_text='Percent (0–100) or naira, by method.',
+    )
+    fee_structure = models.ForeignKey(
+        FeeStructure, on_delete=models.PROTECT, related_name='adjustments',
+        null=True, blank=True,
+        help_text='Only this fee; empty means the whole class-fees invoice.',
+    )
+    reason = models.CharField(max_length=300)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PROPOSED, db_index=True,
+    )
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='fee_adjustments_proposed',
+    )
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='fee_adjustments_decided',
+        null=True, blank=True,
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=300, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(value__gt=0)
+                & (models.Q(method='fixed') | models.Q(value__lte=100)),
+                name='feeadjustment_value_in_range',
+            ),
+        ]
+
+    def describe(self):
+        amount = f'{self.value.normalize():f}%' if self.method == self.Method.PERCENT else f'₦{self.value:,.2f}'
+        target = f' on {self.fee_structure.name}' if self.fee_structure_id else ''
+        return f'{self.get_kind_display()} {amount}{target}'
+
+    def __str__(self):
+        return f'{self.describe()} for {self.student} ({self.term})'
+
+
 class Payment(models.Model):
     """
     One attempted (or completed) payment against an Invoice.
@@ -343,6 +497,9 @@ class Payment(models.Model):
     class Gateway(models.TextChoices):
         PAYSTACK = 'paystack', 'Paystack'
         MANUAL = 'manual', 'Manual'
+        # Overpayment carried over from another invoice of the same student
+        # (item 10d). Not new money: collections reports leave it out.
+        CREDIT = 'credit', 'Credit'
 
     class Method(models.TextChoices):
         CASH = 'cash', 'Cash'
@@ -460,6 +617,12 @@ class Payment(models.Model):
                         & models.Q(recorded_by__isnull=False)
                         & models.Q(method__in=['cash', 'bank_transfer'])
                     )
+                    | (
+                        models.Q(gateway='credit')
+                        & models.Q(initiated_by__isnull=True)
+                        & models.Q(recorded_by__isnull=False)
+                        & models.Q(method__isnull=True)
+                    )
                 ),
                 name='payment_gateway_fields_consistent',
             ),
@@ -478,6 +641,95 @@ class Payment(models.Model):
             if update_fields is not None:
                 kwargs['update_fields'] = {*update_fields, 'receipt_number'}
         super().save(*args, **kwargs)
+
+
+class OverpaymentResolution(models.Model):
+    """
+    Money taken off an overpaid invoice (item 10d): carried to another
+    invoice of the same student as a ``credit`` payment, or refunded.
+
+    The source invoice's paid total is its successful payments minus these
+    rows, so a resolved overpayment stops showing as overpaid and the money
+    is never counted twice.
+    """
+
+    class Kind(models.TextChoices):
+        CREDIT = 'credit', 'Carried to another invoice'
+        REFUND = 'refund', 'Refunded'
+
+    class RefundMethod(models.TextChoices):
+        CASH = 'cash', 'Cash'
+        BANK_TRANSFER = 'bank_transfer', 'Bank transfer'
+        PAYSTACK = 'paystack', 'Paystack refund'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    source_invoice = models.ForeignKey(
+        Invoice, on_delete=models.PROTECT, related_name='overpayment_resolutions',
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    credit_payment = models.OneToOneField(
+        Payment, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='credit_source',
+        help_text='The credit payment created on the target invoice.',
+    )
+    refund_method = models.CharField(max_length=20, choices=RefundMethod.choices, blank=True, default='')
+    refund_reference = models.CharField(max_length=100, blank=True, default='')
+    reason = models.CharField(max_length=300, blank=True, default='')
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name='resolution_amount_positive'),
+            models.CheckConstraint(
+                condition=(
+                    (models.Q(kind='credit') & models.Q(credit_payment__isnull=False))
+                    | (models.Q(kind='refund') & models.Q(credit_payment__isnull=True) & ~models.Q(refund_method=''))
+                ),
+                name='resolution_kind_fields_consistent',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.kind} {self.amount} from {self.source_invoice_id}'
+
+
+class ReversalRequest(models.Model):
+    """A bursar's request that an admin reverse a manual receipt (item 10i)."""
+
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Waiting'
+        APPROVED = 'approved', 'Reversed'
+        DECLINED = 'declined', 'Declined'
+        WITHDRAWN = 'withdrawn', 'Withdrawn'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name='reversal_requests')
+    reason = models.CharField(max_length=300)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+',
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=300, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['payment'], condition=models.Q(status='pending'),
+                name='one_pending_reversal_request_per_payment',
+            ),
+        ]
+
+    def __str__(self):
+        return f'Reversal of {self.payment_id} [{self.status}]'
 
 
 class ReceiptSequence(models.Model):
@@ -521,10 +773,31 @@ class FinanceAuditLog(models.Model):
         PAYMENT_ACCOUNT_SUBMITTED = 'payment_account_submitted', 'Payment account submitted'
         PAYMENT_ACCOUNT_APPROVED = 'payment_account_approved', 'Payment account approved'
         PAYMENT_ACCOUNT_REJECTED = 'payment_account_rejected', 'Payment account rejected'
+        PAYMENT_ACCOUNT_CHANGE_REQUESTED = (
+            'payment_account_change_requested', 'Payment account change requested'
+        )
+        PAYMENT_ACCOUNT_CHANGE_WITHDRAWN = (
+            'payment_account_change_withdrawn', 'Payment account change withdrawn'
+        )
+        PAYMENT_ACCOUNT_RELEASED = 'payment_account_released', 'Payment account released for new details'
         FEE_STRUCTURE_CREATED = 'fee_structure_created', 'Fee structure created'
         FEE_STRUCTURE_UPDATED = 'fee_structure_updated', 'Fee structure updated'
         FEE_STRUCTURE_DELETED = 'fee_structure_deleted', 'Fee structure deleted'
         GATEWAY_CHECKED = 'gateway_checked', 'Checked with Paystack'
+        REMINDERS_SENT = 'reminders_sent', 'Fee reminders sent'
+        DATA_EXPORTED = 'data_exported', 'List downloaded'
+        ADJUSTMENT_PROPOSED = 'adjustment_proposed', 'Discount proposed'
+        ADJUSTMENT_APPROVED = 'adjustment_approved', 'Discount approved'
+        ADJUSTMENT_REJECTED = 'adjustment_rejected', 'Discount rejected'
+        ADJUSTMENT_REMOVED = 'adjustment_removed', 'Discount removed'
+        INVOICE_CANCELLED = 'invoice_cancelled', 'Invoice cancelled'
+        LINE_REMOVED = 'line_removed', 'Invoice line removed'
+        LINE_ADDED = 'line_added', 'Invoice line added'
+        OVERPAYMENT_CREDITED = 'overpayment_credited', 'Overpayment carried to another invoice'
+        OVERPAYMENT_REFUNDED = 'overpayment_refunded', 'Overpayment refunded'
+        REVERSAL_REQUESTED = 'reversal_requested', 'Reversal requested'
+        REVERSAL_REQUEST_DECLINED = 'reversal_request_declined', 'Reversal request declined'
+        RECEIPT_SENT = 'receipt_sent', 'Receipt sent to parent'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     action = models.CharField(max_length=40, choices=Action.choices, db_index=True)

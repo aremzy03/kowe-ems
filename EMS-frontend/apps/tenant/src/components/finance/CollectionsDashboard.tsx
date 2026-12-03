@@ -19,6 +19,7 @@ export type CollectionsBucket = {
   invoiced_total?: string | number;
   collected_total?: string | number;
   outstanding_total?: string | number;
+  overpaid_total?: string | number;
   collection_rate?: string | number;
   invoice_count?: number;
   paid_count?: number;
@@ -39,6 +40,18 @@ export type CollectionsDashboardData = CollectionsBucket & {
     is_active?: boolean;
   };
   by_class?: CollectionsByClassRow[];
+  /** Invoices paid above their total, largest first. */
+  overpaid_invoices?: OverpaidInvoiceRow[];
+};
+
+export type OverpaidInvoiceRow = {
+  invoice_id: string;
+  student_name: string;
+  admission_number: string;
+  class_level_name: string | null;
+  total_amount: string;
+  amount_paid: string;
+  overpaid_amount: string;
 };
 
 export type CollectionsDashboardProps = {
@@ -249,6 +262,8 @@ export function CollectionsDashboard({
             </TBody>
           </Table>
       </Card>
+
     </div>
   );
 }
+

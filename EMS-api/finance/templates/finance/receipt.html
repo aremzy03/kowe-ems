@@ -15,6 +15,9 @@
     .header > div { display: table-cell; vertical-align: bottom; }
     .header .right { text-align: right; }
     .school { font-size: 14pt; font-weight: bold; margin: 0; }
+    .header .logo { width: 58px; padding-right: 8px; vertical-align: middle; }
+    .header .logo img { max-width: 52px; max-height: 52px; }
+    .contact { margin: 1px 0 0; font-size: 7.5pt; color: #555; }
     .doc { font-size: 10pt; letter-spacing: 0.08em; text-transform: uppercase; margin: 2px 0 0; color: #333; }
     .no { font-family: DejaVu Sans Mono, monospace; font-size: 10.5pt; font-weight: bold; }
     .muted { color: #555; }
@@ -39,8 +42,11 @@
 </head>
 <body>
   <div class="header">
+    {% if logo_data_uri %}<div class="logo"><img src="{{ logo_data_uri }}" alt=""></div>{% endif %}
     <div>
       <p class="school">{{ school_name }}</p>
+      {% if school_address %}<p class="contact">{{ school_address|linebreaksbr }}</p>{% endif %}
+      {% if school_phone or school_email %}<p class="contact">{{ school_phone }}{% if school_phone and school_email %} · {% endif %}{{ school_email }}</p>{% endif %}
       <p class="doc">Payment receipt</p>
     </div>
     <div class="right">

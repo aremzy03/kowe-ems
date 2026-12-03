@@ -34,6 +34,301 @@ Not part of the backlog; listed so nothing here is re-done:
 - Parent fees: payment dates, "Not confirmed" warning and "Check payment
   status" on unconfirmed Paystack attempts; pay page warns before paying twice
 - Attendance rate = days in school ÷ days the register was taken
+- Item 1, account security (2026-12-02): forgot/reset password pages on the
+  school app, change password and two-factor status / "Set up again" on
+  Profile, admin "Reset two-factor" on Staff (`reset-2fa`, not self), and a
+  `MembershipAuditLog` that also records role changes, deactivation and
+  invites (feeds item 7)
+- Item 2, school profile (2026-12-02): `/admin/school` for motto, address,
+  phone, email, signature name/title, logo and signature (PNG/JPEG ≤ 1 MB,
+  re-encoded and stored in the school's database, served only through the
+  API). Report card shows logo, motto, contacts, form teacher and principal
+  signature lines; receipt shows logo and contacts; emails show motto and
+  contacts (no logo: mail apps block embedded images). Report card class
+  now reads "JSS1 A" (the spacing half of 12c)
+- Item 3, fees owed and reminders (2026-12-02): "Fees owed" page for admin
+  (`/admin/finance/owed`) and bursar (`/bursar/owed`) with term, class, arm,
+  minimum-balance and student filters, per-class totals and guardian
+  contacts; reminders by email, WhatsApp or both with a preview of who is
+  left out and why. API `GET /api/finance/defaulters/` and
+  `POST /api/finance/defaulters/remind/` (`dry_run` for the preview).
+  Cooldown is per guardian, invoice and channel (`FEE_REMINDER_COOLDOWN_DAYS`,
+  default 7; failed sends don't count). The balance is read when the
+  message goes out and paid-off invoices are skipped. Each batch is in the
+  finance log. WhatsApp needs the new `kowe_fee_reminder` template approved
+  in WhatsApp Manager (text in `communications/whatsapp_templates.py`).
+  Not done: CSV export of the list (item 5)
+- Item 4, dashboard to-dos (2026-12-02): "To do for <term>" card at the top
+  of the admin dashboard, hidden when nothing is left. API
+  `GET /api/academics/todos/` (admin) checks: no current term or school-day
+  count; students not placed this term (leavers excluded); classes with
+  students but no form teacher or no subject teachers; results computed but
+  not published; classes with students but no class fees; students not
+  billed yet; no bank account or one awaiting approval; school profile
+  missing logo, address, phone or signature. Each item is tagged Needed /
+  Soon / Later and links to the page that fixes it. Computed on each
+  request, nothing stored
+- Item 5, CSV exports (2026-12-02): "Download CSV" on Students (admin),
+  Invoices, Payments and Fees owed (admin and bursar) and Results (admin,
+  one class: every component score, subject totals, average, position,
+  published, remarks). Endpoints `/api/academics/exports/students/`,
+  `/api/finance/exports/{invoices,payments,owed}/`,
+  `/api/assessment/exports/class-results/`; each reuses its page's filters
+  (the invoice, payment and fees-owed filters were moved into shared
+  helpers). Streamed, UTF-8 with BOM for Excel, text cells starting with
+  `= + - @` are prefixed with `'`. Every download is logged in
+  `DataExportLog`; finance ones also show in the finance log as "List
+  downloaded". Not done: collections by date range (needs item 10e), and
+  no screen yet to browse `DataExportLog`
+- Item 6, announcements to parents (2026-12-02): admin "Announcements" page
+  (`/admin/announcements`) to write a notice, pick whole school / one class
+  / one arm and deliver by parent app only, email, WhatsApp or both, with a
+  preview of who gets it and who is left out (no guardian, no account, no
+  phone), then a sent list with live delivery counts and failures per
+  notice. `Announcement` model (communications); recipients are guardians
+  with an account and a child actively placed in the audience for the
+  term, one message per guardian per channel through `NotificationLog`
+  (trigger `announcement`, so they also show on Notifications and can be
+  resent there). Parents see notices for their children's classes on Home
+  (latest 3) and at `/parent/announcements`. API:
+  `GET/POST /api/communications/announcements/` (`dry_run` for the
+  preview), `GET .../announcements/<id>/`, parent
+  `GET /api/communications/my-announcements/`. WhatsApp needs the new
+  `kowe_announcement` template approved in WhatsApp Manager; the message
+  goes in as one parameter (line breaks become spaces, cut at 1,024
+  characters). Not done: editing or withdrawing a sent notice, teachers
+  sending to their own class, attachments
+- Item 7, activity log (2026-12-02): admin "Activity log" page
+  (`/admin/activity`) with area, person, date-range filters, "Show older"
+  paging, and who / what / when / before → after, linking to the student,
+  invoice, staff, results or rollover page. API `GET /api/audit/activity/`
+  (admin) merges `assessment.AuditLog` (grades), `AttendanceAuditLog`,
+  `FinanceAuditLog`, `MembershipAuditLog` (staff, from item 1), the new
+  `academics.ActivityLog` (rollover / promotion runs, student imports,
+  results published / unpublished), announcements and `DataExportLog`
+  downloads. First-time score and attendance entries are hidden unless
+  "Include first-time marks" is ticked. Paging is a time cursor (`before`).
+- Item 8, school calendar (2026-12-02): `academics.CalendarEvent` (one day or
+  a range; public holiday / mid-term break / school closure / event). School
+  days = weekdays in the term minus weekdays covered by the first three
+  kinds; events keep school open. `Term.total_school_days` stays as an
+  override: when set it wins and the admin page shows both numbers with a
+  "Use the calendar count" button. Attendance can't be marked on a closed
+  day (API refuses; teacher page shows a notice), the register skips closed
+  days, and marks already on a day that later becomes closed drop out of
+  the percentage. Admin page `/admin/calendar`: term picker, school-day
+  figures, month grid (click a day to add, an entry to edit), list with
+  edit / remove. Parent page `/parent/calendar`: what's coming up plus the
+  months still ahead, linked from Home and More. API:
+  `GET /api/academics/calendar/?term=` and `/api/academics/calendar-events/`
+  (members read, admins write; changes go to the activity log). Not done:
+  repeating entries, importing public holidays, class-specific closures
+- Item 9, smaller fixes (2026-12-02):
+  - Payment account: "Request a change" (admin, with a reason) marks the
+    approved account as change-requested and emails platform admins; it
+    keeps settling fees meanwhile. Admin can withdraw. Platform Bank
+    accounts page has a "Change requested" filter and "Release for new
+    details", which removes the account so the school submits new ones
+    (online payment off until approved). New `FinanceAuditLog` actions;
+    API `POST/DELETE /api/finance/payment-account/change-request/`,
+    `POST /api/platform/payment-accounts/<schema>/release/`. Older accounts
+    without the last four digits say "Not on record".
+  - Students: add form moved to a modal; class / arm / "Not in a class"
+    filter, search on the server, 50 per page, and a Class column (current
+    term). The CSV download follows the filters.
+  - Notification log: banner when messages are queued over 10 minutes
+    (`GET /api/communications/notifications/stuck/`), rows flagged
+    "Waiting too long".
+  - Academics: tabs (Sessions / Terms / Classes & arms / Subjects) and
+    tables stack as cards on phones (`Table stack`). School-days help text
+    now points at the calendar; clearing the number in a term edit removes
+    the override.
+  - Fees overview (admin and bursar): "Overpaid invoices" list with total,
+    linking to each invoice (`overpaid_invoices` on the collections API).
+  - Bulk import reads Excel `.xlsx` (first sheet) as well as CSV, using
+    `openpyxl` (added to requirements.txt). Date cells become dates, whole
+    numbers lose ".0", and 10-digit phone numbers get their leading 0 back.
+    Old `.xls` files get a "save as .xlsx" message.
+- Items 10a–10c, discounts, invoice edits and unbilled fees (2026-12-02):
+  - Discounts (10a): `FeeAdjustment` per student and term (discount /
+    scholarship / waiver; percent or fixed; whole bill or one fee; reason).
+    An admin's entry is approved at once; a bursar's is a proposal that
+    emails admins and shows as a to-do. Approved adjustments become a
+    negative "Discount …" line on the invoice now, or when Generate runs.
+    Amounts are capped at the fee, and a total can never drop below what is
+    already paid. "Discounts" page for admin and bursar (term, status tabs,
+    student search, preview, approve / reject / remove / withdraw);
+    "Add discount" on each invoice opens it pre-filled. API
+    `/api/finance/adjustments/` (+ `approve/`, `reject/`, `remove/`) and
+    `GET /api/finance/students/?search=`.
+  - Invoice edits (10b): admin can cancel an invoice with no successful
+    payments (status `cancelled`, reason required; dropped from totals,
+    the dashboard, defaulters and the parent's list, kept for the trail;
+    pending online payments are superseded), remove a line, or add an
+    extra charge, each with a reason. Removed lines stay listed as
+    "Removed from this invoice", and Generate does not bill them again.
+    Receipts and emails skip removed lines. API
+    `POST /api/finance/invoices/<id>/cancel/`, `…/lines/`,
+    `…/lines/<line>/remove/`. Not done: bursar requests with admin approval
+    (bursars see a note that only an admin can change an invoice).
+  - Unbilled fees (10c): notice on the bursar dashboard and Fee structures
+    ("School Uniform: 51 students not billed — Generate now"), and the
+    admin to-do now lists each fee. API
+    `GET /api/finance/fee-structures/unbilled/`.
+  - Every change goes to the finance log with its own label.
+- Items 10d–10i, bursar tools (2026-12-02):
+  - Overpayments (10d): "Overpaid invoices" (any term) on the admin Fees page
+    and bursar dashboard, and "Resolve" on the invoice. Carry the extra to
+    another open invoice of the same student (a "Carried-over credit"
+    payment with its own receipt) or record a refund (cash, transfer or a
+    Paystack refund made in their dashboard). `OverpaymentResolution` takes
+    the amount off the source invoice's paid total, so nothing is counted
+    twice; a receipt whose overpayment was already moved can't be reversed.
+    Admin to-do when any are unresolved. API `GET /api/finance/overpayments/`,
+    `/api/finance/invoices/<id>/overpayment/` (+ `credit/`, `refund/`).
+  - Collections by date (10e): page for bursar and admin (today, yesterday,
+    this week or any range up to a year): cash / transfer / Paystack totals,
+    by who recorded them, by day, each payment, refunds paid out and "cash
+    that should be in the box". Print and CSV. Reversed receipts and
+    carried-over credits are left out. API
+    `GET /api/finance/reports/collections/?from=&to=[&export=csv]`.
+  - Student fees (10f): "Student fees" page and a search box on the bursar
+    dashboard and Invoices: any student by name or admission number, then
+    every invoice, payment and receipt across terms, totals and guardians'
+    phone numbers. Invoice pages link to it. API
+    `GET /api/finance/students/<id>/fees/`, `?all_terms=1` on student search.
+  - Earlier terms (10g): term picker on the collections overview and an
+    "Owed from earlier terms" card linking to Invoices filtered to that term
+    with a balance (`?balance=outstanding`, also a checkbox). API
+    `GET /api/finance/dashboard/arrears/?term=`.
+  - Receipts to parents (10h): the payment email now has the receipt PDF
+    attached, the receipt number and the balance left; WhatsApp shows the
+    receipt number next to the amount (the approved template is unchanged).
+    "Send to parent" on each successful payment resends it
+    (`POST /api/finance/payments/<id>/send-receipt/`).
+  - Smaller items (10i):
+    - Bursars "Request reversal" with a reason; admins are emailed, get a
+      to-do and a "Reversal requests" list on Payments (reverse or decline).
+      API `…/payments/<id>/reversal-request/`, `/api/finance/reversal-requests/`.
+    - Bursar 2FA: automated test walks enrolment and code sign-in with
+      `REQUIRE_ADMIN_2FA` on (`accounts/test_bursar_two_factor.py`); not yet
+      tried by hand in the browser.
+    - Staff without a name get a one-time "What should we call you?" prompt.
+    - Pending Paystack checkouts over an hour old are re-checked hourly by
+      Celery beat (`finance.recheck_pending_online_payments`, also
+      `manage.py recheck_pending_payments`). Beat runs with the worker:
+      `--beat` in docker-compose, `CELERY_BEAT=true` in scripts/start.sh
+      (set it on exactly one worker in production).
+  - Fixed on the way: the invoice CSV crashed on discount and charge lines.
+- Item 11, teacher (2026-12-03):
+  - Plain-English messages (11a): recompute, publish, report-card and 2FA
+    errors no longer name an HTTP method or URL ("Click Recompute on the
+    Broadsheet (teachers) or Results (admins) page first").
+  - Broadsheet (11b): one "Class" picker built from the teacher's own
+    subject and form classes, newest term first. The form teacher now sees
+    every subject in their class and can Recompute it (API scope widened);
+    other teachers still see only their subjects.
+  - Published lock (11c): the broadsheet payload has `is_published`; Mark
+    entry shows "Results for JSS1 A are published…" and read-only cells,
+    with no Submit button.
+  - Attendance dates (11d): the API refuses dates after today (Lagos time);
+    the date input runs from term start to the earlier of today and term
+    end, and says "Term hasn't started" before the first day.
+  - Class list (11e): "My class" (`/teacher/class`) with search and
+    tap-to-call guardian numbers; `GET /api/academics/my-class/?term=`,
+    form-teacher only, no fees.
+  - Home progress (11f): per subject "x of y" scored per component, status
+    (not started, in progress, all marks in, ready, published); per form
+    class the register today and remarks still to write.
+    `GET /api/assessment/my-progress/?term=`.
+  - Whole-class remarks (11g): every student on one screen with a
+    "still to write" filter, search and one save for changed rows.
+    `PATCH /api/assessment/results/remarks/bulk/` saves rows one by one
+    (200, 207 or 400 with a reason per row).
+  - Phones (11h): sticky name column on Mark entry, Broadsheet and the
+    register; under 640px Mark entry shows one card per student.
+  - Smaller items (11i): "Preview report card" per student on Remarks;
+    a month view of the register (A/L counts, "Check in" at 3 or more);
+    "Mark ready for review" on Mark entry (`MarksReady`,
+    `POST/DELETE /api/assessment/marks-ready/`), shown to admins as
+    "Teachers' sign-off" on Results; Enter moves down a column and pasting
+    a column (or block) from Excel fills the grid.
+- Item 12, parent (2026-12-03):
+  - Class on every page (12a): `academics/my-students` adds
+    `current_class`, `current_term`, `form_teacher` and `enrolled_terms`;
+    the chip and Students card read "JSS1 A · BUILD2-PROBE".
+  - Grades and class size (12b): school grading scale (`GradeBand`, default
+    WAEC-style A1–F9 when none is set), edited by admins at
+    `/admin/grading` (`GET/PUT /api/assessment/grading-scale/`, logged in
+    the activity log). Results show Grade, a per-component Breakdown,
+    "Position in class: 1st of 3" and a grade key; the report card PDF
+    shows the grade per subject and the same key.
+  - Report card file name (12c): `report-card-<adm>-<session>-<term>.pdf`
+    from both the API and the parent page.
+  - Part payments (12d): "Pay the full balance" or "Pay part now" with an
+    amount checked against the balance and "Balance after this payment".
+  - Home (12e): Fees (balance, Pay now, unconfirmed online payments),
+    latest published result, today's register and form teacher, notices.
+  - Past terms (12f): term picker on Results and Attendance (enrolled
+    terms, newest first; hidden with only one term).
+  - Account (12g): `/parent/account` (from More and the avatar) with name,
+    WhatsApp number (`GET/PATCH /api/academics/my-contact/`, number
+    checked), Email/WhatsApp message switches (`Guardian.notify_email`,
+    `notify_whatsapp`, respected by both senders and by fee reminders,
+    which count "opted out"), and change password.
+  - Smaller items (12h): school contacts and each child's form teacher on
+    More; the selected child is remembered; Fees has "Only <child>" /
+    "All children"; invoice status uses the bursar labels.
+- Item 13, transcripts (2026-12-03):
+  - Transcript PDF (13a): `assessment/transcripts.py` builds it from
+    published terms only, grouped by session: each subject's 1st/2nd/3rd
+    term totals, the year average of assessed terms and its grade, each
+    term's average and position, and the session average. A4 WeasyPrint
+    template `assessment/transcript.html` with the school header, principal
+    signature, grade key, code and QR (`segno`, added to requirements).
+  - Requests (13b): `TranscriptRequest` (one waiting request per child).
+    Parents ask from Results ("Request a transcript": purpose, optional
+    recipient). Admins see requests waiting first, with published-term count
+    and fees owed as a warning, then Preview, Issue or Decline (with reason).
+    The parent gets an email (`transcript_issued` / `transcript_declined`,
+    respecting 12g), and the activity log records issue, decline and revoke.
+  - Issued and verification (13c): `IssuedTranscript` keeps a frozen copy
+    (`data`) and an 8-character code shown as `KWE-ABCD-2345`. Public
+    `GET /api/assessment/transcripts/verify/<code>/` (no login, 30/min per
+    IP) answers valid, revoked or not found, never scores or the revoke
+    reason. Tenant page `/verify` and `/verify/<code>`. Admins can revoke.
+  - Screens (13d): admin "Transcripts" (`/admin/transcripts`, Requests and
+    Issued tabs); "Transcripts" card on the student profile (Preview, Issue
+    transcript for walk-ins and former students, Download); parent
+    "Transcript" card on Results with status and Download.
+  - Not done: WhatsApp messages for transcripts (email only), fees for
+    transcripts, requests without a parent account.
+- Item 14, timetable (2026-12-03):
+  - Bell times (14a): `BellSchedule` and `BellPeriod` (lesson or break,
+    Monday to Friday); `ClassLevel.bell_schedule`, and every school starts
+    with "School day" (8 lessons, break, lunch) via migration
+    `academics.0015`. Admin `/admin/timetable/bells`: edit periods (no
+    overlaps; a period with lessons can't be removed or become a break), add
+    schedules, choose each level's schedule (blocked while the level has
+    lessons this term or later). API `/api/academics/bell-schedules/`.
+  - Grid and checks (14b): `TimetableSlot` (term, arm, weekday, period,
+    subject; teacher read from Assignments). `/admin/timetable`: click a slot,
+    pick a subject. Blocked with a plain reason: no teacher assigned, a
+    break, another class's bell times, or a teacher clash by real clock
+    times ("… teaches JSS1 A Mathematics 08:00–08:40 on Monday."). Warned:
+    clashes from later assignment changes (red cells), lessons a week vs
+    `SubjectPeriodTarget`, more than 6 lessons a day. A Teachers view shows
+    lessons per day per teacher and each teacher's week.
+  - Copy forward (14c): "Copy all classes / this class from <last term>" on an
+    empty grid (`POST /api/academics/timetable/copy/`), listing what was
+    skipped and why; the term rollover copies it too ("Timetable" checkbox,
+    on by default).
+  - Views (14d): teacher "My timetable" and "Today's lessons" on Home;
+    parent "Timetable" (More; one day at a time on phones) and "Today's
+    lessons" on Home. Teachers see only classes they teach and their own
+    week; parents only their child's class.
+  - PDFs (14e): A4 landscape per class, per teacher, and all classes in one
+    file (`GET /api/academics/timetable/pdf/`).
 
 ---
 
@@ -50,9 +345,11 @@ Not part of the backlog; listed so nothing here is re-done:
 | 7 | Activity log | M | Audit tables already exist |
 | 8 | School calendar | M–L | Fixes attendance percentages |
 | 9 | Smaller fixes on existing pages | S each | Polish |
-| 10 | Bursar and finance | S–M each | From the bursar walkthrough; 10a–10c first |
-| 11 | Teacher | S–M each | From the teacher walkthrough; 11a–11d first (small fixes) |
-| 12 | Parent | S–M each | From the parent walkthrough; 12a–12c first (small fixes) |
+| 10 | Bursar and finance | S–M each | Done (2026-12-02) |
+| 11 | Teacher | S–M each | Done (2026-12-03) |
+| 12 | Parent | S–M each | Done (2026-12-03) |
+| 13 | Transcripts | L | Done (2026-12-03) |
+| 14 | Timetable | L | Done (2026-12-03) |
 | — | Later candidates | L | Hold until a pilot school is live |
 
 ---
@@ -634,13 +931,203 @@ WhatsApp or email messages off.
 
 ---
 
+## 13. Transcripts
+
+**Why.** Transcripts take weeks today: the school copies every report card
+by hand for a university, a new school or a visa application. This is the
+transcript-delay problem from the research. Every term's subject totals are
+already stored (`TermResult`, `TermResultSummary`), so the transcript is
+built from data, not typed.
+
+Decided (2026-12-03): parents and admins request; per session, term scores
+plus the year average; fees owed are a warning, not a block; each issued
+transcript carries a code and QR checked on a public page.
+
+### 13a. Transcript data and PDF
+
+**Scope.** `assessment/transcripts.py` builds the transcript for a student
+from **published** terms only, grouped by session, oldest first:
+- Per session: class (from the enrollment), and per subject the 1st, 2nd and
+  3rd term totals ("—" when not taken or not assessed), the year average of
+  the assessed terms, and its grade from the school's grading scale (12b).
+- Per term: overall average and position ("1st of 32").
+- Header: school name, logo, address (item 2), student name, admission
+  number, date of birth, gender, dates of first and last enrollment.
+- Footer: issue date, principal's name and signature line (Kalam), the
+  verification code (JetBrains Mono) and a QR code to the verify page, the
+  grade key, "Only published terms are shown."
+- WeasyPrint template `assessment/transcript.html`, A4 portrait, one session
+  per block, page breaks between blocks when needed. QR from a small library
+  (`segno`, pure Python, no Pillow needed for SVG).
+
+**Done when.** A student with three sessions renders a correct PDF, an
+unpublished term is left out, and a subject taken in only two terms
+averages over those two.
+
+### 13b. Requests and approval
+
+**Scope.** Model `TranscriptRequest` (tenant schema): student, requested_by
+(user), purpose (free text, e.g. "University of Lagos admission"),
+recipient (optional free text), status (`pending`, `issued`, `declined`),
+decided_by, decided_at, decline_reason, created_at.
+
+- Parent: `POST /api/assessment/transcripts/requests/` for a linked child;
+  one open request per child at a time. List their own requests.
+- Admin: list all requests (pending first), with the student's fee balance
+  across all terms ("Owes ₦45,000" warning, not a block); **Issue** or
+  **Decline** with a reason. Admins can also issue directly for any student,
+  including withdrawn and graduated ones, with no parent request.
+- Issuing creates an `IssuedTranscript` (13c) and notifies the parent by
+  email/WhatsApp (respecting 12g preferences); declining notifies with the
+  reason. Both go in the activity log.
+- Bursars and teachers have no access.
+
+**Done when.** A parent requests, the admin sees the fee warning and issues,
+the parent downloads the PDF; a declined request shows the reason.
+
+### 13c. Issued transcripts and verification
+
+**Scope.** Model `IssuedTranscript`: request (nullable for direct issues),
+student, code (unique, 8 characters, unambiguous alphabet, shown as
+`KWE-7H3K-Q9MD`), sessions covered (text, e.g. "2024/2025–2026/2027"),
+issued_by, issued_at, revoked_at, revoke_reason, and a stored snapshot of
+the transcript data (JSON) so later grade changes do not alter an issued
+transcript. The PDF is re-rendered from the snapshot on download.
+
+- Public `GET /api/assessment/transcripts/verify/<code>/` (no login; tenant
+  from `X-Tenant-Slug` as everywhere): returns school name, student name,
+  admission number, sessions covered, issue date and valid/revoked. Never
+  scores. Throttled (e.g. 30/min per IP) and the same "not found" answer for
+  bad codes.
+- Tenant app public page `/verify/<code>` (and `/verify` with a code box),
+  Paper Brutalism high-intensity like auth pages: "Valid transcript" or
+  "This transcript was revoked on …" or "No transcript with that code".
+- Admin can **Revoke** an issued transcript with a reason.
+
+**Done when.** The QR on a printed transcript opens the verify page and shows
+"Valid"; after revoking it shows "Revoked"; a made-up code shows "not found"
+and returns no student data.
+
+### 13d. Screens
+
+- **Admin:** "Transcripts" in the nav (`/admin/transcripts`): Requests tab
+  (pending first, fee warning, Preview PDF, Issue, Decline) and Issued tab
+  (code, student, date, Download, Revoke). "Issue transcript" on the student
+  profile page.
+- **Parent:** on Results, "Request a transcript" (purpose, optional
+  recipient); a list of their requests with status and Download when issued.
+- Notifications: new templates `transcript_issued` and `transcript_declined`
+  (email now; WhatsApp template names to submit to Meta listed in the
+  closing note).
+
+**Not in this item:** charging a fee for transcripts, requests from former
+students without a parent account, sending the PDF straight to a
+university.
+
+---
+
+## 14. Timetable
+
+**Why.** Schools build the timetable on paper or in Excel, and clashes (one
+teacher in two rooms at once) are found on Monday morning. Teachers and
+parents ask the office for copies. Each term already records which teacher
+takes which subject in each class (`ClassSubjectAssignment`), so a slot only
+needs a subject; the teacher comes from that.
+
+Decided (2026-12-03): bell times per class level; a timetable per term,
+copied forward; clashes blocked, load problems warned; teachers see their
+week, parents see their child's class, and both print as PDF.
+
+### 14a. Bell schedules per class level
+
+**Scope.** `BellSchedule` (name, e.g. "Junior secondary") with ordered
+`BellPeriod` rows: label ("1st", "Break", "Assembly"), start and end time,
+and kind (`lesson` or `break`). Days are Monday to Friday, the same periods
+each day. Each class level points to one schedule (`ClassLevel.bell_schedule`,
+nullable). A new school gets one schedule, "School day", for every level.
+
+- Admin page `/admin/timetable/bells`: create schedules, add, reorder, edit
+  and remove periods, choose which class levels use each one.
+- Checks: start before end; periods in a schedule don't overlap. A period
+  that has lessons placed in any term can't be removed (say how many), and
+  changing its times warns that every term's timetable moves with it.
+
+**Done when.** JSS and SSS can run different bell times, and every class
+level shows which schedule it follows.
+
+### 14b. Timetable grid and clash checks
+
+**Scope.** `TimetableSlot` (tenant schema): term, class level, arm, weekday
+(1–5), bell period, subject. Unique per (term, arm, weekday, period). The
+teacher is read from `ClassSubjectAssignment` at display time, so changing an
+assignment updates the timetable.
+
+- Admin page `/admin/timetable`: pick term and class (arm). Grid of weekdays
+  by the class level's periods (break rows shaded, not editable). Click a
+  cell, pick a subject from those assigned to this class this term (subject
+  and teacher shown), or clear it.
+- **Blocked** (400 with a plain reason): the subject has no teacher assigned
+  for this class this term; the teacher already teaches another class at an
+  overlapping time that day ("Mr Eze teaches JSS2 B Mathematics 9:20–10:00
+  on Tuesday"). Overlap uses real times, so it works across different bell
+  schedules. Teachers' assignment changes that create a clash later are
+  shown on the grid in red (not blocked retroactively).
+- **Warned** (shown beside the grid): a subject's periods per week against
+  its target (`SubjectPeriodTarget`: class level, subject, periods per week,
+  set on the same page); a teacher with more than 6 lessons in one day.
+- A "Teachers" view of the same term: each teacher's week, to spot gaps and
+  overloads.
+
+**Done when.** The admin builds a full week for a class; placing a teacher
+in two places at once is refused with who and where; per-subject counts and
+targets show.
+
+### 14c. Copy forward
+
+**Scope.** "Copy from last term" on an empty term's grid (all classes at
+once, or one class); slots whose subject has no teacher in the new term are
+skipped and listed. The term rollover (`academics/rollover.py`, which already
+copies subject assignments) copies the timetable too, as a checkbox on the
+rollover page, default on.
+
+**Done when.** A new term starts with last term's timetable in two clicks,
+and anything that couldn't be copied is named.
+
+### 14d. Teacher and parent views
+
+- Teacher: "My timetable" (`/teacher/timetable`), their week across all
+  classes, today's column highlighted; "Today" on the teacher Home page
+  lists the day's lessons with class and time.
+- Parent: "Timetable" for the selected child's class this term
+  (`/parent/timetable`, in More and the bottom bar on phones if space
+  allows); today's lessons on parent Home.
+- API: `GET /api/academics/timetable/?term=&arm=` (admin; teacher for a class
+  they teach or form-teach; parent for a linked child's class),
+  `GET /api/academics/timetable/teacher/?term=` (the teacher's own, or any
+  teacher for admins).
+
+**Done when.** A teacher sees only their week; a parent sees only their
+child's class; nobody else's timetable is reachable by changing an id.
+
+### 14e. Printable PDFs
+
+**Scope.** A4 landscape WeasyPrint PDF: one per class ("JSS1 A timetable,
+2026/2027 2nd term") and one per teacher, with the school header. Admin can
+download all classes as one PDF (a page per class) for the notice board.
+Teachers download their own; parents their child's class.
+
+**Done when.** Each PDF fits one page for an 8-period day.
+
+**Not in this item:** automatic timetable generation, rooms and room clashes,
+different periods on different weekdays (e.g. short Friday), substitutions
+and cover for absent teachers.
+
+---
+
 ## Later candidates
 
 Hold until a pilot school is using the app (the "narrow wedge" principle):
 
-- **Transcripts:** multi-year academic transcripts as PDF, with a request and
-  approval flow (the transcript-delay problem from the research).
-- **Timetable:** periods, subjects and teachers per arm, with clash checks.
 - **Student ID cards:** printable cards with photo and admission number.
 
 ---

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { ExportButton } from "@/components/exports/ExportButton";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
   Button,
@@ -29,6 +30,7 @@ import {
   type GuardianRelationship,
   type Student,
   type StudentGuardianLinkNested,
+  type StudentListParams,
 } from "@/lib/api/academics";
 import { formatApiError } from "@/lib/api/errors";
 
@@ -50,12 +52,44 @@ function relationshipLabel(value?: string) {
   return RELATIONSHIPS.find((r) => r.value === value)?.label ?? value ?? "Guardian";
 }
 
+const PAGE_SIZE = 50;
+const UNPLACED = "__unplaced";
+
 export default function AdminStudentsPage() {
   const qc = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+  const [armFilter, setArmFilter] = useState("");
+  const [pageNo, setPageNo] = useState(1);
+  const [adding, setAdding] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+  useEffect(() => setPageNo(1), [debouncedSearch, classFilter, armFilter]);
+
+  const levels = useQuery({ queryKey: ["academics", "class-levels"], queryFn: academicsApi.classLevels.list });
+  const arms = useQuery({ queryKey: ["academics", "arms"], queryFn: academicsApi.arms.list });
+  const armsForClass = (arms.data ?? []).filter((a) => a.class_level === classFilter);
+
+  const listParams: StudentListParams = {
+    search: debouncedSearch,
+    ...(classFilter === UNPLACED
+      ? { placement: "unplaced" as const }
+      : { class_level: classFilter, arm: armFilter }),
+    page: pageNo,
+    page_size: PAGE_SIZE,
+  };
   const students = useQuery({
-    queryKey: ["academics", "students"],
-    queryFn: () => academicsApi.students.list(),
+    queryKey: ["academics", "students", "page", listParams],
+    queryFn: () => academicsApi.students.page(listParams),
+    placeholderData: keepPreviousData,
   });
+  const rows = students.data?.results ?? [];
+  const total = students.data?.count ?? 0;
+  const filtering = Boolean(debouncedSearch || classFilter);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [dob, setDob] = useState("2015-04-12");
@@ -78,7 +112,6 @@ export default function AdminStudentsPage() {
   const [editAdmissionDate, setEditAdmissionDate] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Student | null>(null);
-  const [search, setSearch] = useState("");
 
   async function copyCode(code: string, key: string) {
     try {
@@ -129,6 +162,7 @@ export default function AdminStudentsPage() {
       setCreated(student);
       setCopiedKey(null);
       setSelectedId(student.id);
+      setAdding(false);
       invalidateStudents();
     },
     onError: (err) => {
@@ -207,14 +241,64 @@ export default function AdminStudentsPage() {
         title="Students"
         description="Admission numbers, parent contacts, and linking codes. Open a student for their full record."
         actions={
-          <Link href="/admin/students/import">
-            <Button size="sm" variant="secondary">Import from CSV</Button>
-          </Link>
+          <div className="flex flex-wrap items-start gap-2">
+            <Button size="sm" onClick={() => { setError(null); setAdding(true); }}>
+              Add student
+            </Button>
+            <Link href="/admin/students/import">
+              <Button size="sm" variant="secondary">Import from Excel / CSV</Button>
+            </Link>
+            <ExportButton
+              kind="students"
+              name="students"
+              params={{
+                search: debouncedSearch,
+                ...(classFilter && classFilter !== UNPLACED ? { class_level: classFilter } : {}),
+                ...(armFilter ? { arm: armFilter } : {}),
+              }}
+            />
+          </div>
         }
       />
       {error ? <p className="text-sm text-danger">{error}</p> : null}
-      <Card>
-        <CardBody className="grid gap-3 sm:grid-cols-4">
+      {created?.linking_code ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-success px-4 py-3">
+              <p className="text-sm text-ink/80">
+                Linking code for {studentName(created) || "this student"}. The parent enters it at{" "}
+                <span style={{ fontFamily: "var(--font-mono)" }}>/link-student</span>.
+              </p>
+              <span className="text-lg tracking-wide" style={{ fontFamily: "var(--font-mono)" }}>
+                {created.linking_code}
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void copyCode(created.linking_code!, "created")}
+              >
+                {copiedKey === "created" ? "Copied" : "Copy"}
+              </Button>
+            </div>
+          ) : null}
+      <Modal
+        open={adding}
+        onClose={() => !create.isPending && setAdding(false)}
+        title="Add a student"
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setAdding(false)} disabled={create.isPending}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              disabled={create.isPending || !firstName || !lastName || !admission}
+              onClick={() => create.mutate()}
+            >
+              {create.isPending ? "Adding…" : "Add student"}
+            </Button>
+          </>
+        }
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="fn">First name</Label>
             <Input id="fn" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
@@ -280,54 +364,75 @@ export default function AdminStudentsPage() {
               ))}
             </Select>
           </div>
-          <div className="flex items-end">
-            <Button
-              size="sm"
-              disabled={create.isPending || !firstName || !lastName || !admission}
-              onClick={() => create.mutate()}
-            >
-              Add student
-            </Button>
+          {error ? <p className="text-sm text-danger sm:col-span-2">{error}</p> : null}
+          <p className="text-xs text-ink/60 sm:col-span-2">
+            A linking code for the parent is made when you add the student.
+          </p>
+        </div>
+      </Modal>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-[14rem] flex-1 sm:max-w-sm">
+          <Label htmlFor="st-search">Search</Label>
+          <Input
+            id="st-search"
+            placeholder="Name or admission number"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <div>
+          <Label htmlFor="st-class">Class this term</Label>
+          <Select
+            id="st-class"
+            value={classFilter}
+            onChange={(e) => {
+              setClassFilter(e.target.value);
+              setArmFilter("");
+            }}
+          >
+            <option value="">All students</option>
+            {(levels.data ?? []).map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+            <option value={UNPLACED}>Not in a class</option>
+          </Select>
+        </div>
+        {classFilter && classFilter !== UNPLACED && armsForClass.length > 0 ? (
+          <div>
+            <Label htmlFor="st-arm">Arm</Label>
+            <Select id="st-arm" value={armFilter} onChange={(e) => setArmFilter(e.target.value)}>
+              <option value="">All arms</option>
+              {armsForClass.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </Select>
           </div>
-          {created?.linking_code ? (
-            <div className="flex flex-wrap items-center gap-3 border-t border-ink/15 pt-3 sm:col-span-4">
-              <p className="text-sm text-ink/80">
-                Linking code for {studentName(created) || "this student"}. The parent enters it at{" "}
-                <span style={{ fontFamily: "var(--font-mono)" }}>/link-student</span>.
-              </p>
-              <span className="text-lg tracking-wide" style={{ fontFamily: "var(--font-mono)" }}>
-                {created.linking_code}
-              </span>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void copyCode(created.linking_code!, "created")}
-              >
-                {copiedKey === "created" ? "Copied" : "Copy"}
-              </Button>
-            </div>
-          ) : null}
-        </CardBody>
-      </Card>
-      {(students.data?.length ?? 0) > 0 ? (
-        <Input
-          aria-label="Search students"
-          placeholder="Search name or admission number"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="sm:max-w-sm"
-        />
-      ) : null}
+        ) : null}
+        <p className="pb-2 text-sm text-ink/70" aria-live="polite">
+          {students.isFetching && !students.isLoading ? "Updating…" : `${total} ${total === 1 ? "student" : "students"}`}
+        </p>
+      </div>
       <Card>
         <CardBody className="p-0">
           {students.isLoading ? (
             <p className="p-4 text-sm text-ink/70">Loading…</p>
-          ) : (students.data?.length ?? 0) === 0 ? (
+          ) : total === 0 ? (
             <div className="p-4">
-              <EmptyState
-                headline="No students yet"
-                body="Add a student above. A linking code is issued automatically for the parent."
-              />
+              {filtering ? (
+                <EmptyState
+                  headline="No students match"
+                  body="Try another name, class or arm."
+                />
+              ) : (
+                <EmptyState
+                  headline="No students yet"
+                  body="Use Add student or Import from Excel / CSV. A linking code is issued automatically for the parent."
+                />
+              )}
             </div>
           ) : (
             <Table>
@@ -335,21 +440,13 @@ export default function AdminStudentsPage() {
                 <TR>
                   <TH>Name</TH>
                   <TH>Admission</TH>
+                  <TH>Class</TH>
                   <TH>Linking code</TH>
                   <TH>Actions</TH>
                 </TR>
               </THead>
               <TBody>
-                {(students.data ?? [])
-                  .filter((s) => {
-                    const q = search.trim().toLowerCase();
-                    return (
-                      !q ||
-                      studentName(s).toLowerCase().includes(q) ||
-                      (s.admission_number ?? "").toLowerCase().includes(q)
-                    );
-                  })
-                  .map((s) => (
+                {rows.map((s) => (
                   <TR
                     key={s.id}
                     className={selectedId === s.id ? "bg-ink/[0.06]" : undefined}
@@ -361,6 +458,13 @@ export default function AdminStudentsPage() {
                     </TD>
                     <TD style={{ fontFamily: "var(--font-mono)" }}>
                       {s.admission_number ?? "—"}
+                    </TD>
+                    <TD className="whitespace-nowrap">
+                      {s.class_level_name ? (
+                        `${s.class_level_name} ${s.arm_name ?? ""}`.trim()
+                      ) : (
+                        <span className="text-ink/55">Not placed</span>
+                      )}
                     </TD>
                     <TD>
                       {s.linking_code ? (
@@ -422,6 +526,29 @@ export default function AdminStudentsPage() {
           )}
         </CardBody>
       </Card>
+      {pages > 1 ? (
+        <nav className="flex items-center justify-between gap-3 text-sm" aria-label="Student pages">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={pageNo <= 1 || students.isFetching}
+            onClick={() => setPageNo((n) => n - 1)}
+          >
+            Previous
+          </Button>
+          <span>
+            Page {pageNo} of {pages}
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={pageNo >= pages || students.isFetching}
+            onClick={() => setPageNo((n) => n + 1)}
+          >
+            Next
+          </Button>
+        </nav>
+      ) : null}
       <Modal
         open={Boolean(editing)}
         onClose={closeEdit}
@@ -528,10 +655,11 @@ export default function AdminStudentsPage() {
         <StudentGuardiansPanel
           studentId={selectedId}
           studentName={studentName(
-            students.data?.find((s) => s.id === selectedId) ?? {},
+            rows.find((s) => s.id === selectedId) ?? (created?.id === selectedId ? created : {}),
           )}
           linkingCode={
-            students.data?.find((s) => s.id === selectedId)?.linking_code ?? null
+            rows.find((s) => s.id === selectedId)?.linking_code ??
+            (created?.id === selectedId ? created.linking_code ?? null : null)
           }
           onCopyCode={(code) => void copyCode(code, `${selectedId}-panel`)}
           copied={copiedKey === `${selectedId}-panel`}

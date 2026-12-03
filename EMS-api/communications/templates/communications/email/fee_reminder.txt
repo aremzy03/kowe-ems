@@ -1,0 +1,14 @@
+{% if greeting_name %}Hello {{ greeting_name }},{% else %}Hello,{% endif %}
+
+This is a reminder that {{ student_name }} has an outstanding fee balance for {{ term_label }} at {{ school_name }}.
+
+Balance due: {{ balance_due }} (invoice total {{ invoice_total }})
+
+Pay online from the parent portal, or at the school's bursary:
+{{ portal_url }}
+
+If you have already paid, please ignore this message.
+
+{% if school_contact_line %}
+{{ school_name }} · {{ school_contact_line }}
+{% endif %}

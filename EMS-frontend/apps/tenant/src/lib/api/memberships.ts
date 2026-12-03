@@ -17,6 +17,8 @@ export type SchoolMembership = {
   role: MembershipRole;
   is_active: boolean;
   joined_at: string;
+  /** Has a confirmed authenticator app (two-factor sign-in). */
+  has_two_factor: boolean;
 };
 
 export type StaffInvite = {
@@ -66,6 +68,13 @@ export const membershipsApi = {
       apiFetch<SchoolMembership>(`/api/memberships/members/${id}/`, {
         method: "PATCH",
         body,
+        auth: true,
+      }),
+    /** Admin only, not yourself: they set up two-factor again at next sign-in. */
+    resetTwoFactor: (id: string) =>
+      apiFetch<{ detail: string }>(`/api/memberships/members/${id}/reset-2fa/`, {
+        method: "POST",
+        body: {},
         auth: true,
       }),
     deactivate: (id: string) =>

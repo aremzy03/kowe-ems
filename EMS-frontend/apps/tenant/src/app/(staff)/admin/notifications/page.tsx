@@ -45,12 +45,16 @@ const TRIGGER_LABEL: Record<NotificationTrigger, string> = {
   invoice_generated: "Invoice generated",
   payment_confirmed: "Payment confirmed",
   result_published: "Result published",
+  fee_reminder: "Fee reminder",
+  announcement: "Announcement",
 };
 
 const RELATED_KIND: Record<NotificationTrigger, string> = {
   invoice_generated: "Invoice",
   payment_confirmed: "Payment",
   result_published: "Result",
+  fee_reminder: "Invoice",
+  announcement: "Announcement",
 };
 
 function statusVariant(status: NotificationStatus): BadgeVariant {
@@ -119,6 +123,16 @@ export default function AdminNotificationsPage() {
     enabled: listParams !== null,
   });
 
+  const stuck = useQuery({
+    queryKey: ["communications", "notifications", "stuck"],
+    queryFn: () => communicationsApi.notifications.stuck(),
+    refetchInterval: 60_000,
+  });
+  const stuckMinutes = stuck.data?.stuck_after_minutes ?? 10;
+  const [now] = useState(() => Date.now());
+  const isStuck = (log: NotificationLog) =>
+    log.status === "queued" && now - new Date(log.created_at).getTime() > stuckMinutes * 60_000;
+
   const resend = useMutation({
     mutationFn: (id: string) => communicationsApi.notifications.resend(id),
     onMutate: () => setPageError(null),
@@ -153,6 +167,28 @@ export default function AdminNotificationsPage() {
       />
 
       {pageError ? <p className="text-sm text-danger">{pageError}</p> : null}
+
+      {stuck.data && stuck.data.count > 0 ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-warning px-4 py-3 text-sm"
+        >
+          <p className="flex-1">
+            <strong>
+              {stuck.data.count} {stuck.data.count === 1 ? "message has" : "messages have"} been
+              waiting to send for over {stuckMinutes} minutes
+            </strong>
+            {stuck.data.oldest ? ` (oldest from ${formatWhen(stuck.data.oldest)})` : ""}. Delivery may
+            be stuck: the background sender might be down. Tell whoever runs your Kowe server; the
+            messages go out once it is running again.
+          </p>
+          {status !== "queued" ? (
+            <Button size="sm" variant="secondary" onClick={() => setStatus("queued")}>
+              Show queued
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       <Card>
         <CardBody className="flex flex-wrap items-end gap-3">
@@ -192,6 +228,8 @@ export default function AdminNotificationsPage() {
               <option value="invoice_generated">Invoice generated</option>
               <option value="payment_confirmed">Payment confirmed</option>
               <option value="result_published">Result published</option>
+              <option value="fee_reminder">Fee reminder</option>
+              <option value="announcement">Announcement</option>
             </Select>
           </div>
           <div className="min-w-[9rem] flex-1">
@@ -286,6 +324,11 @@ export default function AdminNotificationsPage() {
                         <Badge variant={statusVariant(log.status)}>
                           {STATUS_LABEL[log.status] ?? log.status}
                         </Badge>
+                        {isStuck(log) ? (
+                          <span className="mt-1 block text-xs font-semibold text-accent-2-ink">
+                            Waiting too long
+                          </span>
+                        ) : null}
                       </TD>
                       <TD className="text-sm">
                         {CHANNEL_LABEL[log.channel] ?? log.channel}

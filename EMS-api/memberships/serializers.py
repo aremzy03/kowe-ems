@@ -52,6 +52,9 @@ class SchoolMembershipSerializer(serializers.ModelSerializer):
         source='user.last_name', required=False, allow_blank=True, max_length=150,
     )
 
+    # Annotated on the viewset queryset (confirmed TOTP device on the user).
+    has_two_factor = serializers.BooleanField(read_only=True, default=False)
+
     class Meta:
         model = SchoolMembership
         fields = (
@@ -63,12 +66,14 @@ class SchoolMembershipSerializer(serializers.ModelSerializer):
             'role',
             'is_active',
             'joined_at',
+            'has_two_factor',
         )
         read_only_fields = (
             'id',
             'user',
             'email',
             'joined_at',
+            'has_two_factor',
         )
 
     def validate(self, attrs):

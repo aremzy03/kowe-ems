@@ -4,6 +4,7 @@ from platform_admin.views import (
     PlatformPaymentAccountApproveView,
     PlatformPaymentAccountListView,
     PlatformPaymentAccountRejectView,
+    PlatformPaymentAccountReleaseView,
     PlatformRevenueOverviewView,
     PlatformTenantAdminInviteView,
     PlatformTenantChangeAddressView,
@@ -28,6 +29,11 @@ urlpatterns = [
         'payment-accounts/<str:schema_name>/reject/',
         PlatformPaymentAccountRejectView.as_view(),
         name='platform-payment-account-reject',
+    ),
+    path(
+        'payment-accounts/<str:schema_name>/release/',
+        PlatformPaymentAccountReleaseView.as_view(),
+        name='platform-payment-account-release',
     ),
     path(
         'revenue/',

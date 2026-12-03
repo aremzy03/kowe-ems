@@ -1,5 +1,5 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Exists, OuterRef, Prefetch, ProtectedError
+from django.db.models import Exists, F, OuterRef, Prefetch, ProtectedError
 from rest_framework import status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -61,7 +61,7 @@ def _invoice_payments_prefetch():
         queryset=Payment.objects.select_related(
             'initiated_by',
             'recorded_by',
-        ).order_by('-created_at'),
+        ).prefetch_related('reversal_requests__requested_by').order_by('-created_at'),
     )
 
 
@@ -72,7 +72,10 @@ def _staff_invoice_queryset(*, with_payments=False):
         .annotate(amount_paid_total=paid_amount_annotation())
     )
     if with_payments:
-        qs = qs.prefetch_related(_invoice_payments_prefetch())
+        qs = qs.prefetch_related(
+            _invoice_payments_prefetch(),
+            'line_items__added_by', 'line_items__removed_by',
+        ).select_related('cancelled_by')
     return qs
 
 
@@ -84,7 +87,42 @@ def _staff_payment_queryset():
         'invoice__term__session',
         'initiated_by',
         'recorded_by',
-    ).order_by('-created_at')
+    ).prefetch_related('reversal_requests__requested_by').order_by('-created_at')
+
+
+class PaymentAccountChangeRequestView(APIView):
+    """
+    POST   /api/finance/payment-account/change-request/  {reason}  ask to change bank details
+    DELETE /api/finance/payment-account/change-request/            withdraw the request
+
+    School admin only. The approved account keeps working until the
+    platform team releases it; then the school submits new details.
+    """
+
+    permission_classes = [IsSchoolAdmin]
+
+    def post(self, request):
+        from finance.services import PaymentAccountChangeError, request_payment_account_change
+
+        reason = str(request.data.get('reason') or '').strip()
+        if not reason:
+            return Response({'reason': ['Say why the account needs to change.']}, status=400)
+        if len(reason) > 500:
+            return Response({'reason': ['Keep it under 500 characters.']}, status=400)
+        try:
+            account = request_payment_account_change(requested_by=request.user, note=reason)
+        except PaymentAccountChangeError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(SchoolPaymentAccountSerializer(account).data)
+
+    def delete(self, request):
+        from finance.services import PaymentAccountChangeError, withdraw_payment_account_change
+
+        try:
+            account = withdraw_payment_account_change(withdrawn_by=request.user)
+        except PaymentAccountChangeError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(SchoolPaymentAccountSerializer(account).data)
 
 
 class SchoolPaymentAccountView(APIView):
@@ -134,7 +172,7 @@ class SchoolPaymentAccountView(APIView):
                 {
                     'detail': (
                         'A payment account already exists for this school. '
-                        'Contact platform support to change bank details.'
+                        'Use "Request a change" to change bank details.'
                     )
                 },
                 status=status.HTTP_409_CONFLICT,
@@ -321,44 +359,60 @@ class StaffInvoiceListView(APIView):
     permission_classes = [IsAdminOrBursar]
 
     def get(self, request):
-        from academics.models import ClassLevel, Term
-
-        qs = _staff_invoice_queryset()
-
-        term_id = (request.query_params.get('term') or '').strip()
-        if term_id:
-            try:
-                term = Term.objects.get(pk=term_id)
-            except (Term.DoesNotExist, ValueError, DjangoValidationError):
-                return Response(
-                    {'detail': 'Term not found.'},
-                    status=status.HTTP_404_NOT_FOUND,
-                )
-            qs = qs.filter(term=term)
-
-        class_level_id = (request.query_params.get('class_level') or '').strip()
-        if class_level_id:
-            from academics.models import Enrollment
-
-            try:
-                class_level = ClassLevel.objects.get(pk=class_level_id)
-            except (ClassLevel.DoesNotExist, ValueError, DjangoValidationError):
-                return Response(
-                    {'detail': 'Class level not found.'},
-                    status=status.HTTP_404_NOT_FOUND,
-                )
-            # Exists, not a join: a join would multiply amount_paid_total
-            # when a student has more than one matching enrollment row.
-            enrolled_here = Enrollment.objects.filter(
-                class_level=class_level,
-                student_id=OuterRef('student_id'),
-                term_id=OuterRef('term_id'),
-            )
-            qs = qs.filter(Exists(enrolled_here))
-
+        qs, error = filtered_staff_invoices(request)
+        if error is not None:
+            return error
         return paginate_list(
             request, qs.order_by('-created_at'), InvoiceSerializer, view=self,
         )
+
+
+def filtered_staff_invoices(request):
+    """
+    Staff invoice queryset narrowed by ``?term=`` and ``?class_level=``.
+
+    Returns ``(queryset, None)`` or ``(None, error_response)``. Shared by the
+    list and its CSV export so both show the same rows.
+    """
+    from academics.models import ClassLevel, Enrollment, Term
+
+    qs = _staff_invoice_queryset()
+
+    term_id = (request.query_params.get('term') or '').strip()
+    if term_id:
+        try:
+            term = Term.objects.get(pk=term_id)
+        except (Term.DoesNotExist, ValueError, DjangoValidationError):
+            return None, Response(
+                {'detail': 'Term not found.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        qs = qs.filter(term=term)
+
+    class_level_id = (request.query_params.get('class_level') or '').strip()
+    if class_level_id:
+        try:
+            class_level = ClassLevel.objects.get(pk=class_level_id)
+        except (ClassLevel.DoesNotExist, ValueError, DjangoValidationError):
+            return None, Response(
+                {'detail': 'Class level not found.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        # Exists, not a join: a join would multiply amount_paid_total
+        # when a student has more than one matching enrollment row.
+        enrolled_here = Enrollment.objects.filter(
+            class_level=class_level,
+            student_id=OuterRef('student_id'),
+            term_id=OuterRef('term_id'),
+        )
+        qs = qs.filter(Exists(enrolled_here))
+
+    # ?balance=outstanding — only invoices with something still to pay (arrears links).
+    if (request.query_params.get('balance') or '').strip() == 'outstanding':
+        qs = qs.exclude(status__in=[Invoice.Status.CANCELLED, Invoice.Status.PAID]).filter(
+            amount_paid_total__lt=F('total_amount'),
+        )
+    return qs, None
 
 
 class StaffInvoiceDetailView(APIView):
@@ -398,7 +452,7 @@ class MyInvoicesView(APIView):
     def get(self, request):
         qs = (
             filter_queryset_for_parent_student_access(
-                Invoice.objects.all(),
+                Invoice.objects.exclude(status=Invoice.Status.CANCELLED),
                 request.user,
                 student_field='student_id',
             )
@@ -779,42 +833,54 @@ class StaffPaymentListView(APIView):
     permission_classes = [IsAdminOrBursar]
 
     def get(self, request):
-        from academics.models import Term
-
-        qs = _staff_payment_queryset()
-
-        invoice_id = (request.query_params.get('invoice') or '').strip()
-        if invoice_id:
-            try:
-                invoice = Invoice.objects.get(pk=invoice_id)
-            except (Invoice.DoesNotExist, ValueError, DjangoValidationError):
-                return Response(
-                    {'detail': 'Invoice not found.'},
-                    status=status.HTTP_404_NOT_FOUND,
-                )
-            qs = qs.filter(invoice=invoice)
-
-        payment_status = (request.query_params.get('status') or '').strip()
-        if payment_status:
-            if payment_status not in Payment.Status.values:
-                return Response(
-                    {'detail': 'Invalid status.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            qs = qs.filter(status=payment_status)
-
-        term_id = (request.query_params.get('term') or '').strip()
-        if term_id:
-            try:
-                term = Term.objects.get(pk=term_id)
-            except (Term.DoesNotExist, ValueError, DjangoValidationError):
-                return Response(
-                    {'detail': 'Term not found.'},
-                    status=status.HTTP_404_NOT_FOUND,
-                )
-            qs = qs.filter(invoice__term=term)
-
+        qs, error = filtered_staff_payments(request)
+        if error is not None:
+            return error
         return paginate_list(request, qs, PaymentSerializer, view=self)
+
+
+def filtered_staff_payments(request):
+    """
+    Staff payment ledger narrowed by ``?invoice=``, ``?status=``, ``?term=``.
+
+    Returns ``(queryset, None)`` or ``(None, error_response)``; shared by the
+    list and its CSV export.
+    """
+    from academics.models import Term
+
+    qs = _staff_payment_queryset()
+
+    invoice_id = (request.query_params.get('invoice') or '').strip()
+    if invoice_id:
+        try:
+            invoice = Invoice.objects.get(pk=invoice_id)
+        except (Invoice.DoesNotExist, ValueError, DjangoValidationError):
+            return None, Response(
+                {'detail': 'Invoice not found.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        qs = qs.filter(invoice=invoice)
+
+    payment_status = (request.query_params.get('status') or '').strip()
+    if payment_status:
+        if payment_status not in Payment.Status.values:
+            return None, Response(
+                {'detail': 'Invalid status.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        qs = qs.filter(status=payment_status)
+
+    term_id = (request.query_params.get('term') or '').strip()
+    if term_id:
+        try:
+            term = Term.objects.get(pk=term_id)
+        except (Term.DoesNotExist, ValueError, DjangoValidationError):
+            return None, Response(
+                {'detail': 'Term not found.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        qs = qs.filter(invoice__term=term)
+    return qs, None
 
 
 def _receipt_response(payment):
@@ -1047,6 +1113,15 @@ class CollectionDashboardView(APIView):
                         **_serialize_collection_bucket(row),
                     }
                     for row in data['by_class']
+                ],
+                'overpaid_invoices': [
+                    {
+                        **row,
+                        'total_amount': _money_as_api_string(row['total_amount']),
+                        'amount_paid': _money_as_api_string(row['amount_paid']),
+                        'overpaid_amount': _money_as_api_string(row['overpaid_amount']),
+                    }
+                    for row in data['overpaid_invoices']
                 ],
             }
         )

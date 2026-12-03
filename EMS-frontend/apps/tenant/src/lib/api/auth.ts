@@ -135,6 +135,76 @@ export async function updateMyProfile(body: { first_name?: string; last_name?: s
   });
 }
 
+/** Emails a reset link to the school subdomain. Always succeeds (no account probing). */
+export async function requestPasswordReset(email: string) {
+  return apiFetch<{ detail: string }>("/api/auth/password/reset/", {
+    method: "POST",
+    body: { email },
+    auth: false,
+    scope: "tenant",
+    skipRefresh: true,
+  });
+}
+
+export async function confirmPasswordReset(uid: string, token: string, new_password: string) {
+  return apiFetch<{ detail: string }>("/api/auth/password/reset/confirm/", {
+    method: "POST",
+    body: { uid, token, new_password },
+    auth: false,
+    scope: "tenant",
+    skipRefresh: true,
+  });
+}
+
+/** Signs you out everywhere (the API revokes every refresh token). */
+export async function changePassword(current_password: string, new_password: string) {
+  return apiFetch<{ detail: string }>("/api/auth/password/change/", {
+    method: "POST",
+    body: { current_password, new_password },
+    auth: true,
+    scope: "tenant",
+  });
+}
+
+export type TwoFactorStatus = {
+  enrolled: boolean;
+  enrolled_at: string | null;
+  last_used_at: string | null;
+  /** Admins and bursars use two-factor sign-in. */
+  applies_to_role: boolean;
+  /** This server currently asks for the code at sign-in. */
+  enforced: boolean;
+};
+
+export type TwoFactorSetup = {
+  secret: string;
+  config_url: string;
+  qr_code: string;
+};
+
+export async function twoFactorStatus(): Promise<TwoFactorStatus> {
+  return apiFetch<TwoFactorStatus>("/api/auth/2fa/status/", { auth: true, scope: "tenant" });
+}
+
+/** Start a new authenticator setup. The current app keeps working until confirmed. */
+export async function startTwoFactorReenroll(current_password: string, totp_code?: string) {
+  return apiFetch<TwoFactorSetup>("/api/auth/2fa/reenroll/", {
+    method: "POST",
+    body: { current_password, totp_code: totp_code ?? "" },
+    auth: true,
+    scope: "tenant",
+  });
+}
+
+export async function confirmTwoFactorReenroll(totp_code: string) {
+  return apiFetch<TwoFactorStatus>("/api/auth/2fa/reenroll/confirm/", {
+    method: "POST",
+    body: { totp_code },
+    auth: true,
+    scope: "tenant",
+  });
+}
+
 export async function me(): Promise<MeResponse> {
   return apiFetch<MeResponse>("/api/auth/me/", {
     auth: true,

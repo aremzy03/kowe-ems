@@ -18,6 +18,7 @@ from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 
+from academics.activity import ActivityFeedView
 from finance.webhooks import paystack_webhook
 
 if getattr(settings, 'ADMIN_REQUIRE_OTP', False):
@@ -36,6 +37,7 @@ urlpatterns = [
     path('api/finance/', include('finance.urls')),
     path('api/communications/', include('communications.urls')),
     path('api/platform/', include('platform_admin.urls')),
+    path('api/audit/activity/', ActivityFeedView.as_view(), name='activity-feed'),
     path(
         'api/webhooks/paystack/',
         paystack_webhook,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { NamePrompt } from "@/components/account/NamePrompt";
 import { StaffSidebar } from "./StaffSidebar";
 import { StaffTopbar } from "./StaffTopbar";
 
@@ -36,6 +37,7 @@ export function StaffShell({ children }: StaffShellProps) {
         <main className="flex-1 px-4 py-6 md:px-8 md:py-8">
           <div className="mx-auto w-full max-w-6xl">{children}</div>
         </main>
+        <NamePrompt />
       </div>
     </div>
   );

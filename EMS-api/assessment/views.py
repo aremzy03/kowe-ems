@@ -412,6 +412,26 @@ class RecomputeClassResultsView(APIView):
         )
 
 
+def _log_results_activity(request, action, result, *, count):
+    """Record a publish / unpublish in the admin activity log."""
+    from academics.models import ActivityLog, Arm, Term
+
+    arm = Arm.objects.select_related('class_level').get(pk=result['arm_id'])
+    term = Term.objects.select_related('session').get(pk=result['term_id'])
+    ActivityLog.objects.create(
+        action=action,
+        actor=request.user,
+        details={
+            'class_level': str(result['class_level_id']),
+            'arm': str(result['arm_id']),
+            'term': str(result['term_id']),
+            'class_label': f'{arm.class_level.name} {arm.name}',
+            'term_label': str(term),
+            'students': count,
+        },
+    )
+
+
 class PublishClassResultsView(APIView):
     """
     POST /api/assessment/results/publish/
@@ -444,6 +464,9 @@ class PublishClassResultsView(APIView):
             )
         if result['newly_published_count']:
             detail = 'Results published.'
+            _log_results_activity(
+                request, 'results_published', result, count=result['newly_published_count'],
+            )
         else:
             detail = 'Results were already published.'
         return Response(
@@ -479,6 +502,10 @@ class UnpublishClassResultsView(APIView):
         serializer = UnpublishClassResultsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         result = serializer.save()
+        if result['unpublished_count']:
+            _log_results_activity(
+                request, 'results_unpublished', result, count=result['unpublished_count'],
+            )
         return Response(
             {
                 'detail': 'Results unpublished.',
@@ -535,35 +562,104 @@ class StudentTermResultsView(APIView):
             .filter(student=student, term=term)
             .order_by('subject__name')
         )
+        extras = _results_extras(student, term, summary, subject_results)
 
         return Response(
             {
                 'student': str(student.pk),
                 'student_name': f'{student.last_name}, {student.first_name}',
+                'admission_number': student.admission_number,
                 'term': str(term.pk),
                 'term_name': term.name,
+                'session_name': term.session.name if term.session_id else '',
+                'class_name': extras['class_name'],
                 'summary': (
-                    TermResultSummarySerializer(summary).data
+                    {
+                        **TermResultSummarySerializer(summary).data,
+                        'class_size': extras['class_size'],
+                        'position_display': extras['position_display'],
+                    }
                     if summary is not None
                     else None
                 ),
-                'subject_results': TermResultSerializer(
-                    subject_results,
-                    many=True,
-                ).data,
+                'subject_results': [
+                    {**row, **extras['by_subject'].get(str(row['subject']), {})}
+                    for row in TermResultSerializer(subject_results, many=True).data
+                ],
+                'grading_scale': extras['grading_scale'],
                 'stale_hint': (
-                    'Ranks and averages reflect the last explicit recompute '
-                    '(summary.computed_at / subject_results[].computed_at). '
-                    'They do not update automatically when scores change — '
-                    'POST /api/assessment/results/recompute/ after mark entry.'
+                    'Positions and averages are from the last Recompute. They do not '
+                    'change by themselves when marks change; click Recompute again.'
                     if summary is not None
-                    else (
-                        'No TermResultSummary yet for this student/term. '
-                        'Run POST /api/assessment/results/recompute/ for their class.'
-                    )
+                    else "Results for this class haven't been calculated yet. Click Recompute on the Broadsheet (teachers) or Results (admins) page first."
                 ),
             }
         )
+
+
+def _results_extras(student, term, summary, subject_results):
+    """
+    Class, class size, "1st of 3", grade per subject and the component
+    breakdown, for the parent Results page (item 12b).
+    """
+    from assessment.grading import grade_for, grading_scale, ordinal, scale_rows
+
+    enrollment = (
+        Enrollment.objects.filter(student=student, term=term)
+        .exclude(status=Enrollment.Status.WITHDRAWN)
+        .select_related('class_level', 'arm')
+        .first()
+    )
+    class_size = None
+    class_name = None
+    if enrollment is not None:
+        class_name = f'{enrollment.class_level.name} {enrollment.arm.name}'.strip()
+        class_size = Enrollment.objects.filter(
+            class_level_id=enrollment.class_level_id,
+            arm_id=enrollment.arm_id,
+            term=term,
+            status=Enrollment.Status.ACTIVE,
+        ).count()
+    position = summary.class_position if summary is not None else None
+    position_display = ordinal(position)
+    if position_display and class_size:
+        position_display = f'{position_display} of {class_size}'
+
+    scale = grading_scale()
+    components = {}
+    if enrollment is not None:
+        scores = dict(
+            Score.objects.filter(
+                student=student, assessment_component__term=term,
+            ).values_list('assessment_component_id', 'score')
+        )
+        for comp in AssessmentComponent.objects.filter(
+            term=term, class_level_id=enrollment.class_level_id,
+        ).order_by('name'):
+            raw = scores.get(comp.pk)
+            components.setdefault(str(comp.subject_id), []).append({
+                'name': comp.name,
+                'max_score': str(comp.max_score),
+                'weight_percentage': str(comp.weight_percentage),
+                'score': str(raw) if raw is not None else None,
+            })
+    by_subject = {}
+    for result in subject_results:
+        grade, remark = (
+            grade_for(result.computed_score, scale) if result.is_assessed else (None, None)
+        )
+        by_subject[str(result.subject_id)] = {
+            'grade': grade,
+            'grade_remark': remark,
+            'components': components.get(str(result.subject_id), []),
+        }
+    return {
+        'class_name': class_name,
+        'class_size': class_size,
+        'position_display': position_display,
+        'by_subject': by_subject,
+        'grading_scale': scale_rows(scale),
+    }
 
 
 class BroadsheetView(APIView):
@@ -696,7 +792,8 @@ class ReportCardPDFView(APIView):
         filename = re.sub(
             r'[^A-Za-z0-9._-]',
             '',
-            f'report-card-{student.admission_number}-{term.name}.pdf',
+            f'report-card-{student.admission_number}-'
+            f'{term.session.name if term.session_id else ""}-{term.name}.pdf'.replace('/', '-'),
         ) or 'report-card.pdf'
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
@@ -763,6 +860,8 @@ class ClassResultsStatusView(APIView):
                     'missing_marks': missing['by_student'].get(str(e.student_id), 0),
                 }
             )
+        from assessment.teacher_tools import marks_ready_for_class
+
         published = sum(1 for r in rows if r['is_published'])
         return Response(
             {
@@ -779,6 +878,7 @@ class ClassResultsStatusView(APIView):
                     'subjects': missing['subjects'],
                     'message': missing_marks_message(missing),
                 },
+                'subjects_ready': marks_ready_for_class(class_level=class_level, arm=arm, term=term),
                 'rows': sorted(
                     rows,
                     key=lambda r: (r['class_position'] is None, r['class_position'] or 0, r['student_name']),

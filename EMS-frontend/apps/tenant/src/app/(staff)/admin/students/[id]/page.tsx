@@ -25,6 +25,7 @@ import { Toast } from "@/components/ui/client";
 import { academicsApi, studentProfileApi, type StudentProfile } from "@/lib/api/academics";
 import { assessmentApi, downloadBlob } from "@/lib/api/assessment";
 import { formatApiError } from "@/lib/api/errors";
+import { StudentTranscriptsCard } from "@/components/transcripts/StudentTranscriptsCard";
 
 function money(value?: string | null) {
   const n = Number(value ?? 0);
@@ -320,6 +321,13 @@ export default function StudentProfilePage() {
           )}
         </CardBody>
       </Card>
+
+      <StudentTranscriptsCard
+        studentId={id}
+        admissionNumber={s.admission_number ?? ""}
+        hasPublished={s.terms.some((t) => t.results?.is_published)}
+        onDone={setToast}
+      />
 
       <Card>
         <CardHeader className="flex flex-wrap items-center justify-between gap-2">

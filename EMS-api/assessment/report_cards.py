@@ -8,8 +8,8 @@ Phase 2 Prompt 4).
 
 Attendance uses compute-on-read ``compute_term_attendance_summary``. Zero
 daily marks → "Attendance data not available" rather than misleading zeros.
-When marks exist but ``Term.total_school_days`` is unset, counts still render
-and attendance % shows as unavailable (no invented calendar).
+School days come from the school calendar (weekdays in the term minus
+holidays and closures), or the admin's ``Term.total_school_days`` override.
 """
 
 from __future__ import annotations
@@ -168,9 +168,7 @@ def build_report_card_context(*, student: Student, term: Term) -> dict[str, Any]
     )
     if summary is None:
         raise ValidationError(
-            'No TermResultSummary for this student/term. '
-            'Run POST /api/assessment/results/recompute/ for their class first '
-            'so overall average and class position are available on the PDF.'
+            "Results for this class haven't been calculated yet. Click Recompute on the Broadsheet (teachers) or Results (admins) page first. The report card needs the average and class position."
         )
 
     enrollment = (
@@ -211,8 +209,14 @@ def build_report_card_context(*, student: Student, term: Term) -> dict[str, Any]
         ):
             score_map[sc.assessment_component_id] = sc.score
 
+    from assessment.grading import grade_for, grading_scale, scale_rows
+
+    scale = grading_scale()
     subjects_payload = []
     for result in subject_results:
+        grade, grade_remark = (
+            grade_for(result.computed_score, scale) if result.is_assessed else (None, None)
+        )
         comps = components_by_subject.get(result.subject_id, [])
         breakdown = []
         for comp in comps:
@@ -236,14 +240,44 @@ def build_report_card_context(*, student: Student, term: Term) -> dict[str, Any]
                 'is_assessed': result.is_assessed,
                 'computed_at': result.computed_at,
                 'components': breakdown,
+                'grade': grade,
+                'grade_remark': grade_remark,
             }
         )
 
     attendance = get_attendance_summary_for_report(student=student, term=term)
+    class_size = (
+        Enrollment.objects.filter(
+            class_level_id=enrollment.class_level_id,
+            arm_id=enrollment.arm_id,
+            term=term,
+            status=Enrollment.Status.ACTIVE,
+        ).count()
+        if enrollment is not None
+        else None
+    )
+
+    from academics.models import ClassTeacherAssignment
+    from academics.school_profile import branding_context
+
+    form_teacher_name = ''
+    if enrollment is not None:
+        assignment = (
+            ClassTeacherAssignment.objects.filter(
+                class_level_id=enrollment.class_level_id,
+                arm_id=enrollment.arm_id,
+                term=term,
+            )
+            .select_related('teacher')
+            .first()
+        )
+        if assignment is not None:
+            teacher = assignment.teacher
+            form_teacher_name = f'{teacher.first_name} {teacher.last_name}'.strip()
 
     return {
-        'school_name': _school_name(),
-        'logo_placeholder': True,
+        **branding_context(),
+        'form_teacher_name': form_teacher_name,
         'generated_at': timezone.now(),
         'student': student,
         'student_name': f'{student.last_name}, {student.first_name}',
@@ -252,14 +286,20 @@ def build_report_card_context(*, student: Student, term: Term) -> dict[str, Any]
         'term_name': term.name,
         'session_name': term.session.name if term.session_id else '',
         'class_label': (
-            f'{enrollment.class_level.name}{enrollment.arm.name}'
+            f'{enrollment.class_level.name} {enrollment.arm.name}'
             if enrollment is not None
             else '—'
         ),
         'summary': summary,
         'overall_average': summary.overall_average,
         'class_position': summary.class_position,
-        'class_position_display': _ordinal(summary.class_position),
+        'class_position_display': (
+            f'{_ordinal(summary.class_position)} of {class_size}'
+            if summary.class_position is not None and class_size
+            else _ordinal(summary.class_position)
+        ),
+        'class_size': class_size,
+        'grading_scale': scale_rows(scale),
         'teacher_remark': summary.teacher_remark or '',
         'admin_remark': summary.admin_remark or '',
         'subjects': subjects_payload,
@@ -381,8 +421,7 @@ def update_term_result_remarks(
     )
     if summary is None:
         raise ValidationError(
-            'No TermResultSummary for this student/term. '
-            'Run POST /api/assessment/results/recompute/ for their class first.'
+            "Results for this class haven't been calculated yet. Click Recompute on the Broadsheet (teachers) or Results (admins) page first."
         )
     update_fields = []
     if teacher_remark is not None:

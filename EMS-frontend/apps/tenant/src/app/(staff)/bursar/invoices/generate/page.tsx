@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card, CardBody, Label, PageHeader } from "@/components/ui";
 import {
   EntitySearchField,
@@ -95,6 +95,7 @@ export default function GenerateInvoicesPage() {
   const armName = armOptions.find((o) => o.id === arm)?.label;
   const targetLabel = armName ? `${className} ${armName} only` : `${className} (all arms)`;
 
+  const queryClient = useQueryClient();
   const generate = useMutation({
     mutationFn: () =>
       financeApi.generateInvoices({
@@ -103,6 +104,8 @@ export default function GenerateInvoicesPage() {
         ...(arm && !allClasses ? { arm } : {}),
       }) as Promise<GenerateResult>,
     onSuccess: (data) => {
+      // New invoices change balances, the unbilled-fee notice and discounts.
+      void queryClient.invalidateQueries({ queryKey: ["finance"] });
       setResult(data ?? {});
       setResultTarget(allClasses ? "Every class" : targetLabel);
       setError(null);

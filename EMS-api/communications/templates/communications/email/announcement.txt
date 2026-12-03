@@ -1,0 +1,14 @@
+{% if greeting_name %}Hello {{ greeting_name }},{% else %}Hello,{% endif %}
+
+{{ school_name }} has a notice for parents{% if audience_label != "Whole school" %} of {{ audience_label }}{% endif %}.
+
+{{ title }}
+
+{{ body }}
+
+All school notices are in the parent portal:
+{{ portal_url }}
+
+{% if school_contact_line %}
+{{ school_name }} · {{ school_contact_line }}
+{% endif %}

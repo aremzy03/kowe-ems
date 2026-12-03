@@ -252,6 +252,14 @@ class EmailNotificationServiceTests(TenantTestCase):
         self.assertIn('http://tenant.localhost:3000/parent/fees', message.body)
         html, _mimetype = message.alternatives[0]
         self.assertIn('₦50,000.00', html)
+        # Item 10h: receipt number, balance and the PDF itself.
+        self.assertIn(f'Receipt number: {payment.receipt_number}', message.body)
+        self.assertIn('Balance remaining: ₦107,500.50', message.body)
+        self.assertIn(payment.receipt_number, message.subject)
+        self.assertEqual(len(message.attachments), 1)
+        filename, content, mimetype = message.attachments[0]
+        self.assertEqual(mimetype, 'application/pdf')
+        self.assertTrue(content.startswith(b'%PDF'))
         log.refresh_from_db()
         self.assertEqual(log.status, NotificationLog.Status.SENT)
 

@@ -81,7 +81,8 @@ function roleChangeEffects(from: StaffRole, to: StaffRole): string[] {
 type PendingAction =
   | { kind: "role"; member: SchoolMembership; to: StaffRole }
   | { kind: "deactivate"; member: SchoolMembership }
-  | { kind: "reactivate"; member: SchoolMembership };
+  | { kind: "reactivate"; member: SchoolMembership }
+  | { kind: "reset2fa"; member: SchoolMembership };
 
 function formatDate(iso?: string) {
   if (!iso) return "—";
@@ -106,6 +107,7 @@ export default function AdminStaffPage() {
   const [role, setRole] = useState<StaffRole>("teacher");
   const [formError, setFormError] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const members = useQuery({
     queryKey: ["memberships", "members"],
@@ -201,8 +203,22 @@ export default function AdminStaffPage() {
     },
   });
 
+  const resetTwoFactorMutation = useMutation({
+    mutationFn: (id: string) => membershipsApi.members.resetTwoFactor(id),
+    onSuccess: (data) => {
+      setPageError(null);
+      setPending(null);
+      setNotice(data.detail);
+      invalidateStaff();
+    },
+    onError: (err) => {
+      setPending(null);
+      setPageError(formatApiError(err, "Could not reset two-factor sign-in"));
+    },
+  });
+
   const rowBusy =
-    updateMutation.isPending || deactivateMutation.isPending;
+    updateMutation.isPending || deactivateMutation.isPending || resetTwoFactorMutation.isPending;
 
   return (
     <div className="space-y-6">
@@ -217,6 +233,11 @@ export default function AdminStaffPage() {
       />
 
       {pageError ? <p className="text-sm text-danger">{pageError}</p> : null}
+      {notice ? (
+        <p className="rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-success px-3 py-2 text-sm">
+          {notice}
+        </p>
+      ) : null}
 
       <Card>
         <CardHeader>
@@ -244,6 +265,7 @@ export default function AdminStaffPage() {
                   <TH>Email</TH>
                   <TH>Role</TH>
                   <TH>Status</TH>
+                  <TH className="whitespace-nowrap">Two-factor</TH>
                   <TH>Joined</TH>
                   <TH>Actions</TH>
                 </TR>
@@ -297,13 +319,33 @@ export default function AdminStaffPage() {
                         {m.is_active ? "active" : "inactive"}
                       </Badge>
                     </TD>
+                    <TD className="whitespace-nowrap text-sm">
+                      {m.role === "teacher" ? (
+                        <span className="text-ink/50">Not used</span>
+                      ) : m.has_two_factor ? (
+                        <Badge variant="success">On</Badge>
+                      ) : (
+                        <Badge variant="warning">Not set up</Badge>
+                      )}
+                    </TD>
                     <TD
                       style={{ fontFamily: "var(--font-mono)" }}
-                      className="text-sm"
+                      className="whitespace-nowrap text-sm"
                     >
                       {formatDate(m.joined_at)}
                     </TD>
                     <TD>
+                      <div className="flex flex-wrap gap-1">
+                      {m.has_two_factor && m.user !== profile?.id ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={rowBusy}
+                          onClick={() => setPending({ kind: "reset2fa", member: m })}
+                        >
+                          Reset two-factor
+                        </Button>
+                      ) : null}
                       {m.is_active ? (
                         <Button
                           variant="ghost"
@@ -323,6 +365,7 @@ export default function AdminStaffPage() {
                           Reactivate
                         </Button>
                       )}
+                      </div>
                     </TD>
                   </TR>
                 ))}
@@ -450,7 +493,9 @@ export default function AdminStaffPage() {
             ? "Change role"
             : pending?.kind === "deactivate"
               ? "Deactivate staff member"
-              : "Reactivate staff member"
+              : pending?.kind === "reset2fa"
+                ? "Reset two-factor sign-in"
+                : "Reactivate staff member"
         }
         footer={
           <>
@@ -467,6 +512,8 @@ export default function AdminStaffPage() {
                   updateMutation.mutate({ id: pending.member.id, body: { role: pending.to } });
                 } else if (pending.kind === "deactivate") {
                   deactivateMutation.mutate(pending.member.id);
+                } else if (pending.kind === "reset2fa") {
+                  resetTwoFactorMutation.mutate(pending.member.id);
                 } else {
                   updateMutation.mutate({ id: pending.member.id, body: { is_active: true } });
                 }
@@ -478,7 +525,9 @@ export default function AdminStaffPage() {
                   ? `Make ${ROLE_LABEL[pending.to].toLowerCase()}`
                   : pending?.kind === "deactivate"
                     ? "Deactivate"
-                    : "Reactivate"}
+                    : pending?.kind === "reset2fa"
+                      ? "Reset two-factor"
+                      : "Reactivate"}
             </Button>
           </>
         }
@@ -508,6 +557,18 @@ export default function AdminStaffPage() {
                   stay.
                 </p>
                 <p className="text-ink/70">You can reactivate them at any time.</p>
+              </>
+            ) : pending.kind === "reset2fa" ? (
+              <>
+                <p>
+                  <span className="font-semibold">{memberName(pending.member)}</span>&apos;s
+                  authenticator app will stop working and they will be signed out everywhere.
+                </p>
+                <p className="text-ink/80">
+                  At their next sign-in they scan a new QR code with their phone. Only do this
+                  if you&apos;ve confirmed it&apos;s really them asking (for example, a lost or
+                  replaced phone). It also applies at any other school they sign in to on Kowe.
+                </p>
               </>
             ) : (
               <p>

@@ -72,7 +72,15 @@ export function hasSessionHint(): boolean {
 }
 
 /** Sign-in, sign-up and 2FA pages: the visitor has no session to restore. */
-const PUBLIC_AUTH_PATHS = ["/login", "/accept-invite", "/invite/accept", "/parents/signup", "/2fa/"];
+const PUBLIC_AUTH_PATHS = [
+  "/login",
+  "/forgot-password",
+  "/reset-password",
+  "/accept-invite",
+  "/invite/accept",
+  "/parents/signup",
+  "/2fa/",
+];
 
 export function isPublicAuthPath(pathname: string): boolean {
   return PUBLIC_AUTH_PATHS.some((p) =>

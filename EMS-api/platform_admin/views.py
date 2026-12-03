@@ -378,6 +378,11 @@ def _account_row(tenant, account):
         'submitted_by': account.created_by.email if account.created_by_id else None,
         'created_at': account.created_at,
         'approved_at': account.approved_at,
+        'change_requested_at': account.change_requested_at,
+        'change_request_note': account.change_request_note,
+        'change_requested_by': (
+            account.change_requested_by.email if account.change_requested_by_id else None
+        ),
     }
 
 
@@ -407,7 +412,9 @@ class PlatformPaymentAccountListView(APIView):
             if not schema_exists(tenant.schema_name):
                 continue
             with schema_context(tenant.schema_name):
-                for account in SchoolPaymentAccount.objects.select_related('created_by'):
+                for account in SchoolPaymentAccount.objects.select_related(
+                    'created_by', 'change_requested_by',
+                ):
                     row = _account_row(tenant, account)
                     if wanted and row['approval_status'] != wanted:
                         continue
@@ -466,3 +473,32 @@ class PlatformPaymentAccountRejectView(APIView):
                 return Response({'detail': str(exc)}, status=409)
         return Response({'detail': 'Settlement account rejected.'})
 
+
+
+class PlatformPaymentAccountReleaseView(APIView):
+    """
+    POST /api/platform/payment-accounts/<schema_name>/release/
+
+    The school asked to change its approved account. Removes it so the
+    school can submit new details; online payment is off until approved.
+    """
+
+    permission_classes = [IsPlatformAdmin]
+
+    def post(self, request, schema_name):
+        from django_tenants.utils import tenant_context
+
+        from finance.services import (
+            PaymentAccountChangeError,
+            release_payment_account_for_change,
+        )
+
+        tenant = _school_tenant_or_none(schema_name)
+        if tenant is None:
+            return Response({'detail': 'Unknown school.'}, status=404)
+        with tenant_context(tenant):
+            try:
+                release_payment_account_for_change(released_by=request.user)
+            except PaymentAccountChangeError as exc:
+                return Response({'detail': str(exc)}, status=409)
+        return Response({'detail': 'Account released. The school can add new details.'})

@@ -17,10 +17,11 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { Modal } from "@/components/ui/client";
+import { Modal, Toast } from "@/components/ui/client";
 import { financeApi, type Payment } from "@/lib/api/finance";
 import { formatApiError } from "@/lib/api/errors";
 import { useAppSession } from "@/lib/auth/use-app-session";
+import { useAuth } from "@/lib/auth/auth-provider";
 import { useFinanceBase } from "@/lib/finance/use-finance-base";
 import { ReceiptButton } from "@/components/finance/ReceiptButton";
 import { CheckGatewayButton } from "@/components/finance/CheckGatewayButton";
@@ -43,6 +44,7 @@ function methodLabel(payment: Payment): string {
     return "Manual";
   }
   if (payment.gateway === "paystack") return "Paystack";
+  if (payment.gateway === "credit") return "Carried-over credit";
   return payment.gateway || "—";
 }
 
@@ -87,23 +89,50 @@ export function PaymentsTable({
 }: PaymentsTableProps) {
   const financeBase = useFinanceBase();
   const { role } = useAppSession();
+  const myId = useAuth().profile?.id;
   const queryClient = useQueryClient();
   const [reversing, setReversing] = useState<Payment | null>(null);
+  // Bursars ask an admin instead of reversing (item 10i).
+  const asRequest = role !== "admin";
   const [reason, setReason] = useState("");
+  const [toast, setToast] = useState<string | null>(null);
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["finance"] });
+    void queryClient.invalidateQueries({ queryKey: ["academics", "student-profile"] });
+  };
   const reverse = useMutation({
-    mutationFn: (args: { id: string; reason: string }) =>
-      financeApi.reversePayment(args.id, args.reason),
+    mutationFn: async (args: { id: string; reason: string }): Promise<void> => {
+      if (asRequest) await financeApi.requestReversal(args.id, args.reason);
+      else await financeApi.reversePayment(args.id, args.reason);
+    },
     onSuccess: () => {
       setReversing(null);
       setReason("");
-      void queryClient.invalidateQueries({ queryKey: ["finance"] });
-      void queryClient.invalidateQueries({ queryKey: ["academics", "student-profile"] });
+      setToast(asRequest ? "Sent to the admins to approve." : "Payment reversed.");
+      refresh();
     },
+  });
+  const withdraw = useMutation({
+    mutationFn: (paymentId: string) => financeApi.withdrawReversalRequest(paymentId),
+    onSuccess: () => {
+      setToast("Request withdrawn.");
+      refresh();
+    },
+  });
+  const send = useMutation({
+    mutationFn: (paymentId: string) => financeApi.sendReceipt(paymentId),
+    onSuccess: (res) => setToast(res.detail),
+    onError: (err) => setToast(formatApiError(err, "Could not send the receipt")),
   });
   // Only admins may void a receipt, and only a successful manual one;
   // Paystack payments are refunded through Paystack.
   const canReverse = (p: Payment) =>
-    role === "admin" && p.gateway === "manual" && p.status === "success";
+    (role === "admin" || (role === "bursar" && !p.pending_reversal)) &&
+    p.gateway === "manual" &&
+    p.status === "success";
+  const canWithdraw = (p: Payment) =>
+    Boolean(p.pending_reversal) && p.status === "success" && p.pending_reversal?.requested_by_id === myId;
+  const canSend = (p: Payment) => p.status === "success" && Boolean(p.receipt_number);
   const anyReversible = payments.some(canReverse);
   // Online attempts staff can re-check with Paystack.
   const canCheck = (p: Payment) =>
@@ -112,7 +141,8 @@ export function PaymentsTable({
     (p.status === "pending" || p.status === "failed");
   const [checks, setChecks] = useState<Record<string, GatewayCheckResult>>({});
   const anyReceipt = payments.some((p) => Boolean(p.receipt_number));
-  const showActions = showStudent || anyReversible || anyReceipt || payments.some(canCheck);
+  const showActions =
+    showStudent || anyReversible || anyReceipt || payments.some(canCheck) || payments.some(canWithdraw);
 
   if (payments.length === 0) {
     return (
@@ -198,6 +228,13 @@ export function PaymentsTable({
                   {checks[payment.id].message}
                 </div>
               ) : null}
+              {payment.pending_reversal && payment.status === "success" ? (
+                <div className="mt-1 max-w-[18rem] text-xs text-accent-2-ink">
+                  Reversal requested
+                  {payment.pending_reversal.requested_by_name ? ` by ${payment.pending_reversal.requested_by_name}` : ""}:{" "}
+                  “{payment.pending_reversal.reason}”
+                </div>
+              ) : null}
               {payment.status === "reversed" && payment.reversal_reason ? (
                 <div className="mt-1 max-w-[16rem] text-xs text-ink/70">
                   {payment.reversal_reason}
@@ -223,6 +260,17 @@ export function PaymentsTable({
                     Invoice
                   </Link>
                 ) : null}
+                {canSend(payment) ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="ml-2"
+                    disabled={send.isPending && send.variables === payment.id}
+                    onClick={() => send.mutate(payment.id)}
+                  >
+                    {send.isPending && send.variables === payment.id ? "Sending…" : "Send to parent"}
+                  </Button>
+                ) : null}
                 {canReverse(payment) ? (
                   <Button
                     variant="ghost"
@@ -230,11 +278,22 @@ export function PaymentsTable({
                     className="ml-2"
                     onClick={() => {
                       reverse.reset();
-                      setReason("");
+                      setReason(role === "admin" ? (payment.pending_reversal?.reason ?? "") : "");
                       setReversing(payment);
                     }}
                   >
-                    Reverse
+                    {asRequest ? "Request reversal" : "Reverse"}
+                  </Button>
+                ) : null}
+                {canWithdraw(payment) && asRequest ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="ml-2"
+                    disabled={withdraw.isPending}
+                    onClick={() => withdraw.mutate(payment.id)}
+                  >
+                    Withdraw request
                   </Button>
                 ) : null}
               </TD>
@@ -246,7 +305,7 @@ export function PaymentsTable({
     <Modal
       open={reversing !== null}
       onClose={() => !reverse.isPending && setReversing(null)}
-      title="Reverse payment"
+      title={asRequest ? "Ask an admin to reverse this receipt" : "Reverse payment"}
       footer={
         <>
           <Button variant="secondary" size="sm" onClick={() => setReversing(null)} disabled={reverse.isPending}>
@@ -258,7 +317,7 @@ export function PaymentsTable({
             disabled={reverse.isPending || !reason.trim()}
             onClick={() => reversing && reverse.mutate({ id: reversing.id, reason: reason.trim() })}
           >
-            {reverse.isPending ? "Reversing…" : "Reverse payment"}
+            {reverse.isPending ? "Saving…" : asRequest ? "Send request" : "Reverse payment"}
           </Button>
         </>
       }
@@ -272,9 +331,9 @@ export function PaymentsTable({
             {reversing.student_name ? ` for ${reversing.student_name}` : ""}?
           </p>
           <p className="text-ink/70">
-            Use this when a receipt was recorded by mistake. The payment stays in the ledger
-            marked “Reversed”, the invoice balance goes back up, and the reversal is written to
-            the finance log.
+            {asRequest
+              ? "Only a school admin can reverse a receipt. They are emailed and see your reason; until they decide, the money still counts as paid."
+              : "Use this when a receipt was recorded by mistake. The payment stays in the ledger marked “Reversed”, the invoice balance goes back up, and the reversal is written to the finance log."}
           </p>
           <div className="space-y-1.5">
             <Label htmlFor="reverse-reason">Reason</Label>
@@ -287,11 +346,12 @@ export function PaymentsTable({
             />
           </div>
           {reverse.isError ? (
-            <p className="text-danger">{formatApiError(reverse.error, "Could not reverse the payment")}</p>
+            <p className="text-danger">{formatApiError(reverse.error, "Could not save")}</p>
           ) : null}
         </div>
       ) : null}
     </Modal>
+    <Toast open={toast !== null} message={toast ?? ""} onClose={() => setToast(null)} />
     </>
   );
 }

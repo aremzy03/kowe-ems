@@ -249,7 +249,7 @@ class NotificationAdminVisibilityTests(TenantTestCase):
         self.assertIn('status', bad_status.data)
 
         bad_trigger = self._as(self.admin).get(
-            LIST_URL, {'trigger_type': 'fee_reminder'},
+            LIST_URL, {'trigger_type': 'birthday_wishes'},
         )
         self.assertEqual(bad_trigger.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('trigger_type', bad_trigger.data)

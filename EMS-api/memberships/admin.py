@@ -20,7 +20,7 @@ from django_tenants.utils import (
 
 from platform_admin.models import Tenant
 
-from .models import SchoolMembership, StaffInvite
+from .models import MembershipAuditLog, SchoolMembership, StaffInvite
 
 User = get_user_model()
 
@@ -302,4 +302,20 @@ class StaffInviteAdmin(admin.ModelAdmin):
 
 
     def has_add_permission(self, request):
+        return False
+
+
+@admin.register(MembershipAuditLog)
+class MembershipAuditLogAdmin(admin.ModelAdmin):
+    """Staff role / access changes. Written by the app, read-only here."""
+
+    list_display = ('created_at', 'action', 'actor', 'target_email')
+    list_filter = ('action',)
+    search_fields = ('target_email', 'actor__email')
+    raw_id_fields = ('actor',)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
         return False

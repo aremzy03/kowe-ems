@@ -106,3 +106,39 @@ class StaffInvite(models.Model):
             self.status = self.Status.EXPIRED
             self.save(update_fields=['status'])
         return self.status
+
+
+class MembershipAuditLog(models.Model):
+    """
+    Append-only record of staff-access changes in this school: role changes,
+    deactivation, invites and two-factor resets. Grades, attendance and
+    finance keep their own audit tables; this covers who can sign in as what.
+    """
+
+    class Action(models.TextChoices):
+        ROLE_CHANGED = 'role_changed', 'Role changed'
+        DEACTIVATED = 'deactivated', 'Access removed'
+        REACTIVATED = 'reactivated', 'Access restored'
+        INVITE_SENT = 'invite_sent', 'Invite sent'
+        INVITE_REVOKED = 'invite_revoked', 'Invite revoked'
+        TWO_FACTOR_RESET = 'two_factor_reset', 'Two-factor reset'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    action = models.CharField(max_length=30, choices=Action.choices, db_index=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='membership_audit_entries',
+        null=True,
+        blank=True,
+    )
+    membership_id = models.UUIDField(null=True, blank=True, db_index=True)
+    target_email = models.EmailField(blank=True)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.action} {self.target_email} {self.created_at:%Y-%m-%d}'

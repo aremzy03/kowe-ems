@@ -22,6 +22,7 @@ import { ConfirmDeleteModal, Modal } from "@/components/ui/client";
 import { academicsApi } from "@/lib/api/academics";
 import { financeApi, type FeeStructure } from "@/lib/api/finance";
 import { formatApiError } from "@/lib/api/errors";
+import { UnbilledFeesNotice } from "./UnbilledFeesNotice";
 
 function moneyAmount(value?: string): number {
   const parsed = Number(value ?? 0);
@@ -92,6 +93,7 @@ export function FeeStructuresPanel({ showHeading = true }: FeeStructuresPanelPro
       setTerm("");
       setError(null);
       void qc.invalidateQueries({ queryKey: ["finance", "fee-structures"] });
+      void qc.invalidateQueries({ queryKey: ["finance", "unbilled"] });
     },
     onError: (err) => {
       setError(formatApiError(err, "Could not create fee structure"));
@@ -124,6 +126,7 @@ export function FeeStructuresPanel({ showHeading = true }: FeeStructuresPanelPro
       closeEdit();
       setError(null);
       void qc.invalidateQueries({ queryKey: ["finance", "fee-structures"] });
+      void qc.invalidateQueries({ queryKey: ["finance", "unbilled"] });
     },
     onError: (err) => {
       setEditError(formatApiError(err, "Could not update fee structure"));
@@ -136,6 +139,7 @@ export function FeeStructuresPanel({ showHeading = true }: FeeStructuresPanelPro
       setPendingDelete(null);
       setError(null);
       void qc.invalidateQueries({ queryKey: ["finance", "fee-structures"] });
+      void qc.invalidateQueries({ queryKey: ["finance", "unbilled"] });
     },
     onError: (err) => {
       setPendingDelete(null);
@@ -151,6 +155,7 @@ export function FeeStructuresPanel({ showHeading = true }: FeeStructuresPanelPro
 
   return (
     <div className="space-y-4">
+      <UnbilledFeesNotice />
       {showHeading ? (
         <h2
           className="text-lg font-bold tracking-tight"

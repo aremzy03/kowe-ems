@@ -12,6 +12,9 @@ from accounts.views import (
     PasswordResetRequestView,
     TwoFactorEnrollConfirmView,
     TwoFactorEnrollView,
+    TwoFactorReenrollConfirmView,
+    TwoFactorReenrollView,
+    TwoFactorStatusView,
     TwoFactorVerifyView,
 )
 
@@ -36,6 +39,13 @@ urlpatterns = [
         'password/change/',
         PasswordChangeView.as_view(),
         name='auth-password-change',
+    ),
+    path('2fa/status/', TwoFactorStatusView.as_view(), name='auth-2fa-status'),
+    path('2fa/reenroll/', TwoFactorReenrollView.as_view(), name='auth-2fa-reenroll'),
+    path(
+        '2fa/reenroll/confirm/',
+        TwoFactorReenrollConfirmView.as_view(),
+        name='auth-2fa-reenroll-confirm',
     ),
     path('2fa/verify/', TwoFactorVerifyView.as_view(), name='auth-2fa-verify'),
     path('2fa/enroll/', TwoFactorEnrollView.as_view(), name='auth-2fa-enroll'),

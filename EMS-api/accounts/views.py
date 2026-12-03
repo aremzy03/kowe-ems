@@ -28,12 +28,21 @@ from accounts.serializers import (
     PasswordResetRequestSerializer,
     ProfileUpdateSerializer,
     TwoFactorEnrollConfirmSerializer,
+    TwoFactorReenrollConfirmSerializer,
+    TwoFactorReenrollSerializer,
     TwoFactorVerifySerializer,
     build_enroll_payload,
+    build_reenroll_payload,
     serialize_me,
 )
 from accounts.throttles import AuthEndpointThrottle, RefreshEndpointThrottle
-from accounts.two_factor import request_uses_pre_2fa_token, resolve_login_membership
+from accounts.two_factor import (
+    confirm_reenroll_totp_device,
+    request_uses_pre_2fa_token,
+    resolve_login_membership,
+    resolve_login_role,
+    two_factor_status,
+)
 from memberships.permissions import resolve_request_membership
 
 
@@ -285,6 +294,75 @@ class TwoFactorEnrollConfirmView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class TwoFactorStatusView(APIView):
+    """
+    GET /api/auth/2fa/status/
+
+    Your own authenticator: whether one is set up, since when, and whether
+    your role at this school needs it.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, *args, **kwargs):
+        _membership, role = resolve_login_role(request.user)
+        return Response(two_factor_status(request.user, role))
+
+
+class TwoFactorReenrollView(APIView):
+    """
+    POST /api/auth/2fa/reenroll/  {current_password, totp_code}
+
+    Start setting up a new authenticator (new phone). Needs your password
+    and, if you already have one, a code from the current app. The current
+    app keeps working until the new one is confirmed.
+    """
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [AuthEndpointThrottle]
+
+    def post(self, request, *args, **kwargs):
+        if request_uses_pre_2fa_token(request):
+            return Response(
+                {'detail': 'Finish signing in first.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = TwoFactorReenrollSerializer(
+            data=request.data, context={'request': request},
+        )
+        serializer.is_valid(raise_exception=True)
+        return Response(build_reenroll_payload(request.user))
+
+
+class TwoFactorReenrollConfirmView(APIView):
+    """
+    POST /api/auth/2fa/reenroll/confirm/  {totp_code}
+
+    Confirm the new authenticator with a code from it. Replaces the old one.
+    """
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [AuthEndpointThrottle]
+
+    def post(self, request, *args, **kwargs):
+        if request_uses_pre_2fa_token(request):
+            return Response(
+                {'detail': 'Finish signing in first.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = TwoFactorReenrollConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if not confirm_reenroll_totp_device(
+            request.user, serializer.validated_data['totp_code'],
+        ):
+            return Response(
+                {'totp_code': ['Invalid code. Check the new app and try again.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        _membership, role = resolve_login_role(request.user)
+        return Response(two_factor_status(request.user, role))
 
 
 _NO_MEMBERSHIP_DETAIL = 'Active membership at this school is required.'

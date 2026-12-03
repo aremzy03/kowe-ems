@@ -21,14 +21,16 @@ import {
   approvePaymentAccount,
   fetchPaymentAccounts,
   rejectPaymentAccount,
+  releasePaymentAccount,
   type PaymentAccountStatus,
   type PlatformPaymentAccount,
 } from "@/lib/api/platform";
 
-type Filter = PaymentAccountStatus | "all";
+type Filter = PaymentAccountStatus | "change_requested" | "all";
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "pending_approval", label: "Pending" },
+  { value: "change_requested", label: "Change requested" },
   { value: "approved", label: "Approved" },
   { value: "all", label: "All" },
 ];
@@ -51,7 +53,11 @@ function errorText(err: unknown, fallback: string) {
   return err instanceof Error ? err.message : fallback;
 }
 
-function StatusBadge({ status }: { status: PaymentAccountStatus }) {
+function StatusBadge({ account }: { account: PlatformPaymentAccount }) {
+  const status = account.approval_status;
+  if (status === "approved" && account.change_requested_at) {
+    return <Badge variant="warning">Change requested</Badge>;
+  }
   return status === "approved" ? (
     <Badge variant="success">Approved</Badge>
   ) : (
@@ -82,15 +88,21 @@ export default function BankAccountsPage() {
   const [filter, setFilter] = useState<Filter>("pending_approval");
   const [approving, setApproving] = useState<PlatformPaymentAccount | null>(null);
   const [rejecting, setRejecting] = useState<PlatformPaymentAccount | null>(null);
+  const [releasing, setReleasing] = useState<PlatformPaymentAccount | null>(null);
   const [reason, setReason] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["platform", "payment-accounts", filter],
-    queryFn: () => fetchPaymentAccounts(filter === "all" ? undefined : filter),
+    queryFn: () =>
+      fetchPaymentAccounts(
+        filter === "all" ? undefined : filter === "change_requested" ? "approved" : filter,
+      ),
   });
-  const accounts = data?.results ?? [];
+  const accounts = (data?.results ?? []).filter(
+    (a) => filter !== "change_requested" || Boolean(a.change_requested_at),
+  );
 
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: ["platform", "payment-accounts"] });
@@ -99,6 +111,7 @@ export default function BankAccountsPage() {
   function closeDialogs() {
     setApproving(null);
     setRejecting(null);
+    setReleasing(null);
     setReason("");
     setActionError(null);
   }
@@ -124,7 +137,17 @@ export default function BankAccountsPage() {
     onError: (err) => setActionError(errorText(err, "Rejection failed")),
   });
 
-  const busy = approve.isPending || reject.isPending;
+  const release = useMutation({
+    mutationFn: (account: PlatformPaymentAccount) => releasePaymentAccount(account.schema_name),
+    onSuccess: (_data, account) => {
+      closeDialogs();
+      setToast(`Released. ${account.school_name}'s admins were asked to add the new account.`);
+      refresh();
+    },
+    onError: (err) => setActionError(errorText(err, "Release failed")),
+  });
+
+  const busy = approve.isPending || reject.isPending || release.isPending;
 
   return (
     <div>
@@ -162,9 +185,15 @@ export default function BankAccountsPage() {
 
       {data && accounts.length === 0 ? (
         <EmptyState
-          headline={filter === "pending_approval" ? "Nothing to review" : "No bank accounts"}
+          headline={
+            filter === "pending_approval" || filter === "change_requested"
+              ? "Nothing to review"
+              : "No bank accounts"
+          }
           body={
-            filter === "pending_approval"
+            filter === "change_requested"
+              ? "Schools that ask to change an approved account appear here."
+              : filter === "pending_approval"
               ? "Accounts appear here when a school admin submits bank details."
               : "No school has submitted bank details yet."
           }
@@ -185,7 +214,7 @@ export default function BankAccountsPage() {
                     ? `Submitted ${formatWhen(account.created_at)}`
                     : `Approved ${formatWhen(account.approved_at)}`
                 }
-                badge={<StatusBadge status={account.approval_status} />}
+                badge={<StatusBadge account={account} />}
                 fields={[
                   { label: "Name on account", value: account.account_name },
                   { label: "Bank", value: account.bank_name },
@@ -197,6 +226,14 @@ export default function BankAccountsPage() {
                   { label: "Subaccount", value: account.subaccount_code, mono: true },
                   { label: "Submitted by", value: account.submitted_by ?? "—" },
                   { label: "Schema", value: account.schema_name, mono: true },
+                  ...(account.change_requested_at
+                    ? [
+                        {
+                          label: "Change asked",
+                          value: `${formatWhen(account.change_requested_at)} by ${account.change_requested_by ?? "—"}: “${account.change_request_note ?? ""}”`,
+                        },
+                      ]
+                    : []),
                 ]}
                 actions={
                   pending ? (
@@ -208,6 +245,10 @@ export default function BankAccountsPage() {
                         Reject
                       </Button>
                     </>
+                  ) : account.change_requested_at ? (
+                    <Button size="sm" variant="secondary" onClick={() => setReleasing(account)}>
+                      Release for new details
+                    </Button>
                   ) : null
                 }
               />
@@ -304,6 +345,42 @@ export default function BankAccountsPage() {
                 they can submit the correct account.
               </p>
             </div>
+            {actionError ? <p className="font-medium text-danger">{actionError}</p> : null}
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={releasing !== null}
+        onClose={() => !busy && closeDialogs()}
+        title="Release this bank account?"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDialogs} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => releasing && release.mutate(releasing)}
+              disabled={busy}
+            >
+              {release.isPending ? "Releasing…" : "Release"}
+            </Button>
+          </>
+        }
+      >
+        {releasing ? (
+          <div className="space-y-4 text-sm">
+            <p className="text-ink/80">
+              <strong>{releasing.school_name}</strong> asked to change this account:
+              {" "}“{releasing.change_request_note}”
+            </p>
+            <p className="text-ink/80">
+              Confirm the request with the school by phone first. Releasing removes{" "}
+              {releasing.bank_name} {releasing.account_number || ""} and turns online payment off
+              until the school adds the new account and you approve it. The school&apos;s admins
+              are emailed.
+            </p>
             {actionError ? <p className="font-medium text-danger">{actionError}</p> : null}
           </div>
         ) : null}

@@ -27,7 +27,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
-from django.db.models import DecimalField, Q, Sum, Value
+from django.db.models import DecimalField, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -73,6 +73,10 @@ class PaymentAmountMismatch(Exception):
 
 class PaymentAccountNotPending(Exception):
     """Approve / reject called on a school with no pending settlement account."""
+
+
+class PaymentAccountChangeError(Exception):
+    """A change request that doesn't fit the account's current state."""
 
 
 def audit(action, *, actor=None, invoice_id=None, payment_id=None, amount=None, **details):
@@ -187,7 +191,7 @@ def onboard_school_payment_account(
         if SchoolPaymentAccount.objects.filter(gateway=gateway).exists():
             raise PaymentAccountExists(
                 'A payment account already exists for this school. '
-                'Contact platform support to change bank details.'
+                'Use "Request a change" on the Payment account page to change bank details.'
             )
 
         resolved = resolve_bank_account(account_number, bank_code)
@@ -338,6 +342,145 @@ def reject_school_payment_account(*, rejected_by, reason=''):
     )
 
 
+def notify_platform_admins(*, subject, body):
+    """Email every active platform operator after commit. Best-effort."""
+    from django.contrib.auth import get_user_model
+    from django.core.mail import send_mail
+
+    recipients = list(
+        get_user_model().objects.filter(is_platform_admin=True, is_active=True)
+        .exclude(email='')
+        .values_list('email', flat=True)
+    )
+    if not recipients:
+        logger.warning('No platform admin to tell: %s', subject)
+        return
+
+    def _send():
+        try:
+            send_mail(
+                subject=subject,
+                message=body,
+                from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
+                recipient_list=recipients,
+                fail_silently=False,
+            )
+        except Exception:
+            logger.exception('Could not send platform notice: %s', subject)
+
+    transaction.on_commit(_send, robust=True)
+
+
+def _school_name():
+    tenant = getattr(connection, 'tenant', None)
+    return getattr(tenant, 'school_name', None) or getattr(tenant, 'schema_name', 'A school')
+
+
+def request_payment_account_change(*, requested_by, note):
+    """
+    School admin asks the platform team to change the approved account.
+
+    Nothing about payments changes yet: the account keeps settling fees
+    until the platform team releases it (``release_payment_account_for_change``).
+    """
+    with transaction.atomic():
+        account = (
+            SchoolPaymentAccount.objects.select_for_update()
+            .filter(gateway=SchoolPaymentAccount.Gateway.PAYSTACK, is_active=True)
+            .first()
+        )
+        if account is None:
+            raise PaymentAccountChangeError('There is no approved account to change.')
+        if account.change_requested_at:
+            raise PaymentAccountChangeError('A change is already requested for this account.')
+        account.change_requested_at = timezone.now()
+        account.change_requested_by = requested_by
+        account.change_request_note = note
+        account.save(update_fields=[
+            'change_requested_at', 'change_requested_by', 'change_request_note',
+        ])
+        audit(
+            FinanceAuditLog.Action.PAYMENT_ACCOUNT_CHANGE_REQUESTED,
+            actor=requested_by,
+            subaccount_code=account.subaccount_code,
+            reason=note,
+        )
+    notify_platform_admins(
+        subject=f'{_school_name()} wants to change its bank account',
+        body=(
+            f'{_school_name()} asked to change its settlement account '
+            f'({account.bank_name} {account.masked_account_number}, {account.account_name}).\n\n'
+            f'Requested by: {requested_by.email}\n'
+            f'Reason: {note}\n\n'
+            'Confirm the request with the school, then release the account from '
+            'Bank accounts in the platform app so they can submit new details.\n'
+        ),
+    )
+    return account
+
+
+def withdraw_payment_account_change(*, withdrawn_by):
+    with transaction.atomic():
+        account = (
+            SchoolPaymentAccount.objects.select_for_update()
+            .filter(gateway=SchoolPaymentAccount.Gateway.PAYSTACK, change_requested_at__isnull=False)
+            .first()
+        )
+        if account is None:
+            raise PaymentAccountChangeError('There is no change request to withdraw.')
+        account.change_requested_at = None
+        account.change_requested_by = None
+        account.change_request_note = ''
+        account.save(update_fields=[
+            'change_requested_at', 'change_requested_by', 'change_request_note',
+        ])
+        audit(
+            FinanceAuditLog.Action.PAYMENT_ACCOUNT_CHANGE_WITHDRAWN,
+            actor=withdrawn_by,
+            subaccount_code=account.subaccount_code,
+        )
+    notify_platform_admins(
+        subject=f'{_school_name()} withdrew its bank account change',
+        body=f'{_school_name()} no longer needs its settlement account changed. Nothing to do.\n',
+    )
+    return account
+
+
+def release_payment_account_for_change(*, released_by):
+    """
+    Platform admin removes an approved account the school asked to change,
+    so the school can submit new details. Online payment is off until the
+    new account is approved. The webhook routing for the old subaccount is
+    kept so late Paystack events for it still reach this school.
+    """
+    from memberships.models import SchoolMembership
+
+    with transaction.atomic():
+        account = (
+            SchoolPaymentAccount.objects.select_for_update()
+            .filter(gateway=SchoolPaymentAccount.Gateway.PAYSTACK, change_requested_at__isnull=False)
+            .first()
+        )
+        if account is None:
+            raise PaymentAccountChangeError('This school has not asked to change its account.')
+        audit(
+            FinanceAuditLog.Action.PAYMENT_ACCOUNT_RELEASED,
+            actor=released_by,
+            subaccount_code=account.subaccount_code,
+            account_name=account.account_name,
+        )
+        account.delete()
+    notify_school_staff(
+        roles=[SchoolMembership.Role.ADMIN],
+        subject='Add your new settlement bank account',
+        body=(
+            'The platform team has released your old settlement account. '
+            'Add the new bank details from Payment account. Parents can pay '
+            'online again once the new account is approved.\n'
+        ),
+    )
+
+
 def _invoice_for_fees(*, student_id, term, fees):
     """Create one unpaid invoice whose line items snapshot ``fees``."""
     total = sum((fee.amount for fee in fees), Decimal('0.00'))
@@ -452,6 +595,11 @@ def generate_invoices_for_class_term(*, class_level, term, arm=None):
         if not made:
             skipped.append(student_id)
 
+    # Approved discounts for these students land on the invoices just made.
+    from finance.adjustments import apply_pending_adjustments
+
+    apply_pending_adjustments(term=term, student_ids={inv.student_id for inv in created})
+
     return {
         'created': created,
         'skipped_student_ids': sorted(skipped, key=str),
@@ -547,28 +695,55 @@ def generate_invoices_for_all_classes(*, term):
 
 def successful_paid_total(invoice):
     """
-    Sum of SUCCESS payments on this invoice (Decimal naira).
+    Sum of SUCCESS payments on this invoice (Decimal naira), less any
+    overpayment carried to another invoice or refunded (item 10d).
 
     Always queries — never trusts a queryset annotation — so initialize
     and ``recompute_invoice_payment_status`` cannot use a stale total.
     Pending/failed payments are ignored.
     """
+    from finance.models import OverpaymentResolution
+
     total = invoice.payments.filter(status=Payment.Status.SUCCESS).aggregate(
         total=Sum('amount')
-    )['total']
-    return total if total is not None else Decimal('0.00')
+    )['total'] or Decimal('0.00')
+    moved = OverpaymentResolution.objects.filter(source_invoice=invoice).aggregate(
+        total=Sum('amount')
+    )['total'] or Decimal('0.00')
+    return total - moved
 
 
 def invoice_outstanding(invoice):
-    """Remaining naira due. Floors at 0.00 if somehow overpaid."""
+    """Remaining naira due. Floors at 0.00 if somehow overpaid; 0 when cancelled."""
+    if invoice.status == Invoice.Status.CANCELLED:
+        return Decimal('0.00')
     remaining = invoice.total_amount - successful_paid_total(invoice)
     return remaining if remaining > 0 else Decimal('0.00')
+
+
+def resolved_overpayment_subquery():
+    """Per-invoice sum of overpayment credited or refunded (for annotations)."""
+    from finance.models import OverpaymentResolution
+
+    return Coalesce(
+        Subquery(
+            OverpaymentResolution.objects.filter(source_invoice=OuterRef('pk'))
+            .order_by()
+            .values('source_invoice')
+            .annotate(total=Sum('amount'))
+            .values('total')[:1],
+            output_field=DecimalField(max_digits=12, decimal_places=2),
+        ),
+        Value(Decimal('0.00')),
+        output_field=DecimalField(max_digits=12, decimal_places=2),
+    )
 
 
 def paid_amount_annotation():
     """
     Annotate Invoice querysets with ``amount_paid_total`` so list serializers
-    don't N+1. Pending payments do not count.
+    don't N+1. Pending payments do not count; resolved overpayment is
+    subtracted, matching ``successful_paid_total``.
     """
     return Coalesce(
         Sum(
@@ -577,7 +752,7 @@ def paid_amount_annotation():
         ),
         Value(Decimal('0.00')),
         output_field=DecimalField(max_digits=12, decimal_places=2),
-    )
+    ) - resolved_overpayment_subquery()
 
 
 def recompute_invoice_payment_status(invoice):
@@ -589,6 +764,8 @@ def recompute_invoice_payment_status(invoice):
 
     Returns the invoice (possibly with an updated status).
     """
+    if invoice.status == Invoice.Status.CANCELLED:
+        return invoice  # frozen
     paid = successful_paid_total(invoice)
     if paid <= 0:
         new_status = Invoice.Status.UNPAID
@@ -1187,6 +1364,8 @@ def record_manual_payment(
             previous.replayed = True
             return previous
 
+    if locked.status == Invoice.Status.CANCELLED:
+        raise ValidationError({'detail': 'This invoice was cancelled and cannot be paid.'})
     outstanding = invoice_outstanding(locked)
     if outstanding <= 0:
         raise ValidationError({'detail': 'This invoice is already paid in full.'})
@@ -1245,6 +1424,8 @@ def reverse_manual_payment(*, payment, reversed_by, reason):
     if not reason:
         raise ValidationError({'reason': 'Give a reason for the reversal.'})
     locked = Payment.objects.select_for_update().get(pk=payment.pk)
+    if locked.gateway == Payment.Gateway.CREDIT:
+        raise ValidationError({'detail': 'A carried-over credit cannot be reversed.'})
     if locked.gateway != Payment.Gateway.MANUAL:
         raise ValidationError(
             {'detail': 'Online payments are refunded through Paystack, not reversed here.'}
@@ -1252,6 +1433,16 @@ def reverse_manual_payment(*, payment, reversed_by, reason):
     if locked.status != Payment.Status.SUCCESS:
         raise ValidationError({'detail': 'Only a successful payment can be reversed.'})
     invoice = Invoice.objects.select_for_update().get(pk=locked.invoice_id)
+    if (
+        invoice.overpayment_resolutions.exists()
+        and successful_paid_total(invoice) - locked.amount < invoice.total_amount
+    ):
+        raise ValidationError({
+            'detail': (
+                'Part of this invoice\'s overpayment was already carried over or refunded, '
+                'so this receipt can no longer be reversed. Contact support to correct it.'
+            ),
+        })
     locked.status = Payment.Status.REVERSED
     locked.reversed_by = reversed_by
     locked.reversed_at = timezone.now()
@@ -1301,6 +1492,8 @@ def initialize_invoice_payment(*, invoice, parent, amount=None):
 
     with transaction.atomic():
         locked = Invoice.objects.select_for_update().get(pk=invoice.pk)
+        if locked.status == Invoice.Status.CANCELLED:
+            raise ValidationError({'detail': 'This invoice was cancelled and cannot be paid.'})
         outstanding = invoice_outstanding(locked)
         if outstanding <= 0:
             raise ValidationError({'detail': 'This invoice is already paid in full.'})
@@ -1412,6 +1605,10 @@ def initialize_invoices_payment(*, invoices, parent):
         charges = []
         for invoice in ordered:
             locked = locked_rows[invoice.pk]
+            if locked.status == Invoice.Status.CANCELLED:
+                raise ValidationError(
+                    {'detail': 'One of these invoices was cancelled and cannot be paid.'}
+                )
             outstanding = invoice_outstanding(locked)
             if outstanding <= 0:
                 raise ValidationError(
@@ -1547,8 +1744,12 @@ def collection_dashboard_for_term(term):
 
     invoices = list(
         Invoice.objects.filter(term=term)
+        .exclude(status=Invoice.Status.CANCELLED)
         .annotate(amount_paid_total=paid_amount_annotation())
-        .values('student_id', 'total_amount', 'amount_paid_total', 'status')
+        .values(
+            'id', 'student_id', 'total_amount', 'amount_paid_total', 'status',
+            'student__first_name', 'student__last_name', 'student__admission_number',
+        )
     )
     enrollments = {
         row['student_id']: row
@@ -1560,10 +1761,22 @@ def collection_dashboard_for_term(term):
     overall = _bucket_totals()
     by_class = {}
     class_order = []
+    overpaid = []
 
     for inv in invoices:
         total = inv['total_amount']
         collected = inv['amount_paid_total'] or Decimal('0.00')
+        if collected > total:
+            placed = enrollments.get(inv['student_id'])
+            overpaid.append({
+                'invoice_id': str(inv['id']),
+                'student_name': f"{inv['student__last_name']}, {inv['student__first_name']}",
+                'admission_number': inv['student__admission_number'],
+                'class_level_name': placed['class_level__name'] if placed else None,
+                'total_amount': total,
+                'amount_paid': collected,
+                'overpaid_amount': (collected - total).quantize(Decimal('0.01')),
+            })
         _add_invoice_to_bucket(
             overall, total_amount=total, collected=collected, status=inv['status']
         )
@@ -1591,9 +1804,12 @@ def collection_dashboard_for_term(term):
     )
     ordered_keys = named + ([None] if None in by_class else [])
 
+    overpaid.sort(key=lambda row: row['overpaid_amount'], reverse=True)
     return {
         'term': term,
         'overall': _finalize_bucket(overall),
+        # Invoices paid above their total, largest first (money to refund or carry).
+        'overpaid_invoices': overpaid,
         'by_class': [
             {
                 'class_level_id': (

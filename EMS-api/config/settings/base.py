@@ -235,6 +235,7 @@ REST_FRAMEWORK = {
         'report_card': env('REPORT_CARD_THROTTLE_RATE', default='30/min'),
         'receipt': env('RECEIPT_THROTTLE_RATE', default='60/min'),
         'gateway_check': env('GATEWAY_CHECK_THROTTLE_RATE', default='20/min'),
+        'transcript_verify': env('TRANSCRIPT_VERIFY_THROTTLE_RATE', default='30/min'),
     },
     'NUM_PROXIES': NUM_PROXIES,
     # Every list is capped (audit M-10). Responses are
@@ -288,6 +289,16 @@ CELERY_ENABLE_UTC = True
 CELERY_TASK_TRACK_STARTED = True
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 
+# Periodic jobs. Run beat with the worker (``CELERY_BEAT=true`` in
+# scripts/start.sh, ``--beat`` in docker-compose); one beat per deployment.
+CELERY_BEAT_SCHEDULE = {
+    # Item 10i: credit online payments whose webhook never arrived.
+    'recheck-pending-online-payments': {
+        'task': 'finance.recheck_pending_online_payments',
+        'schedule': 60 * 60,
+    },
+}
+
 PAYSTACK_SECRET_KEY = env('PAYSTACK_SECRET_KEY', default='')
 # Platform-wide commission on online fee payments (percent of each
 # transaction retained by the platform account via Paystack subaccount
@@ -339,6 +350,10 @@ TENANT_ROOT_DOMAIN = env('TENANT_ROOT_DOMAIN', default='localhost')
 # Pair limit is 1 message per recipient per 6 seconds (error 131056). The
 # queue spaces a bulk enqueue by WHATSAPP_PAIR_INTERVAL_SECONDS.
 WHATSAPP_BACKEND = env('WHATSAPP_BACKEND', default='cloud')
+
+# Fee reminders: the same guardian is not reminded about the same invoice
+# on the same channel more than once in this many days.
+FEE_REMINDER_COOLDOWN_DAYS = env.int('FEE_REMINDER_COOLDOWN_DAYS', default=7)
 WHATSAPP_ACCESS_TOKEN = env('WHATSAPP_ACCESS_TOKEN', default='')
 WHATSAPP_PHONE_NUMBER_ID = env('WHATSAPP_PHONE_NUMBER_ID', default='')
 WHATSAPP_BUSINESS_ACCOUNT_ID = env('WHATSAPP_BUSINESS_ACCOUNT_ID', default='')

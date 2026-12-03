@@ -156,6 +156,60 @@ class StudentImportTests(_Base):
         self.assertEqual(self._upload(GOOD).status_code, status.HTTP_403_FORBIDDEN)
 
 
+def _xlsx(rows):
+    import io
+
+    from openpyxl import Workbook
+
+    book = Workbook()
+    sheet = book.active
+    for row in rows:
+        sheet.append(row)
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+class StudentImportExcelTests(_Base):
+    def _upload(self, data, name='students.xlsx', **fields):
+        upload = SimpleUploadedFile(
+            name, data,
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        return self.api.post(IMPORT_URL, {'file': upload, **fields}, format='multipart')
+
+    def test_xlsx_with_date_cells_and_numeric_phone(self):
+        from datetime import datetime
+
+        data = _xlsx([
+            ['First Name', 'Surname', 'Admission No', 'DOB', 'Sex', 'Guardian', 'Phone', 'Class'],
+            ['Ada', 'Obi', 'ADM-1', datetime(2014, 3, 14), 'F', 'Ngozi Obi', 8031234567, 'JSS1'],
+            [None, None, None, None, None, None, None, None],  # blank row skipped
+            ['Bola', 'Ade', 1002, '01/05/2014', 'male', None, None, 'JSS1'],
+        ])
+        preview = self._upload(data, term=str(self.term.pk))
+        self.assertEqual(preview.status_code, status.HTTP_200_OK, preview.data)
+        self.assertEqual(preview.data['totals']['valid'], 2)
+
+        done = self._upload(data, term=str(self.term.pk), dry_run='false')
+        self.assertTrue(done.data['applied'], done.data)
+        ada = Student.objects.get(admission_number='ADM-1')
+        self.assertEqual(ada.date_of_birth, date(2014, 3, 14))
+        self.assertEqual(StudentGuardianLink.objects.get(student=ada).guardian.phone_number, '08031234567')
+        # A whole number in Excel is "1002", not "1002.0".
+        self.assertEqual(Student.objects.get(admission_number='1002').date_of_birth, date(2014, 5, 1))
+
+    def test_bad_and_old_excel_files_are_clear_errors(self):
+        broken = self._upload(b'PK\x03\x04 not really a workbook')
+        self.assertEqual(broken.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('Excel', str(broken.data['file']))
+        old = self._upload(b'\xd0\xcf\x11\xe0' + b'0' * 64, name='students.xls')
+        self.assertEqual(old.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('.xlsx', str(old.data['file']))
+        missing = self._upload(_xlsx([['Name', 'Class'], ['Ada Obi', 'JSS1']]))
+        self.assertIn('Missing columns', str(missing.data['file']))
+
+
 class StudentProfileTests(_Base):
     def test_profile_collects_enrollment_results_attendance_and_fees(self):
         from assessment.models import TermResultSummary

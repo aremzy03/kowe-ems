@@ -65,6 +65,7 @@ export default function RolloverPage() {
     copy_subject_assignments: true,
     copy_form_teachers: true,
     copy_assessment_schemes: true,
+    copy_timetable: true,
     make_target_current: true,
   });
   const [filter, setFilter] = useState("");
@@ -179,6 +180,14 @@ export default function RolloverPage() {
                 {result.copies.form_teachers} form teachers and {result.copies.assessment_schemes}{" "}
                 assessment schemes
               </li>
+              {result.copies.timetable_lessons ? (
+                <li>
+                  Copied the timetable
+                  {result.timetable_skipped?.length
+                    ? `, except ${result.timetable_skipped.length} lessons with no teacher or a clash in the new term (see Timetable)`
+                    : ""}
+                </li>
+              ) : null}
               {result.make_target_current ? <li>The new term is now the current term</li> : null}
             </ul>
             <div className="flex flex-wrap gap-2 pt-2">
@@ -425,6 +434,7 @@ export default function RolloverPage() {
                 ["copy_subject_assignments", `Subject teachers (${plan.copies.subject_assignments} to copy)`],
                 ["copy_form_teachers", `Form teachers (${plan.copies.form_teachers} to copy)`],
                 ["copy_assessment_schemes", `Assessment schemes (${plan.copies.assessment_schemes} to copy)`],
+                ["copy_timetable", `Timetable (${plan.copies.timetable_lessons ?? 0} lessons to copy)`],
                 ["make_target_current", "Make the new term the current term"],
               ] as const
             ).map(([key, label]) => (

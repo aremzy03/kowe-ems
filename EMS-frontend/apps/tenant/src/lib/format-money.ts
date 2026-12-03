@@ -3,6 +3,7 @@ export function formatNaira(amount: number): string {
   const formatted = new Intl.NumberFormat("en-NG", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(amount);
-  return `₦${formatted}`;
+  }).format(Math.abs(amount));
+  // Discount lines are negative: "−₦15,000.00", not "₦-15,000.00".
+  return amount < 0 ? `−₦${formatted}` : `₦${formatted}`;
 }

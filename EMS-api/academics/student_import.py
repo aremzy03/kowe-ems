@@ -19,7 +19,10 @@ created (once, in the same transaction) instead of failing the row; the
 preview lists what would be created under ``missing`` either way.
 A relationship other than mother/father (aunt, uncle, grandparent...) is
 saved as "guardian" with a warning.
-A school saves its Excel sheet as CSV; Excel's UTF-8 BOM is handled.
+The file can be CSV (Excel's UTF-8 BOM is handled) or an Excel workbook
+(.xlsx, first sheet). In a workbook, date cells become dates, whole-number
+cells lose Excel's ".0", and a 10-digit phone number Excel stored as a
+number gets its leading 0 back (08031234567 → 8031234567 → 08031234567).
 """
 
 from __future__ import annotations
@@ -114,23 +117,79 @@ def _decode(data: bytes) -> str:
     raise ValidationError({'file': 'Could not read the file. Save it as CSV (UTF-8).'})
 
 
-def parse_csv(data: bytes):
-    """Return ``(column_map, rows)``; raise ValidationError for file-level problems."""
-    if len(data) > MAX_BYTES:
-        raise ValidationError({'file': 'The file is larger than 2 MB. Split it into smaller files.'})
+XLSX_MAX_COLUMNS = 40
+
+
+def _csv_rows(data: bytes):
     text = _decode(data)
     try:
         dialect = csv.Sniffer().sniff(text[:4096], delimiters=',;\t')
     except csv.Error:
         dialect = csv.excel
-    reader = csv.reader(io.StringIO(text), dialect)
+    return csv.reader(io.StringIO(text), dialect)
+
+
+def _xlsx_cell(value, field=None):
+    """An Excel cell as the text the CSV path would have seen."""
+    if value is None:
+        return ''
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, bool):
+        return 'yes' if value else 'no'
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, int):
+        text = str(value)
+        # Excel drops the leading 0 of Nigerian mobile numbers typed as numbers.
+        if field == 'guardian_phone' and len(text) == 10 and text[0] in '789':
+            text = '0' + text
+        return text
+    return str(value)
+
+
+def _xlsx_rows(data: bytes):
+    from openpyxl import load_workbook
+
+    try:
+        workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except Exception:
+        raise ValidationError(
+            {'file': 'Could not read the Excel file. Save it as .xlsx or CSV and try again.'}
+        )
+    sheet = workbook.worksheets[0] if workbook.worksheets else None
+    if sheet is None:
+        raise ValidationError({'file': 'The workbook has no sheets.'})
+    # Values only: formulas give their last saved result (data_only).
+    return sheet.iter_rows(max_col=XLSX_MAX_COLUMNS, values_only=True)
+
+
+def is_xlsx(data: bytes) -> bool:
+    return data[:4] == b'PK\x03\x04'  # .xlsx is a zip file
+
+
+def parse_csv(data: bytes):
+    """
+    Return ``(column_map, rows)`` for a CSV or .xlsx file; raise
+    ValidationError for file-level problems.
+    """
+    if len(data) > MAX_BYTES:
+        raise ValidationError({'file': 'The file is larger than 2 MB. Split it into smaller files.'})
+    if data[:4] == b'\xd0\xcf\x11\xe0':  # old binary .xls
+        raise ValidationError(
+            {'file': 'This is an old Excel file (.xls). In Excel use Save As → Excel Workbook (.xlsx) or CSV.'}
+        )
+    xlsx = is_xlsx(data)
+    reader = iter(_xlsx_rows(data) if xlsx else _csv_rows(data))
     try:
         header = next(reader)
     except StopIteration:
         raise ValidationError({'file': 'The file is empty.'})
     column_map = {}
     for index, name in enumerate(header):
-        field = ALIASES.get(_norm_header(name))
+        field = ALIASES.get(_norm_header(_xlsx_cell(name) if xlsx else name))
         if field and field not in column_map:
             column_map[field] = index
     missing = [f for f in REQUIRED if f not in column_map]
@@ -138,8 +197,11 @@ def parse_csv(data: bytes):
         raise ValidationError(
             {'file': 'Missing columns: ' + ', '.join(missing) + '. Download the template to see the expected headers.'}
         )
+    field_at = {i: f for f, i in column_map.items()}
     rows = []
     for line_no, values in enumerate(reader, start=2):
+        if xlsx:
+            values = [_xlsx_cell(v, field_at.get(idx)) for idx, v in enumerate(values)]
         if not any((v or '').strip() for v in values):
             continue  # blank line
         rows.append(

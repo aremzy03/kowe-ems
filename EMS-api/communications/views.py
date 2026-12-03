@@ -1,8 +1,11 @@
 """School-admin visibility into notification delivery."""
 
 import uuid
+from datetime import timedelta
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Min
+from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
@@ -15,6 +18,9 @@ from communications.serializers import (
 )
 from communications.tasks import requeue_failed_notification
 from memberships.permissions import IsSchoolAdmin
+
+
+STUCK_AFTER = timedelta(minutes=10)
 
 
 class NotificationLogViewSet(viewsets.ReadOnlyModelViewSet):
@@ -38,6 +44,9 @@ class NotificationLogViewSet(viewsets.ReadOnlyModelViewSet):
     * ``created_from`` / ``created_to`` — inclusive bounds on
       ``created_at``. A date (YYYY-MM-DD) covers that calendar day in
       Africa/Lagos. A datetime is an exact instant.
+
+    ``GET …/notifications/stuck/`` counts rows still queued after
+    ``STUCK_AFTER`` (the background worker is probably down).
 
     Resend is only for ``failed`` rows. It re-queues that same log
     through Celery after the status write commits. It does not insert
@@ -74,6 +83,21 @@ class NotificationLogViewSet(viewsets.ReadOnlyModelViewSet):
         except (TypeError, ValueError, AttributeError):
             raise NotFound()
         return super().get_object()
+
+    @action(detail=False, methods=['get'])
+    def stuck(self, request):
+        cutoff = timezone.now() - STUCK_AFTER
+        agg = NotificationLog.objects.filter(
+            status=NotificationLog.Status.QUEUED, created_at__lt=cutoff,
+        ).aggregate(oldest=Min('created_at'))
+        count = NotificationLog.objects.filter(
+            status=NotificationLog.Status.QUEUED, created_at__lt=cutoff,
+        ).count()
+        return Response({
+            'count': count,
+            'oldest': agg['oldest'],
+            'stuck_after_minutes': int(STUCK_AFTER.total_seconds() // 60),
+        })
 
     @action(detail=True, methods=['post'])
     def resend(self, request, pk=None):

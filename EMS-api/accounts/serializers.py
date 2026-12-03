@@ -11,7 +11,9 @@ from rest_framework_simplejwt.serializers import (
 from accounts.lockout import clear_failures, is_locked_out, record_failure
 from accounts.models import User
 from accounts.two_factor import (
+    create_reenroll_totp_device,
     create_unconfirmed_totp_device,
+    get_confirmed_totp_device,
     get_pending_totp_device,
     issue_auth_tokens_for_user,
     mint_pre_2fa_token,
@@ -215,8 +217,8 @@ class TwoFactorVerifySerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {
                     'detail': (
-                        'Complete 2FA enrollment before verifying a login code. '
-                        'POST /api/auth/2fa/enroll/ then /api/auth/2fa/enroll/confirm/.'
+                        'Set up your authenticator app before entering a sign-in code. '
+                        'Sign in again to start the setup.'
                     )
                 }
             )
@@ -257,9 +259,8 @@ class TwoFactorEnrollConfirmSerializer(serializers.Serializer):
                 {
                     'detail': (
                         'Two-factor authentication is already enrolled. '
-                        'Use POST /api/auth/2fa/verify/ with your existing '
-                        'authenticator code. Re-enrollment requires a future '
-                        'admin reset flow.'
+                        'Enter the code from your authenticator app to sign in. '
+                        'If you lost access to it, ask your school admin to reset it.'
                     )
                 }
             )
@@ -269,7 +270,7 @@ class TwoFactorEnrollConfirmSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {
                     'detail': (
-                        'No pending enrollment. Call POST /api/auth/2fa/enroll/ first.'
+                        'Your setup has expired. Start the authenticator setup again.'
                     )
                 }
             )
@@ -296,15 +297,73 @@ class TwoFactorEnrollConfirmSerializer(serializers.Serializer):
         return attrs
 
 
+class TwoFactorReenrollSerializer(serializers.Serializer):
+    """Start a new authenticator setup: password + a code from the old app."""
+
+    current_password = serializers.CharField(write_only=True)
+    totp_code = serializers.CharField(
+        min_length=6, max_length=8, trim_whitespace=True, required=False, allow_blank=True,
+    )
+
+    def validate(self, attrs):
+        user = self.context['request'].user
+        if not user.check_password(attrs['current_password']):
+            raise serializers.ValidationError(
+                {'current_password': 'Current password is incorrect.'}
+            )
+        if user_has_confirmed_totp(user):
+            code = (attrs.get('totp_code') or '').strip()
+            device = get_confirmed_totp_device(user)
+            if not code or not device.verify_token(code):
+                raise serializers.ValidationError(
+                    {
+                        'totp_code': (
+                            'Enter the current code from your authenticator app. '
+                            'If you no longer have it, ask another school admin '
+                            'to reset your two-factor sign-in.'
+                        )
+                    }
+                )
+        return attrs
+
+
+class TwoFactorReenrollConfirmSerializer(serializers.Serializer):
+    totp_code = serializers.CharField(min_length=6, max_length=8, trim_whitespace=True)
+
+
+def _otp_payload(device) -> dict:
+    config_url = device.config_url
+    # Authenticator apps expect the base32 secret from the otpauth URI, not
+    # django-otp's hex ``device.key``.
+    from urllib.parse import parse_qs, urlparse
+
+    secret = parse_qs(urlparse(config_url).query).get('secret', [None])[0]
+    return {
+        'device_id': device.pk,
+        'secret': secret,
+        'config_url': config_url,
+        'qr_code': totp_qr_data_uri(config_url),
+        'issuer': getattr(settings, 'OTP_TOTP_ISSUER', 'EMS'),
+    }
+
+
+def build_reenroll_payload(user) -> dict:
+    payload = _otp_payload(create_reenroll_totp_device(user))
+    payload['detail'] = (
+        'Scan the QR code in your authenticator app, then POST the current '
+        'code to /api/auth/2fa/reenroll/confirm/.'
+    )
+    return payload
+
+
 def build_enroll_payload(user) -> dict:
     if user_has_confirmed_totp(user):
         raise serializers.ValidationError(
             {
                 'detail': (
                     'Two-factor authentication is already enrolled. '
-                    'Use POST /api/auth/2fa/verify/ with your existing '
-                    'authenticator code. Re-enrollment requires a future '
-                    'admin reset flow.'
+                    'Enter the code from your authenticator app to sign in. '
+                    'If you lost access to it, ask your school admin to reset it.'
                 )
             }
         )

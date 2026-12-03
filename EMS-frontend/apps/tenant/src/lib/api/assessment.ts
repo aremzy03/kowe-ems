@@ -84,7 +84,92 @@ export type RemarkRosterRow = {
   can_edit: boolean;
 };
 
+export type AssignmentProgress = {
+  assignment: string;
+  subject: string;
+  subject_name: string;
+  class_level: string;
+  arm: string;
+  class_name: string;
+  student_count: number;
+  components: { id: string; name: string; scored: number }[];
+  students_complete: number;
+  is_complete: boolean;
+  is_published: boolean;
+  ready_at: string | null;
+  ready_by_name: string | null;
+};
+
+export type FormClassProgress = {
+  class_level: string;
+  arm: string;
+  class_name: string;
+  student_count: number;
+  register_today: "taken" | "partial" | "not_taken" | "no_school";
+  register_marked_today: number;
+  results_calculated: number;
+  remarks_written: number;
+  remarks_to_write: number;
+  is_published: boolean;
+};
+
+export type TeacherProgress = {
+  term: string | null;
+  term_name: string | null;
+  today?: string;
+  assignments: AssignmentProgress[];
+  form_classes: FormClassProgress[];
+};
+
+export type BulkRemarksResult = {
+  count: number;
+  succeeded: number;
+  failed: number;
+  results: { student: string; success: boolean; error?: string; teacher_remark?: string }[];
+};
+
+export type MarksReadyScope = {
+  subject: string;
+  class_level: string;
+  arm: string;
+  term: string;
+};
+
+export type GradeBandRow = { grade: string; min_score: string; range: string; remark: string };
+
 export const assessmentApi = {
+  /** School grading scale (item 12b); default A1–F9 when none saved. */
+  gradingScale: () =>
+    apiFetch<{ is_default: boolean; bands: GradeBandRow[] }>("/api/assessment/grading-scale/", { auth: true }),
+  saveGradingScale: (bands: { grade: string; min_score: string; remark: string }[]) =>
+    apiFetch<{ is_default: boolean; bands: GradeBandRow[] }>("/api/assessment/grading-scale/", {
+      method: "PUT",
+      body: { bands },
+      auth: true,
+    }),
+  /** Teacher Home: scores entered, register today, remarks left (item 11f). */
+  myProgress: (term?: string) =>
+    apiFetch<TeacherProgress>(
+      term ? `/api/assessment/my-progress/?term=${encodeURIComponent(term)}` : "/api/assessment/my-progress/",
+      { auth: true },
+    ),
+  /** Save many class-teacher remarks; rows fail on their own (item 11g). */
+  bulkRemarks: (body: { term: string; rows: { student: string; teacher_remark: string }[] }) =>
+    apiFetch<BulkRemarksResult>("/api/assessment/results/remarks/bulk/", {
+      method: "PATCH",
+      body,
+      auth: true,
+    }),
+  markReady: (scope: MarksReadyScope) =>
+    apiFetch<{ detail: string; ready_at: string; ready_by_name: string | null }>(
+      "/api/assessment/marks-ready/",
+      { method: "POST", body: scope, auth: true },
+    ),
+  unmarkReady: (scope: MarksReadyScope) =>
+    apiFetch(`/api/assessment/marks-ready/?${new URLSearchParams(scope).toString()}`, {
+      method: "DELETE",
+      auth: true,
+    }),
   components: {
     list: async (params?: ComponentListParams) => {
       const search = new URLSearchParams();
@@ -270,6 +355,15 @@ export type ClassResultsStatus = {
     }[];
     message: string;
   };
+  /** Per subject: has a teacher said "marks are all in"? (item 11i) */
+  subjects_ready?: {
+    subject: string;
+    subject_name: string;
+    teachers: string[];
+    is_ready: boolean;
+    ready_at: string | null;
+    ready_by_name: string | null;
+  }[];
   rows: {
     student: string;
     student_name: string;

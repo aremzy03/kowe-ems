@@ -55,14 +55,43 @@ const icons: Record<string, { d: string; viewBox?: string }> = {
   home: {
     d: "M4 11.5L12 5l8 6.5V20H4v-8.5zM10 20v-6h4v6",
   },
+  owed: {
+    d: "M4 6h16v12H4zM4 10h16M8 15h3M15 14.5l2 2m0-2l-2 2",
+  },
+  school: {
+    d: "M12 3l7 3v5.2c0 4.3-2.9 7.7-7 9.8-4.1-2.1-7-5.5-7-9.8V6l7-3zM9 11.5l2 2 4-4",
+  },
   notifications: {
     d: "M4 7h16l-8 6L4 7zm0 0v10h16V7",
+  },
+  activity: {
+    d: "M12 7v5l3 2M4.5 12a7.5 7.5 0 107.5-7.5A7.6 7.6 0 006 7.4M4 4v3.5h3.5",
+  },
+  announcements: {
+    d: "M4 10v4h3l6 4V6L7 10H4zM16 9.5a3.5 3.5 0 010 5M18.5 7a7 7 0 010 10",
+  },
+  discounts: {
+    d: "M19 5L5 19M7.5 9a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM16.5 18a1.5 1.5 0 100-3 1.5 1.5 0 000 3z",
+  },
+  calendar: {
+    d: "M5 6h14v14H5V6zm0 4h14M9 4v4M15 4v4M9 14h2M13 14h2M9 17h2",
+  },
+  timetable: {
+    d: "M4 5h16v15H4V5zm0 5h16M9 5v15M14.5 5v15M8 3v4M16 3v4",
+  },
+  transcripts: {
+    d: "M7 3h7l4 4v14H7V3zm7 0v4h4M10 11h5M10 14h5M10 17h3",
+  },
+  report: {
+    d: "M4 20h16M7 17v-5M12 17V7M17 17v-8",
   },
 }
 
 function iconKeyForHref(href: string): keyof typeof icons {
   if (href.endsWith("/academics")) return "academics";
-  if (href.endsWith("/students")) return "students";
+  if (href.endsWith("/school")) return "school";
+  if (href.endsWith("/owed")) return "owed";
+  if (href.endsWith("/students") || href.endsWith("/teacher/class")) return "students";
   if (href.endsWith("/staff")) return "staff";
   if (href.endsWith("/enrollment")) return "enrollment";
   if (href.endsWith("/rollover")) return "rollover";
@@ -70,11 +99,18 @@ function iconKeyForHref(href: string): keyof typeof icons {
   if (href.endsWith("/assignments")) return "assignments";
   if (href.endsWith("/attendance")) return "attendance";
   if (href.endsWith("/fees") || href.includes("fee-structures")) return "fees";
-  if (href.endsWith("/marks")) return "marks";
+  if (href.endsWith("/marks") || href.endsWith("/grading")) return "marks";
   if (href.endsWith("/components")) return "components";
   if (href.endsWith("/broadsheet")) return "broadsheet";
   if (href.endsWith("/remarks")) return "remarks";
   if (href.endsWith("/notifications")) return "notifications";
+  if (href.endsWith("/announcements")) return "announcements";
+  if (href.endsWith("/activity")) return "activity";
+  if (href.endsWith("/calendar")) return "calendar";
+  if (href.endsWith("/discounts")) return "discounts";
+  if (href.includes("/reports/")) return "report";
+  if (href.endsWith("/transcripts")) return "transcripts";
+  if (href.endsWith("/timetable")) return "timetable";
   if (href.includes("/invoices")) return "invoices";
   if (href.includes("/payments")) return "payments";
   if (href.includes("payment-account")) return "account";

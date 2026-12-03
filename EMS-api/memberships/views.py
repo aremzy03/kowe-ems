@@ -10,13 +10,19 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from django.db.models import Exists, OuterRef
+from django_otp.plugins.otp_totp.models import TOTPDevice
+from rest_framework.decorators import action
+
+from accounts.passwords import revoke_refresh_tokens
 from accounts.throttles import AuthEndpointThrottle
+from memberships.audit import log_membership_action
 from memberships.emails import (
     send_parent_signup_confirm_email,
     send_parent_signup_existing_member_email,
     send_staff_invite_email,
 )
-from memberships.models import SchoolMembership, StaffInvite
+from memberships.models import MembershipAuditLog, SchoolMembership, StaffInvite
 from memberships.permissions import IsSchoolAdmin
 from memberships.serializers import (
     LAST_ADMIN_MESSAGE,
@@ -68,12 +74,17 @@ class SchoolMembershipViewSet(
 
     serializer_class = SchoolMembershipSerializer
     permission_classes = [IsSchoolAdmin]
-    http_method_names = ['get', 'put', 'patch', 'delete', 'head', 'options']
+    # POST only reaches the reset-2fa action; there is no create.
+    http_method_names = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options']
     lookup_value_regex = r'[0-9a-f-]{36}'
     queryset = SchoolMembership.objects.select_related('user').all()
 
     def get_queryset(self):
-        qs = SchoolMembership.objects.select_related('user').all()
+        qs = SchoolMembership.objects.select_related('user').annotate(
+            has_two_factor=Exists(
+                TOTPDevice.objects.filter(user_id=OuterRef('user_id'), confirmed=True)
+            )
+        )
         role = self.request.query_params.get('role')
         if role:
             if role not in SchoolMembership.Role.values:
@@ -89,7 +100,73 @@ class SchoolMembershipViewSet(
 
     @transaction.atomic
     def update(self, request, *args, **kwargs):
-        return super().update(request, *args, **kwargs)
+        instance = self.get_object()
+        before_role, before_active = instance.role, instance.is_active
+        response = super().update(request, *args, **kwargs)
+        instance.refresh_from_db()
+        if instance.role != before_role:
+            log_membership_action(
+                MembershipAuditLog.Action.ROLE_CHANGED,
+                actor=request.user,
+                membership=instance,
+                details={'before': before_role, 'after': instance.role},
+            )
+        if instance.is_active != before_active:
+            log_membership_action(
+                MembershipAuditLog.Action.REACTIVATED
+                if instance.is_active
+                else MembershipAuditLog.Action.DEACTIVATED,
+                actor=request.user,
+                membership=instance,
+                details={'role': instance.role},
+            )
+        return response
+
+    @action(detail=True, methods=['post'], url_path='reset-2fa')
+    def reset_two_factor(self, request, pk=None):
+        """
+        POST /api/memberships/members/{id}/reset-2fa/
+
+        Admin only. Deletes the member's authenticator devices so they set
+        up two-factor again at next sign-in, and signs them out everywhere.
+        Admins cannot reset their own (they re-enrol from their profile).
+        Devices live on the shared User, so this applies at every school
+        the person belongs to.
+        """
+        membership = self.get_object()
+        if membership.user_id == request.user.pk:
+            return Response(
+                {
+                    'detail': (
+                        'You cannot reset your own two-factor sign-in here. '
+                        'Use "Set up again" on your profile, or ask another admin.'
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if membership.role == SchoolMembership.Role.PARENT:
+            return Response(
+                {'detail': 'Two-factor reset is only for staff accounts.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        deleted, _ = TOTPDevice.objects.filter(user_id=membership.user_id).delete()
+        revoke_refresh_tokens(membership.user)
+        log_membership_action(
+            MembershipAuditLog.Action.TWO_FACTOR_RESET,
+            actor=request.user,
+            membership=membership,
+            details={'devices_removed': deleted, 'role': membership.role},
+        )
+        return Response(
+            {
+                'detail': (
+                    'Two-factor sign-in was reset. They will set it up again '
+                    'the next time they sign in.'
+                ),
+                'devices_removed': deleted,
+            },
+            status=status.HTTP_200_OK,
+        )
 
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):
@@ -99,8 +176,15 @@ class SchoolMembershipViewSet(
                 {'detail': LAST_ADMIN_MESSAGE},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        instance.is_active = False
-        instance.save(update_fields=['is_active'])
+        if instance.is_active:
+            instance.is_active = False
+            instance.save(update_fields=['is_active'])
+            log_membership_action(
+                MembershipAuditLog.Action.DEACTIVATED,
+                actor=request.user,
+                membership=instance,
+                details={'role': instance.role},
+            )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -164,6 +248,12 @@ class StaffInviteViewSet(
             school_name=school_name,
         )
 
+        log_membership_action(
+            MembershipAuditLog.Action.INVITE_SENT,
+            actor=request.user,
+            email=invite.email,
+            details={'role': invite.role, 'invite_id': str(invite.pk)},
+        )
         data = StaffInviteSerializer(invite).data
         # The URL carries the single-use token. Only the invitee's inbox may
         # see it, so the inviting admin gets it in DEBUG only (audit M-1).
@@ -181,6 +271,12 @@ class StaffInviteViewSet(
             )
         invite.status = StaffInvite.Status.EXPIRED
         invite.save(update_fields=['status'])
+        log_membership_action(
+            MembershipAuditLog.Action.INVITE_REVOKED,
+            actor=request.user,
+            email=invite.email,
+            details={'role': invite.role, 'invite_id': str(invite.pk)},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

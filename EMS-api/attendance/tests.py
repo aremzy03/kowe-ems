@@ -235,6 +235,24 @@ class DailyAttendanceIdempotencyTests(TenantTestCase):
         self.assertEqual(DailyAttendance.objects.count(), 0)
 
 
+    def test_future_date_rejected(self):
+        """Item 11d: tomorrow's register can't be saved, even inside the term."""
+        from unittest import mock
+
+        self.api.force_authenticate(user=self.teacher)
+        payload = self._bulk_payload()
+        payload['date'] = date(2026, 9, 11).isoformat()
+        with mock.patch('django.utils.timezone.localdate', return_value=date(2026, 9, 10)):
+            response = self.api.post('/api/attendance/daily/bulk-upsert/', payload, format='json')
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertIn('in the future', str(response.data))
+            self.assertEqual(DailyAttendance.objects.count(), 0)
+
+            payload['date'] = date(2026, 9, 10).isoformat()
+            response = self.api.post('/api/attendance/daily/bulk-upsert/', payload, format='json')
+            self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+
+
 class TermAttendanceSummaryTests(TenantTestCase):
     """Compute-on-read summary + register grid (Prompt 3)."""
 

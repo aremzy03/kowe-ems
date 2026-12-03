@@ -232,7 +232,7 @@ def validate_score_value(*, score, assessment_component):
 
 RESULTS_FROZEN_DETAIL = (
     'Results for this term are published. A school admin must unpublish the '
-    'class (POST /api/assessment/results/unpublish/) before they can change.'
+    'class on the Results page before they can change.'
 )
 
 
@@ -726,18 +726,22 @@ def assert_actor_may_recompute_class(*, request, class_level, arm, term):
             'Only school admins or assigned teachers may recompute results.'
         )
 
-    from academics.models import ClassSubjectAssignment
+    from academics.models import ClassSubjectAssignment, ClassTeacherAssignment
 
-    has_any = ClassSubjectAssignment.objects.filter(
-        teacher_id=request.user.pk,
-        class_level_id=class_level.pk if hasattr(class_level, 'pk') else class_level,
-        arm_id=arm.pk if hasattr(arm, 'pk') else arm,
-        term_id=term.pk if hasattr(term, 'pk') else term,
-    ).exists()
-    if not has_any:
+    scope = {
+        'teacher_id': request.user.pk,
+        'class_level_id': _ids(class_level),
+        'arm_id': _ids(arm),
+        'term_id': _ids(term),
+    }
+    # Subject teachers of the class, and its form teacher (who needs results
+    # calculated before writing remarks).
+    if not (
+        ClassSubjectAssignment.objects.filter(**scope).exists()
+        or ClassTeacherAssignment.objects.filter(**scope).exists()
+    ):
         raise ValidationError(
-            'You are not assigned to teach any subject in this class/arm/term. '
-            'Ask a school admin to create a ClassSubjectAssignment.'
+            "You don't teach this class this term. Ask a school admin to assign you."
         )
 
 
@@ -790,15 +794,27 @@ def assert_actor_may_view_broadsheet(
         .values_list('subject_id', flat=True)
         .distinct()
     )
+    from academics.models import ClassTeacherAssignment
+
+    # The form teacher sees the whole class's broadsheet (read-only), so
+    # they can check every subject before writing remarks (item 11b).
+    if ClassTeacherAssignment.objects.filter(
+        teacher_id=request.user.pk,
+        class_level_id=class_level_id,
+        arm_id=arm_id,
+        term_id=term_id,
+    ).exists():
+        return membership, None
+
     if not assigned_subject_ids:
         raise ValidationError(
-            'You are not assigned to teach any subject in this class/arm/term. '
-            'Ask a school admin to create a ClassSubjectAssignment.'
+            "You don't teach any subject in this class this term. "
+            'Ask a school admin to assign you.'
         )
 
     if subject_id is not None and subject_id not in assigned_subject_ids:
         raise ValidationError(
-            'You are not assigned to teach this subject in this class/arm/term.'
+            "You don't teach this subject in this class this term."
         )
 
     return membership, assigned_subject_ids
@@ -956,10 +972,13 @@ def build_broadsheet(*, class_level, arm, term, subject_ids=None, subject=None):
         'columns': columns,
         'rows': rows,
         'student_count': len(rows),
+        # Published results lock scores (item 11c): the grid shows read-only.
+        'is_published': class_results_published(
+            class_level_id=class_level_id, arm_id=arm_id, term_id=term_id,
+        ),
         'stale_hint': (
-            'Subject totals are live-weighted from current Scores '
-            '(raw/max × weight). Class ranks and TermResultSummary still '
-            'require POST /api/assessment/results/recompute/ after mark entry.'
+            'Subject totals update as marks are entered. Class positions and '
+            'averages only change when someone clicks Recompute.'
         ),
     }
 
@@ -1126,8 +1145,7 @@ def publish_class_term_results(*, class_level, arm, term, allow_missing_marks=Fa
         )
         if not summaries:
             raise ValidationError(
-                'No TermResultSummary rows for this class. '
-                'Run POST /api/assessment/results/recompute/ before publishing.'
+                "Results for this class haven't been calculated yet. Click Recompute on the Broadsheet (teachers) or Results (admins) page first."
             )
         notify_ids = [row.pk for row in summaries if not row.is_published]
         for row in summaries:
