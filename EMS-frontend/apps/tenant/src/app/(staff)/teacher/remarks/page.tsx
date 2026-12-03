@@ -96,8 +96,6 @@ export default function TeacherRemarksPage() {
   );
   const tooLong = changed.some((row) => valueOf(row).length > REMARK_MAX);
   const written = rows.filter((r) => r.teacher_remark.trim()).length;
-  const notCalculated = rows.filter((r) => !r.has_summary).length;
-  const published = rows.some((r) => r.is_published);
   const classNames = [...new Set(rows.map((r) => r.class_name))];
 
   const q = search.trim().toLowerCase();
@@ -185,65 +183,93 @@ export default function TeacherRemarksPage() {
           <p className="text-sm text-ink/75">
             {classNames.join(", ")} · <strong>{written}</strong> of {rows.length} remarks written
           </p>
-          {notCalculated > 0 ? (
-            <p className="rounded-[var(--radius-nb-sm)] border border-ink bg-wash-warning px-4 py-3 text-sm">
-              Results for {notCalculated === rows.length ? "this class" : `${notCalculated} students`} haven&apos;t
-              been calculated yet, so their remarks can&apos;t be saved. Click Recompute on the{" "}
-              <Link href="/teacher/broadsheet" className="font-medium underline">
-                Broadsheet
-              </Link>{" "}
-              first.
-            </p>
-          ) : null}
-          {published ? (
-            <p className="rounded-[var(--radius-nb-sm)] border border-ink bg-wash-info px-4 py-3 text-sm">
-              Results are published, so remarks are locked. A school admin must unpublish the class to change them.
-            </p>
-          ) : null}
 
-          <ul className="space-y-3">
-            {visible.map((row) => {
-              const value = valueOf(row);
-              const dirty = drafts[row.student] !== undefined && value.trim() !== row.teacher_remark.trim();
-              const rowError = rowErrors[row.student];
-              return (
-                <li key={row.student}>
-                  <Card>
-                    <CardBody className="space-y-2">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <p className="font-semibold">
-                          {row.student_name}
-                          <span className="ml-2 text-xs font-normal text-ink/60" style={{ fontFamily: "var(--font-mono)" }}>
-                            {row.admission_number}
-                          </span>
-                        </p>
-                        <span className="flex items-center gap-2">
-                          {dirty ? <Badge variant="warning">Not saved</Badge> : row.teacher_remark ? <Badge variant="success">Written</Badge> : <Badge>To write</Badge>}
-                          <ReportCardButton row={row} term={term} />
-                        </span>
-                      </div>
-                      <Label htmlFor={`remark-${row.student}`} className="sr-only">
-                        Remark for {row.student_name}
-                      </Label>
-                      <Textarea
-                        id={`remark-${row.student}`}
-                        rows={2}
-                        value={value}
-                        disabled={!row.can_edit}
-                        aria-invalid={Boolean(rowError) || value.length > REMARK_MAX || undefined}
-                        placeholder={row.has_summary ? "Write a short class teacher's remark…" : "Results not calculated yet"}
-                        onChange={(e) => setDrafts((current) => ({ ...current, [row.student]: e.target.value }))}
-                      />
-                      {rowError ? <p className="text-xs text-danger">{rowError}</p> : null}
-                      {value.length > REMARK_MAX ? (
-                        <p className="text-xs text-danger">Keep it under {REMARK_MAX.toLocaleString()} characters.</p>
-                      ) : null}
-                    </CardBody>
-                  </Card>
-                </li>
-              );
-            })}
-          </ul>
+          {classNames.map((className) => {
+            const classRows = rows.filter((r) => r.class_name === className);
+            const classVisible = visible.filter((r) => r.class_name === className);
+            const classPublished = classRows.some((r) => r.is_published);
+            const classNotCalculated = classRows.filter((r) => !r.has_summary).length;
+            const classWritten = classRows.filter((r) => r.teacher_remark.trim()).length;
+            if (classVisible.length === 0 && (q || onlyMissing)) return null;
+            return (
+              <section key={className} className="space-y-3" aria-label={`Remarks for ${className}`}>
+                <h2 className="flex flex-wrap items-baseline gap-x-3 text-lg font-semibold">
+                  {className}
+                  <span className="text-sm font-normal text-ink/65">
+                    {classWritten} of {classRows.length} written
+                  </span>
+                </h2>
+                {classPublished ? (
+                  <p className="rounded-[var(--radius-nb-sm)] border border-ink bg-wash-info px-4 py-3 text-sm">
+                    Results for {className} are published, so its remarks are locked.
+                    {classNotCalculated > 0
+                      ? ` ${classNotCalculated} of ${classRows.length} students ${classNotCalculated === 1 ? "has" : "have"} no results yet.`
+                      : ""}{" "}
+                    A school admin must unpublish the class to change{" "}
+                    {classNotCalculated > 0 ? "remarks or add the missing results" : "them"}.
+                  </p>
+                ) : classNotCalculated > 0 ? (
+                  <p className="rounded-[var(--radius-nb-sm)] border border-ink bg-wash-warning px-4 py-3 text-sm">
+                    Results for {classNotCalculated === classRows.length ? className : `${classNotCalculated} ${classNotCalculated === 1 ? "student" : "students"} in ${className}`}{" "}
+                    haven&apos;t been calculated yet, so their remarks can&apos;t be saved. Click Recompute on the{" "}
+                    <Link href="/teacher/broadsheet" className="font-medium underline">
+                      Broadsheet
+                    </Link>{" "}
+                    first.
+                  </p>
+                ) : null}
+                <ul className="space-y-3">
+                  {classVisible.map((row) => {
+                    const value = valueOf(row);
+                    const dirty = drafts[row.student] !== undefined && value.trim() !== row.teacher_remark.trim();
+                    const rowError = rowErrors[row.student];
+                    return (
+                      <li key={row.student}>
+                        <Card>
+                          <CardBody className="space-y-2">
+                            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                              <p className="font-semibold">
+                                {row.student_name}
+                                <span className="ml-2 text-xs font-normal text-ink/60" style={{ fontFamily: "var(--font-mono)" }}>
+                                  {row.admission_number}
+                                </span>
+                              </p>
+                              <span className="flex items-center gap-2">
+                                {dirty ? <Badge variant="warning">Not saved</Badge> : row.teacher_remark ? <Badge variant="success">Written</Badge> : <Badge>To write</Badge>}
+                                <ReportCardButton row={row} term={term} />
+                              </span>
+                            </div>
+                            <Label htmlFor={`remark-${row.student}`} className="sr-only">
+                              Remark for {row.student_name}
+                            </Label>
+                            <Textarea
+                              id={`remark-${row.student}`}
+                              rows={2}
+                              value={value}
+                              disabled={!row.can_edit}
+                              aria-invalid={Boolean(rowError) || value.length > REMARK_MAX || undefined}
+                              placeholder={
+                                !row.has_summary
+                                  ? "Results not calculated yet"
+                                  : row.is_published
+                                    ? "Locked: results are published"
+                                    : "Write a short class teacher's remark…"
+                              }
+                              onChange={(e) => setDrafts((current) => ({ ...current, [row.student]: e.target.value }))}
+                            />
+                            {rowError ? <p className="text-xs text-danger">{rowError}</p> : null}
+                            {value.length > REMARK_MAX ? (
+                              <p className="text-xs text-danger">Keep it under {REMARK_MAX.toLocaleString()} characters.</p>
+                            ) : null}
+                          </CardBody>
+                        </Card>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
           {visible.length === 0 ? (
             <p className="text-sm text-ink/70">{onlyMissing ? "Every remark is written." : "No student matches."}</p>
           ) : null}

@@ -285,6 +285,57 @@ class GuardianLinkAndCodeTests(TenantTestCase):
         self.assertEqual(retrieved.status_code, status.HTTP_200_OK, retrieved.data)
         self.assertEqual(len(retrieved.data['guardian_links']), 1)
 
+    def test_student_create_rejects_future_dates(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
+        for field in ('date_of_birth', 'admission_date'):
+            payload = {
+                'first_name': 'Future',
+                'last_name': 'Kid',
+                'date_of_birth': '2014-01-01',
+                'gender': Student.Gender.FEMALE,
+                'admission_number': f'FUT-{field}',
+                'admission_date': '2026-09-01',
+            }
+            payload[field] = tomorrow
+            response = self._as(self.admin).post(STUDENTS_URL, payload, format='json')
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
+            self.assertIn('future', str(response.data[field][0]))
+        self.assertFalse(Student.objects.filter(first_name='Future').exists())
+
+    def test_duplicate_assignments_get_readable_messages(self):
+        from academics.models import Arm, ClassLevel, Session, Subject, Term
+
+        session = Session.objects.create(
+            name='2026/2027', start_date=date(2026, 9, 1), end_date=date(2027, 7, 31), is_active=True,
+        )
+        term = Term.objects.create(
+            session=session, name=Term.Name.FIRST, start_date=date(2026, 9, 1), end_date=date(2026, 12, 18),
+        )
+        level = ClassLevel.objects.create(name='JSS1')
+        arm = Arm.objects.create(class_level=level, name='A')
+        subject = Subject.objects.create(name='Mathematics', code='MTH')
+        base = {
+            'teacher': str(self.teacher.pk),
+            'class_level': str(level.pk),
+            'arm': str(arm.pk),
+            'term': str(term.pk),
+        }
+        cases = (
+            ('/api/academics/class-subject-assignments/', {**base, 'subject': str(subject.pk)}, 'already assigned'),
+            ('/api/academics/class-teacher-assignments/', base, 'already has a class teacher'),
+        )
+        for url, payload, expected in cases:
+            first = self._as(self.admin).post(url, payload, format='json')
+            self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.data)
+            again = self._as(self.admin).post(url, payload, format='json')
+            self.assertEqual(again.status_code, status.HTTP_400_BAD_REQUEST, again.data)
+            self.assertIn(expected, str(again.data))
+            self.assertNotIn('unique set', str(again.data))
+
     def test_regenerate_invalidates_unused_code_and_issues_new(self):
         student = self._student()
         old = self._unused_code(student)

@@ -17,8 +17,7 @@ import Link from "next/link";
 import { ReceiptButton } from "@/components/finance/ReceiptButton";
 import { financeApi, type Invoice, type ManualPaymentResult } from "@/lib/api/finance";
 import { useFinanceBase } from "@/lib/finance/use-finance-base";
-import { ApiRequestError } from "@/lib/api/client";
-import { mapDrfErrors } from "@/lib/api/errors";
+import { formatApiError } from "@/lib/api/errors";
 import { formatNaira } from "@/lib/format-money";
 
 function moneyAmount(value?: string): number {
@@ -26,12 +25,25 @@ function moneyAmount(value?: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/** Fee names on the invoice, so two invoices for one student can be told apart. */
+function feeNames(inv: Invoice): string {
+  return (inv.line_items ?? [])
+    .filter((line) => (line.kind ?? "fee") === "fee" && line.name)
+    .map((line) => line.name)
+    .join(", ");
+}
+
 function invoiceLabel(inv: Invoice): string {
   const who = inv.student_name || "Student";
   const admission = inv.admission_number ? ` (${inv.admission_number})` : "";
   const term = [inv.session_name, inv.term_name].filter(Boolean).join(" ");
   const due = formatNaira(moneyAmount(inv.outstanding_amount ?? inv.total_amount));
-  return [who + admission, term, `${due} outstanding`].filter(Boolean).join(" · ");
+  return [who + admission, feeNames(inv), term, `${due} outstanding`].filter(Boolean).join(" · ");
+}
+
+/** "50,000" and "₦ 50,000.00" are what people type; the API wants 50000.00. */
+function cleanAmount(value: string): string {
+  return value.replace(/[₦,\s]/g, "");
 }
 
 function ManualPaymentForm() {
@@ -76,7 +88,7 @@ function ManualPaymentForm() {
     mutationFn: () =>
       financeApi.manualPayment({
         invoice,
-        amount,
+        amount: cleanAmount(amount),
         method,
         notes: reference,
         // Same key on a retry → the API returns the first receipt instead
@@ -95,9 +107,7 @@ function ManualPaymentForm() {
     },
     onError: (err) => {
       setError(
-        err instanceof ApiRequestError
-          ? mapDrfErrors(err.data).form ?? err.message
-          : "Failed",
+        formatApiError(err, "Could not record the payment. Try again."),
       );
     },
   });

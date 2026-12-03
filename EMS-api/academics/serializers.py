@@ -1,6 +1,7 @@
 """Serializers for academic CRUD and parent linking-code redemption."""
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from academics.models import (
@@ -237,6 +238,16 @@ class StudentSerializer(serializers.ModelSerializer):
             'arm_name',
         )
         read_only_fields = ('id', 'linking_code')
+
+    def validate_date_of_birth(self, value):
+        if value and value > timezone.localdate():
+            raise serializers.ValidationError('Date of birth cannot be in the future.')
+        return value
+
+    def validate_admission_date(self, value):
+        if value and value > timezone.localdate():
+            raise serializers.ValidationError('Admission date cannot be in the future.')
+        return value
 
     def get_class_level_name(self, obj):
         return getattr(obj, 'class_level_name', None)
@@ -589,6 +600,9 @@ class ClassSubjectAssignmentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ClassSubjectAssignment
+        # validate() checks duplicates with a readable message; DRF's
+        # auto unique-together validator would answer first in DB jargon.
+        validators = []
         fields = (
             'id',
             'teacher',
@@ -688,6 +702,9 @@ class ClassTeacherAssignmentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ClassTeacherAssignment
+        # validate() checks duplicates with a readable message; DRF's
+        # auto unique-together validator would answer first in DB jargon.
+        validators = []
         fields = (
             'id',
             'teacher',

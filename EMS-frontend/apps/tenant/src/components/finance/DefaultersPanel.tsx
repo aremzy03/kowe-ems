@@ -473,6 +473,7 @@ export function DefaultersPanel() {
                         />
                         <div className="text-xs text-ink/60">
                           of {formatNaira(Number(row.invoice_total))}
+                          {row.fee_names ? ` · ${row.fee_names}` : ""}
                         </div>
                       </TD>
                       <TD className="whitespace-nowrap text-sm">

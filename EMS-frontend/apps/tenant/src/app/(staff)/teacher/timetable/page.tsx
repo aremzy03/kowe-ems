@@ -32,7 +32,7 @@ export default function TeacherTimetablePage() {
     <div className="space-y-4">
       <PageHeader
         title="My timetable"
-        description={w ? `${w.term.session} · ${w.term.name} term · ${w.total} lessons a week` : "Your lessons this term"}
+        description={w ? `${w.term.session} · ${w.term.name} term · ${w.total} ${w.total === 1 ? "lesson" : "lessons"} a week` : "Your lessons this term"}
         actions={
           w && w.total ? (
             <Button size="sm" variant="secondary" disabled={busy} onClick={() => void download()}>

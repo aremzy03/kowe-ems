@@ -13,8 +13,10 @@ function ResultPanel() {
   const searchParams = useSearchParams();
   const reference =
     searchParams.get("reference") ?? searchParams.get("trxref") ?? "";
-  const [status, setStatus] = useState<"loading" | "success" | "failed">(
-    reference ? "loading" : searchParams.get("status") === "failed" ? "failed" : "failed",
+  // "unknown": we couldn't tell either way (reference not found, or the
+  // gateway didn't answer), so we must not tell a parent the payment failed.
+  const [status, setStatus] = useState<"loading" | "success" | "failed" | "unknown">(
+    reference ? "loading" : "failed",
   );
   const [message, setMessage] = useState<string>("");
   const [receipts, setReceipts] = useState<VerifyReceipt[]>([]);
@@ -36,11 +38,19 @@ function ResultPanel() {
         }
       } catch (err) {
         if (cancelled) return;
-        setStatus("failed");
-        if (err instanceof ApiRequestError) {
+        if (err instanceof ApiRequestError && err.status === 404) {
+          setStatus("unknown");
+          setMessage(
+            `We couldn't find a payment with reference ${reference} on your account. If money left your account, don't pay again: give this reference to the school's bursar.`,
+          );
+        } else if (err instanceof ApiRequestError && err.status >= 400 && err.status < 500) {
+          setStatus("failed");
           setMessage(mapDrfErrors(err.data).form ?? err.message);
         } else {
-          setMessage(err instanceof Error ? err.message : "Verify failed");
+          setStatus("unknown");
+          setMessage(
+            "We couldn't reach Paystack to confirm this payment. If money left your account, don't pay again. Check its status on the Fees page in a few minutes.",
+          );
         }
       }
     })();
@@ -62,7 +72,9 @@ function ResultPanel() {
             ? "Verifying payment…"
             : ok
               ? "Payment successful"
-              : "Payment failed"}
+              : status === "unknown"
+                ? "We couldn't confirm this payment"
+                : "Payment failed"}
         </p>
         <p className="text-ink/75">{message}</p>
         {ok && receipts.length ? (

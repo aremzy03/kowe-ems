@@ -101,10 +101,10 @@ export function ParentShell({ children }: ParentShellProps) {
         </nav>
       </header>
 
-      <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-6 md:py-8">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-6 md:py-8">
         <ChildSwitcher className="mb-6" />
         {children}
-      </div>
+      </main>
 
       <nav
         className="sticky bottom-0 z-30 border-t border-ink/15 bg-paper lg:hidden"

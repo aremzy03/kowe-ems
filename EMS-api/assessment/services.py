@@ -934,9 +934,21 @@ def build_broadsheet(*, class_level, arm, term, subject_ids=None, subject=None):
             ) * Decimal(str(component.weight_percentage))
         return _quantize(total)
 
+    # Average and position come from the last Recompute, not live scores.
+    summaries = {
+        summary.student_id: summary
+        for summary in TermResultSummary.objects.filter(
+            student_id__in=student_ids, term_id=term_id,
+        ).only('student_id', 'overall_average', 'class_position', 'computed_at')
+    }
+    computed_at = max(
+        (summary.computed_at for summary in summaries.values()), default=None,
+    )
+
     rows = []
     for enrollment in enrollments:
         student = enrollment.student
+        summary = summaries.get(student.pk)
         cells = {}
         for component in components:
             key = f'comp_{component.pk}'
@@ -950,6 +962,12 @@ def build_broadsheet(*, class_level, arm, term, subject_ids=None, subject=None):
                 'student_name': f'{student.last_name}, {student.first_name}',
                 'admission_number': student.admission_number,
                 'cells': cells,
+                'overall_average': (
+                    str(summary.overall_average) if summary is not None else None
+                ),
+                'class_position': (
+                    summary.class_position if summary is not None else None
+                ),
             }
         )
 
@@ -972,6 +990,7 @@ def build_broadsheet(*, class_level, arm, term, subject_ids=None, subject=None):
         'columns': columns,
         'rows': rows,
         'student_count': len(rows),
+        'computed_at': computed_at.isoformat() if computed_at else None,
         # Published results lock scores (item 11c): the grid shows read-only.
         'is_published': class_results_published(
             class_level_id=class_level_id, arm_id=arm_id, term_id=term_id,

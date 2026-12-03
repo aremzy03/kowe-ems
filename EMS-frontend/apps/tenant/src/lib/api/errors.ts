@@ -1,4 +1,4 @@
-import { ApiRequestError } from "@/lib/api/client";
+import { ApiRequestError, describeFieldError } from "@/lib/api/client";
 
 /**
  * Map DRF validation errors / detail strings onto form fields.
@@ -33,8 +33,8 @@ function fieldSummary(data: unknown): string {
   if (mapped.form && mapped.form !== "Request failed") return mapped.form;
   const lines = Object.entries(mapped.fields)
     .filter(([, value]) => value && !value.includes("[object Object]"))
-    .map(([key, value]) => (/^\d+$/.test(key) ? value : `${key}: ${value}`));
-  if (lines.length) return lines.join("; ");
+    .map(([key, value]) => describeFieldError(key, value));
+  if (lines.length) return lines.join(" ");
   return mapped.form ?? "";
 }
 

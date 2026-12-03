@@ -33,6 +33,14 @@ function balanceOf(invoice: {
   return Math.max(0, due - paid);
 }
 
+/** The fee names on an invoice, e.g. "School Uniform", so parents know what they're paying. */
+function feeNames(inv: { line_items?: { kind?: string; name?: string }[] }): string {
+  return (inv.line_items ?? [])
+    .filter((line) => (line.kind ?? "fee") === "fee" && line.name)
+    .map((line) => line.name)
+    .join(", ");
+}
+
 function PayForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -78,7 +86,8 @@ function PayForm() {
           : !/^\d+(\.\d{1,2})?$/.test(partAmount.replace(/[,\s₦]/g, ""))
             ? "Use at most 2 decimal places."
             : null;
-  const charge = part && !partError ? partValue : total;
+  // A part payment with no valid amount yet has nothing to show, not the full balance.
+  const charge = part ? (partError ? null : partValue) : total;
 
   async function pay() {
     if (payable.length === 0 || (part && partError)) return;
@@ -151,7 +160,7 @@ function PayForm() {
                     {inv.student_name ?? "Student"}
                   </p>
                   <p className="text-sm text-ink/70">
-                    {[inv.session_name, inv.term_name].filter(Boolean).join(" · ") ||
+                    {[inv.session_name, inv.term_name, feeNames(inv)].filter(Boolean).join(" · ") ||
                       "Invoice"}
                   </p>
                 </div>
@@ -201,8 +210,11 @@ function PayForm() {
         <div className="rounded-[var(--radius-nb)] border-[1.5px] border-ink bg-paper px-4 py-3">
           <p className="text-sm text-ink/70">{part ? "Paying now" : "Amount due"}</p>
           <p className="text-3xl font-bold">
-            <Money amount={charge} />
+            {charge === null ? <span className="text-ink/40">₦ —</span> : <Money amount={charge} />}
           </p>
+          {charge === null ? (
+            <p className="mt-1 text-xs text-ink/65">Enter a valid amount above to see what you&apos;ll pay.</p>
+          ) : null}
         </div>
 
         <p className="text-sm text-ink/70">

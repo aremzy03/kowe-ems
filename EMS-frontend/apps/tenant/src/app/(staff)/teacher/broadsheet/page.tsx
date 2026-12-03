@@ -34,6 +34,8 @@ type BroadsheetRow = {
   student_name?: string;
   admission_number?: string;
   cells?: Record<string, string | number | null | undefined>;
+  overall_average?: string | null;
+  class_position?: number | null;
 };
 
 type BroadsheetPayload = {
@@ -45,7 +47,25 @@ type BroadsheetPayload = {
   student_count?: number;
   is_published?: boolean;
   stale_hint?: string;
+  computed_at?: string | null;
 };
+
+function ordinal(n: number): string {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
+}
+
+function recomputedLabel(iso: string | null | undefined): string {
+  if (!iso) return "Averages and positions haven't been worked out yet.";
+  const when = new Date(iso).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `Averages and positions last worked out ${when}.`;
+}
 
 function cellValue(value: string | number | null | undefined): string {
   if (value == null || value === "") return "—";
@@ -71,6 +91,7 @@ export default function TeacherBroadsheetPage() {
   const [picked, setPicked] = useState("");
   const [subject, setSubject] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
   const selected = options.find((c) => c.key === picked) ?? options[0];
 
   const sheet = useQuery({
@@ -92,8 +113,10 @@ export default function TeacherBroadsheetPage() {
         arm: selected!.arm,
         term: selected!.term,
       }),
+    onMutate: () => setDone(false),
     onSuccess: () => {
       setError(null);
+      setDone(true);
       void sheet.refetch();
     },
     onError: (err) => setError(formatApiError(err, "Recompute failed")),
@@ -126,6 +149,7 @@ export default function TeacherBroadsheetPage() {
                 onChange={(e) => {
                   setPicked(e.target.value);
                   setSubject("");
+                  setDone(false);
                 }}
                 disabled={options.length === 1}
               >
@@ -167,6 +191,11 @@ export default function TeacherBroadsheetPage() {
               ? "Results for this class are published, so they can't be recomputed."
               : "Recompute works out averages and positions for the whole class."}
           </p>
+          {done ? (
+            <p role="status" className="text-sm font-medium text-success-ink">
+              Averages and positions updated.
+            </p>
+          ) : null}
         </div>
       ) : null}
       {error ? (
@@ -210,6 +239,12 @@ export default function TeacherBroadsheetPage() {
                       {col.label ?? col.key}
                     </TH>
                   ))}
+                  <TH className="text-right" title="Average across every assessed subject, from the last Recompute">
+                    Average
+                  </TH>
+                  <TH className="text-right" title="Class position, from the last Recompute">
+                    Position
+                  </TH>
                 </TR>
               </THead>
               <TBody>
@@ -230,11 +265,20 @@ export default function TeacherBroadsheetPage() {
                         {cellValue(row.cells?.[col.key])}
                       </TD>
                     ))}
+                    <TD className="whitespace-nowrap text-right font-semibold" style={{ fontFamily: "var(--font-mono)" }}>
+                      {cellValue(row.overall_average)}
+                    </TD>
+                    <TD className="whitespace-nowrap text-right font-semibold" style={{ fontFamily: "var(--font-mono)" }}>
+                      {row.class_position ? ordinal(row.class_position) : "—"}
+                    </TD>
                   </TR>
                 ))}
               </TBody>
             </Table>
-            {payload?.stale_hint ? <p className="px-4 pb-3 text-xs text-ink/60">{payload.stale_hint}</p> : null}
+            <p className="px-4 pb-3 text-xs text-ink/60">
+              {payload?.stale_hint ? `${payload.stale_hint} ` : ""}
+              {recomputedLabel(payload?.computed_at)}
+            </p>
           </CardBody>
         </Card>
       )}

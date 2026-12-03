@@ -111,6 +111,27 @@ class TeacherToolsTests(TenantTestCase):
         response = self.as_user(self.teacher).get('/api/assessment/broadsheet/', params)
         self.assertTrue(response.data['is_published'])
 
+    def test_broadsheet_carries_average_and_position(self):
+        params = {
+            'class_level': str(self.jss1.pk), 'arm': str(self.arm_a.pk),
+            'term': str(self.term.pk), 'subject': str(self.maths.pk),
+        }
+        response = self.as_user(self.teacher).get('/api/assessment/broadsheet/', params)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIsNone(response.data['computed_at'])
+        row = next(r for r in response.data['rows'] if r['student'] == str(self.s1.pk))
+        self.assertIsNone(row['overall_average'])
+        self.assertIsNone(row['class_position'])
+
+        TermResultSummary.objects.create(
+            student=self.s1, term=self.term, overall_average=Decimal('72.50'), class_position=1,
+        )
+        response = self.as_user(self.teacher).get('/api/assessment/broadsheet/', params)
+        row = next(r for r in response.data['rows'] if r['student'] == str(self.s1.pk))
+        self.assertEqual(row['overall_average'], '72.50')
+        self.assertEqual(row['class_position'], 1)
+        self.assertIsNotNone(response.data['computed_at'])
+
     def test_form_teacher_sees_whole_class_broadsheet_only(self):
         def get(arm):
             return self.as_user(self.other).get('/api/assessment/broadsheet/', {

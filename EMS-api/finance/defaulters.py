@@ -26,13 +26,13 @@ from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Max, Q
+from django.db.models import Max, Prefetch, Q
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from finance.models import FinanceAuditLog, Invoice, Payment
+from finance.models import FinanceAuditLog, Invoice, InvoiceLineItem, Payment
 from finance.services import current_active_term, paid_amount_annotation
 from memberships.permissions import IsAdminOrBursar
 
@@ -110,6 +110,15 @@ def defaulter_rows(term, *, class_level_id=None, arm_id=None, min_balance=None, 
         Invoice.objects.filter(term=term)
         .exclude(status=Invoice.Status.CANCELLED)
         .select_related('student')
+        .prefetch_related(
+            Prefetch(
+                'line_items',
+                queryset=InvoiceLineItem.objects.filter(
+                    kind=InvoiceLineItem.Kind.FEE, removed_at__isnull=True,
+                ).select_related('fee_structure'),
+                to_attr='fee_lines',
+            )
+        )
         .annotate(
             amount_paid_total=paid_amount_annotation(),
             last_paid_at=Max(
@@ -173,6 +182,8 @@ def defaulter_rows(term, *, class_level_id=None, arm_id=None, min_balance=None, 
                 'class_level_id': str(enrollment['class_level_id']) if enrollment else None,
                 'class_level_name': level_name,
                 'class_name': class_name,
+                # Tells a student's invoices apart (class fees vs uniform, bus…).
+                'fee_names': ', '.join(line.name for line in inv.fee_lines if line.name),
                 'invoice_total': _money(inv.total_amount),
                 'amount_paid': _money(inv.amount_paid_total or 0),
                 'balance': _money(balance),
@@ -187,20 +198,29 @@ def defaulter_rows(term, *, class_level_id=None, arm_id=None, min_balance=None, 
         total += balance
         bucket = by_class.setdefault(
             level_name,
-            {'class_level_name': level_name, 'students': 0, 'balance': Decimal('0')},
+            {'class_level_name': level_name, 'student_ids': set(), 'balance': Decimal('0')},
         )
-        bucket['students'] += 1
+        # A student can owe on several invoices (class fees plus each
+        # school-wide fee), so count people, not rows.
+        bucket['student_ids'].add(student.pk)
         bucket['balance'] += balance
 
     rows.sort(key=lambda r: (r['class_name'] == 'Not enrolled', r['class_name'], -Decimal(r['balance'])))
     classes = sorted(by_class.values(), key=lambda b: (b['class_level_name'] == 'Not enrolled', b['class_level_name']))
     return {
         'results': rows,
-        'by_class': [{**b, 'balance': _money(b['balance'])} for b in classes],
+        'by_class': [
+            {
+                'class_level_name': b['class_level_name'],
+                'students': len(b['student_ids']),
+                'balance': _money(b['balance']),
+            }
+            for b in classes
+        ],
         'totals': {
-            'students': len(rows),
+            'students': len({r['student_id'] for r in rows}),
             'balance': _money(total),
-            'unreachable': sum(1 for r in rows if not r['reachable']),
+            'unreachable': len({r['student_id'] for r in rows if not r['reachable']}),
         },
         'cooldown_days': cooldown_days(),
     }
@@ -366,7 +386,7 @@ class DefaulterRemindView(APIView):
         summary = {
             'messages': len(to_send),
             'guardians': len({user.pk for _inv, user, _c in to_send}),
-            'students': len({inv.pk for inv, _u, _c in to_send}),
+            'students': len({inv.student_id for inv, _u, _c in to_send}),
             'by_channel': {c: sum(1 for *_x, ch in to_send if ch == c) for c in channels},
             'skipped': skipped,
             'cooldown_days': cooldown_days(),

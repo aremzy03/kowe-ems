@@ -626,6 +626,8 @@ export type DefaulterRow = {
   class_level_id: string | null;
   class_level_name: string;
   class_name: string;
+  /** Fees on this invoice, e.g. "Tuition" or "School Uniform". */
+  fee_names?: string;
   invoice_total: string;
   amount_paid: string;
   balance: string;

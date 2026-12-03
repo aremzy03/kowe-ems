@@ -65,6 +65,25 @@ class DefaultersTests(FinanceInvoicingTestCase):
         self.assertFalse(row0['guardians'][0]['can_whatsapp'])
         self.assertEqual(response.data['by_class'][0]['students'], 3)
 
+    def test_counts_students_not_invoices(self):
+        """A school-wide fee is its own invoice; one student, two rows, counted once."""
+        from decimal import Decimal
+
+        from finance.models import FeeStructure
+
+        FeeStructure.objects.create(
+            class_level=None, term=self.term, name='School Uniform', amount=Decimal('8000.00'),
+        )
+        self._generate(self.admin)
+        data = self._list().data
+        self.assertEqual(len(data['results']), 6)
+        self.assertEqual(data['totals']['students'], 3)
+        self.assertEqual(data['totals']['unreachable'], 2)
+        self.assertEqual(data['by_class'][0]['students'], 3)
+        names = {r['fee_names'] for r in data['results'] if r['student_id'] == str(self.students[0].pk)}
+        self.assertIn('School Uniform', names)
+        self.assertTrue(any('Tuition' in n for n in names))
+
     def test_filters(self):
         self.assertEqual(self._list(min_balance='110000').data['totals']['students'], 2)
         other = self._list(class_level=str(self.other_class_level.pk))

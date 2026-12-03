@@ -188,9 +188,21 @@ export function PaymentsTable({
             </TD>
             <TD>{methodLabel(payment)}</TD>
             <TD>
-              <span style={{ fontFamily: "var(--font-mono)" }} className="text-xs">
-                {payment.reference}
-              </span>
+              {payment.gateway === "manual" ? (
+                // Manual rows: the teller / transfer reference staff typed;
+                // the generated manual-<id> means nothing to a person.
+                payment.notes ? (
+                  <span style={{ fontFamily: "var(--font-mono)" }} className="text-xs">
+                    {payment.notes}
+                  </span>
+                ) : (
+                  <span className="text-xs text-ink/60">No reference</span>
+                )
+              ) : (
+                <span style={{ fontFamily: "var(--font-mono)" }} className="text-xs">
+                  {payment.reference}
+                </span>
+              )}
               {payment.receipt_number ? (
                 <div
                   className="text-xs font-semibold"
