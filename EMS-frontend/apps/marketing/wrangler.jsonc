@@ -1,0 +1,12 @@
+// Cloudflare Workers deploy for the static marketing site (kowe.app).
+// Build from EMS-frontend with `npm run build:marketing`, then deploy with
+// `cd apps/marketing && npx wrangler deploy`. Having this file stops wrangler
+// from trying to auto-detect an app at the workspace root.
+{
+  "name": "kowe-marketing",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./out",
+    "not_found_handling": "404-page"
+  }
+}
