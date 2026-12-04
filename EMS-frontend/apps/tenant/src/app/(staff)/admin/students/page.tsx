@@ -98,6 +98,7 @@ export default function AdminStudentsPage() {
   const [admissionDate, setAdmissionDate] = useState("2026-09-08");
   const [guardianName, setGuardianName] = useState("");
   const [guardianPhone, setGuardianPhone] = useState("");
+  const [guardianEmail, setGuardianEmail] = useState("");
   const [guardianRel, setGuardianRel] = useState<GuardianRelationship>("guardian");
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<Student | null>(null);
@@ -133,10 +134,11 @@ export default function AdminStudentsPage() {
   const create = useMutation({
     mutationFn: () => {
       const guardian =
-        guardianName.trim() || guardianPhone.trim()
+        guardianName.trim() || guardianPhone.trim() || guardianEmail.trim()
           ? {
               full_name: guardianName.trim(),
               phone_number: guardianPhone.trim(),
+              email: guardianEmail.trim(),
               relationship_to_student: guardianRel,
               is_primary_contact: true,
             }
@@ -157,6 +159,7 @@ export default function AdminStudentsPage() {
       setAdmission("");
       setGuardianName("");
       setGuardianPhone("");
+      setGuardianEmail("");
       setGuardianRel("guardian");
       setError(null);
       setCreated(student);
@@ -247,6 +250,9 @@ export default function AdminStudentsPage() {
             </Button>
             <Link href="/admin/students/import">
               <Button size="sm" variant="secondary">Import from Excel / CSV</Button>
+            </Link>
+            <Link href="/admin/setup/parents">
+              <Button size="sm" variant="secondary">Invite parents</Button>
             </Link>
             <ExportButton
               kind="students"
@@ -347,6 +353,16 @@ export default function AdminStudentsPage() {
               id="g-phone"
               value={guardianPhone}
               onChange={(e) => setGuardianPhone(e.target.value)}
+              placeholder="Optional"
+            />
+          </div>
+          <div>
+            <Label htmlFor="g-email">Guardian email</Label>
+            <Input
+              id="g-email"
+              type="email"
+              value={guardianEmail}
+              onChange={(e) => setGuardianEmail(e.target.value)}
               placeholder="Optional"
             />
           </div>
@@ -692,12 +708,14 @@ function StudentGuardiansPanel({
   const [panelError, setPanelError] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
+  const [newEmail, setNewEmail] = useState("");
   const [newRel, setNewRel] = useState<GuardianRelationship>("guardian");
   const [newPrimary, setNewPrimary] = useState(false);
   const [existingId, setExistingId] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editPhone, setEditPhone] = useState("");
+  const [editEmail, setEditEmail] = useState("");
   const [editRel, setEditRel] = useState<GuardianRelationship>("guardian");
 
   const detail = useQuery({
@@ -730,6 +748,7 @@ function StudentGuardiansPanel({
       const guardian = await academicsApi.guardians.create({
         full_name: newName.trim(),
         phone_number: newPhone.trim(),
+        email: newEmail.trim(),
         relationship_to_student: newRel,
       });
       return academicsApi.guardianLinks.create({
@@ -741,6 +760,7 @@ function StudentGuardiansPanel({
     onSuccess: () => {
       setNewName("");
       setNewPhone("");
+      setNewEmail("");
       setNewRel("guardian");
       setNewPrimary(false);
       setPanelError(null);
@@ -796,6 +816,7 @@ function StudentGuardiansPanel({
       academicsApi.guardians.update(guardianId, {
         full_name: editName.trim(),
         phone_number: editPhone.trim(),
+        email: editEmail.trim(),
         relationship_to_student: editRel,
       }),
     onSuccess: () => {
@@ -813,6 +834,7 @@ function StudentGuardiansPanel({
     setEditingId(link.guardian);
     setEditName(match?.full_name || link.guardian_full_name || "");
     setEditPhone(match?.phone_number || link.guardian_phone_number || "");
+    setEditEmail(match?.email || link.guardian_email || "");
     setEditRel(
       (match?.relationship_to_student ||
         link.relationship_to_student ||
@@ -907,7 +929,18 @@ function StudentGuardiansPanel({
                       </span>
                     )}
                   </TD>
-                  <TD className="text-sm">{link.user_email || "—"}</TD>
+                  <TD className="text-sm">
+                    {editingId === link.guardian ? (
+                      <Input
+                        type="email"
+                        value={editEmail}
+                        onChange={(e) => setEditEmail(e.target.value)}
+                        aria-label="Guardian email"
+                      />
+                    ) : (
+                      link.user_email || link.guardian_email || "—"
+                    )}
+                  </TD>
                   <TD>
                     {editingId === link.guardian ? (
                       <Select
@@ -932,7 +965,7 @@ function StudentGuardiansPanel({
                       <span className="inline-flex flex-wrap gap-2">
                         <Button
                           size="sm"
-                          disabled={saveEdit.isPending || (!editName.trim() && !editPhone.trim())}
+                          disabled={saveEdit.isPending || (!editName.trim() && !editPhone.trim() && !editEmail.trim())}
                           onClick={() => saveEdit.mutate(link.guardian)}
                         >
                           Save
@@ -982,7 +1015,7 @@ function StudentGuardiansPanel({
           </Table>
         )}
 
-        <div className="grid gap-3 border-t border-ink/15 pt-4 sm:grid-cols-4">
+        <div className="grid gap-3 border-t border-ink/15 pt-4 sm:grid-cols-2 lg:grid-cols-5">
           <div>
             <Label htmlFor="add-g-name">New guardian</Label>
             <Input
@@ -999,6 +1032,16 @@ function StudentGuardiansPanel({
               value={newPhone}
               onChange={(e) => setNewPhone(e.target.value)}
               placeholder="Phone"
+            />
+          </div>
+          <div>
+            <Label htmlFor="add-g-email">Email</Label>
+            <Input
+              id="add-g-email"
+              type="email"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              placeholder="Email"
             />
           </div>
           <div>
@@ -1026,7 +1069,7 @@ function StudentGuardiansPanel({
             </label>
             <Button
               size="sm"
-              disabled={addNew.isPending || (!newName.trim() && !newPhone.trim())}
+              disabled={addNew.isPending || (!newName.trim() && !newPhone.trim() && !newEmail.trim())}
               onClick={() => addNew.mutate()}
             >
               Add & link

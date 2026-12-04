@@ -237,3 +237,43 @@ def send_notification(self, notification_log_id, schema_name):
         else:
             _mark_sent(log)
             return str(log.pk)
+
+
+@shared_task(
+    bind=True,
+    max_retries=NOTIFICATION_MAX_RETRIES,
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
+def send_parent_invite(self, batch_id, schema_name):
+    """
+    Deliver one parent-invite batch (one message, one or more students).
+
+    Same retry policy as ``send_notification``: transient errors back off
+    and retry, permanent ones mark the batch failed. See
+    ``communications.parent_invites``.
+    """
+    from communications.models import ParentInvite
+    from communications.parent_invites import deliver_batch
+
+    with schema_context(schema_name):
+        queued = ParentInvite.objects.filter(batch=batch_id, status=ParentInvite.Status.QUEUED)
+        try:
+            sent = deliver_batch(batch_id)
+        except PermanentNotificationError as exc:
+            queued.update(status=ParentInvite.Status.FAILED, error_message=_clip(str(exc)))
+            return str(batch_id)
+        except TransientNotificationError as exc:
+            if self.request.retries >= self.max_retries:
+                queued.update(status=ParentInvite.Status.FAILED, error_message=_clip(str(exc)))
+                return str(batch_id)
+            queued.update(error_message=_clip(str(exc)))
+            raise self.retry(exc=exc, countdown=retry_countdown(self.request.retries))
+        except (ValidationError, ValueError) as exc:
+            queued.update(status=ParentInvite.Status.FAILED, error_message=_clip(str(exc)))
+            return str(batch_id)
+        if sent:
+            ParentInvite.objects.filter(pk__in=[r.pk for r in sent]).update(
+                status=ParentInvite.Status.SENT, error_message=None, sent_at=timezone.now(),
+            )
+        return str(batch_id)

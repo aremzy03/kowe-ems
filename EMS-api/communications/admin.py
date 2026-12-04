@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from communications.models import Announcement, NotificationLog
+from communications.models import Announcement, NotificationLog, ParentInvite
 
 
 @admin.register(NotificationLog)
@@ -27,3 +27,12 @@ class AnnouncementAdmin(admin.ModelAdmin):
     search_fields = ('title', 'body')
     raw_id_fields = ('sent_by', 'term', 'class_level', 'arm')
     readonly_fields = ('id', 'sent_at')
+
+
+@admin.register(ParentInvite)
+class ParentInviteAdmin(admin.ModelAdmin):
+    list_display = ('created_at', 'channel', 'status', 'to', 'student', 'batch', 'sent_at')
+    list_filter = ('status', 'channel')
+    search_fields = ('to', 'parent_name', 'student__last_name', 'student__admission_number', 'error_message')
+    raw_id_fields = ('student', 'guardian', 'sent_by')
+    readonly_fields = ('id', 'batch', 'created_at', 'sent_at')

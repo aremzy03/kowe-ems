@@ -51,6 +51,8 @@ export function currentTerm(
 }
 
 export type ClassLevel = { id: string; name: string; order?: number };
+export type ClassPresetGroup = "nursery" | "primary" | "jss" | "ss";
+export type ClassPresetResult = { created_levels: string[]; created_arms: string[]; skipped: number };
 export type Arm = { id: string; name: string; class_level: string };
 export type Subject = { id: string; name: string; code?: string };
 export type GuardianRelationship = "mother" | "father" | "guardian";
@@ -59,6 +61,8 @@ export type Guardian = {
   id: string;
   full_name: string;
   phone_number: string;
+  /** Contact email the school holds (used for the parent invite). */
+  email: string;
   relationship_to_student: GuardianRelationship;
   user: string | null;
   user_email?: string | null;
@@ -71,6 +75,7 @@ export type StudentGuardianLink = {
   guardian: string;
   guardian_full_name?: string;
   guardian_phone_number?: string;
+  guardian_email?: string;
   relationship_to_student?: GuardianRelationship;
   user_email?: string | null;
   is_primary_contact: boolean;
@@ -81,6 +86,7 @@ export type StudentGuardianLinkNested = {
   guardian: string;
   guardian_full_name?: string;
   guardian_phone_number?: string;
+  guardian_email?: string;
   relationship_to_student?: GuardianRelationship;
   user_email?: string | null;
   is_primary_contact: boolean;
@@ -89,6 +95,7 @@ export type StudentGuardianLinkNested = {
 export type GuardianWrite = {
   full_name?: string;
   phone_number?: string;
+  email?: string;
   relationship_to_student?: GuardianRelationship;
   is_primary_contact?: boolean;
 };
@@ -244,6 +251,13 @@ export const academicsApi = {
   },
   classLevels: {
     list: () => listResource<ClassLevel>("/api/academics/class-levels/"),
+    /** Adds the standard classes that are missing (D11). Safe to run twice. */
+    preset: (body: { groups: ClassPresetGroup[]; arms: ("A" | "B")[] }) =>
+      apiFetch<ClassPresetResult>("/api/academics/class-levels/preset/", {
+        method: "POST",
+        body,
+        auth: true,
+      }),
     create: (body: Partial<ClassLevel>) =>
       apiFetch<ClassLevel>("/api/academics/class-levels/", {
         method: "POST",
@@ -600,6 +614,7 @@ export type StudentImportResult = {
     arm_name: string | null;
     linking_code: string | null;
     guardian_phone: string;
+    guardian_email: string;
   }[];
   applied: boolean;
   /** Classes/arms the file names that the school hasn't set up yet. */
@@ -630,8 +645,8 @@ export const studentImportApi = {
 
 /** Ready-to-fill template; same columns the API expects. */
 export const STUDENT_IMPORT_TEMPLATE =
-  "first_name,last_name,admission_number,date_of_birth,gender,admission_date,guardian_name,guardian_phone,relationship,class,arm\n" +
-  "Adaeze,Okafor,ADM-2026-001,14/03/2014,female,08/09/2026,Ngozi Okafor,08031234567,mother,JSS1,A\n";
+  "first_name,last_name,admission_number,date_of_birth,gender,admission_date,guardian_name,guardian_phone,guardian_email,relationship,class,arm\n" +
+  "Adaeze,Okafor,ADM-2026-001,14/03/2014,female,08/09/2026,Ngozi Okafor,08031234567,ngozi.okafor@example.com,mother,JSS1,A\n";
 
 /* ---------------------------------------------------------------------------
  * Student profile (GET /api/academics/students/{id}/profile/)
@@ -709,3 +724,45 @@ export type AdminTodos = {
 export function fetchAdminTodos() {
   return apiFetch<AdminTodos>("/api/academics/todos/", { auth: true });
 }
+
+// --- School setup checklist (GET /api/academics/setup/) ---
+
+export type SetupStepKey = "profile" | "school_year" | "students" | "staff" | "fees" | "parents";
+export type SetupStepState = "done" | "in_progress" | "not_started" | "waiting" | "skipped";
+
+export type SetupStep = {
+  key: SetupStepKey;
+  title: string;
+  state: SetupStepState;
+  /** One plain sentence about where the step stands. */
+  summary: string;
+  /** The page that does this step's work. */
+  href: string;
+  can_skip: boolean;
+  /** True until there is a current term (steps after the school year). */
+  locked: boolean;
+  counts: Record<string, number>;
+};
+
+export type SchoolSetup = {
+  completed_at: string | null;
+  term: { id: string; name: string } | null;
+  steps: SetupStep[];
+  done: number;
+  total: number;
+  can_finish: boolean;
+};
+
+export const schoolSetupApi = {
+  get: () => apiFetch<SchoolSetup>("/api/academics/setup/", { auth: true }),
+  skip: (step: SetupStepKey, skipped: boolean) =>
+    apiFetch<SchoolSetup>("/api/academics/setup/skip/", {
+      method: "POST",
+      body: { step, skipped },
+      auth: true,
+    }),
+  finish: () =>
+    apiFetch<SchoolSetup>("/api/academics/setup/finish/", { method: "POST", auth: true }),
+  reopen: () =>
+    apiFetch<SchoolSetup>("/api/academics/setup/reopen/", { method: "POST", auth: true }),
+};

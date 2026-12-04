@@ -19,6 +19,7 @@ import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
 import { PLATFORM_ORIGIN } from "@/lib/api/config";
 import { useAuth } from "@/lib/auth/auth-provider";
+import { parseCodes, savePendingCodes } from "@/lib/parent/linking-codes";
 import {
   LOGIN_ROLE_OPTIONS,
   MOCK_USERS,
@@ -44,6 +45,8 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { setSession } = useAuth();
+  // Linking codes from a parent invite link; the parent home links them.
+  const codes = parseCodes(searchParams.get("codes"));
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
@@ -71,6 +74,7 @@ function LoginForm() {
       if (data.access && data.role) {
         applyAuthSuccess(data);
         setSession(data.access, data.role, data.me);
+        if (data.role === "parent") savePendingCodes(codes);
         navigateAfterAuth(data.role, router, searchParams.get("next"));
         return;
       }
@@ -106,6 +110,11 @@ function LoginForm() {
         {searchParams.get("reset") || searchParams.get("changed") ? (
           <p className="mb-4 rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-success px-3 py-2 text-sm font-medium">
             Password updated. Sign in with your new password.
+          </p>
+        ) : null}
+        {codes.length ? (
+          <p className="mb-4 rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-info px-3 py-2 text-sm font-medium">
+            Sign in and we&apos;ll link {codes.length > 1 ? "your children" : "your child"} to your account.
           </p>
         ) : null}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -190,7 +199,9 @@ function LoginForm() {
 
       <p className="mt-6 text-center text-sm">
         New parent?{" "}
-        <Link href="/parents/signup" className="font-semibold text-accent-1 underline">
+        <Link
+          href={codes.length ? `/parents/signup?codes=${codes.join(",")}` : "/parents/signup"}
+          className="font-semibold text-accent-1 underline">
           Create a parent account
         </Link>
       </p>

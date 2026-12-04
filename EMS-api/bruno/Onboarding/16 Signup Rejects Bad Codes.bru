@@ -1,0 +1,32 @@
+meta {
+  name: 16 Signup Rejects Bad Codes
+  type: http
+  seq: 16
+  tags: [
+    onboarding
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/memberships/parents/signup/
+  body: json
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "email": "bad.codes@example.com",
+    "codes": ["short"]
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.codes: isDefined
+}

@@ -13,6 +13,7 @@ import {
   type StaffNavItem,
 } from "@/lib/mocks/staff-nav";
 import { useAppSession } from "@/lib/auth/use-app-session";
+import { useSchoolSetup } from "@/components/setup/use-school-setup";
 import { KoweMark } from "./KoweMark";
 import { StaffNavIcon } from "./StaffNavIcon";
 
@@ -113,7 +114,13 @@ export function StaffSidebar({ onNavigate, className }: StaffSidebarProps) {
 
   const staffRole = isStaffRole(role) ? role : null;
   const items = staffRole ? STAFF_NAV[staffRole] : [];
-  const sections = staffRole ? STAFF_NAV_SECTIONS[staffRole] : [];
+  // The setup checklist link shows only while the school's setup isn't finished.
+  const setup = useSchoolSetup(staffRole === "admin");
+  const showSetup = Boolean(setup.data && !setup.data.completed_at);
+  const sections = (staffRole ? STAFF_NAV_SECTIONS[staffRole] : []).map((section) => ({
+    ...section,
+    items: section.items.filter((item) => item.href !== "/admin/setup" || showSetup),
+  }));
   const collapsible = staffRole ? STAFF_NAV_COLLAPSIBLE[staffRole] : false;
   const activeSectionId = sections.find((section) =>
     section.items.some((item) => isNavActive(pathname, item.href, items)),

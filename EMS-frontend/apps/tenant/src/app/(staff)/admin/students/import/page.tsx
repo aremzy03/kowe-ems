@@ -90,9 +90,9 @@ export default function StudentImportPage() {
   }
 
   function downloadCodes(result: StudentImportResult) {
-    const header = "name,admission_number,class,arm,linking_code,guardian_phone";
+    const header = "name,admission_number,class,arm,linking_code,guardian_phone,guardian_email";
     const lines = result.created.map((c) =>
-      [c.name, c.admission_number, c.class_name, c.arm_name, c.linking_code, c.guardian_phone]
+      [c.name, c.admission_number, c.class_name, c.arm_name, c.linking_code, c.guardian_phone, c.guardian_email]
         .map(csvCell)
         .join(","),
     );
@@ -195,8 +195,9 @@ export default function StudentImportPage() {
         <CardBody className="space-y-3 text-sm">
           <p>
             Required columns: <b>first_name, last_name, admission_number, date_of_birth, gender</b>.
-            Optional: admission_date, guardian_name, guardian_phone, relationship (mother / father /
-            guardian; anything else, such as aunt, is saved as guardian), class, arm. Classes and arms
+            Optional: admission_date, guardian_name, guardian_phone, guardian_email, relationship
+            (mother / father / guardian; anything else, such as aunt, is saved as guardian), class, arm.
+            A parent phone or email lets you send them their child&apos;s linking code later. Classes and arms
             the school hasn&apos;t set up yet can be created during the import. Dates can be <span style={{ fontFamily: "var(--font-mono)" }}>14/03/2014</span>{" "}
             (day first) or <span style={{ fontFamily: "var(--font-mono)" }}>2014-03-14</span>; gender
             can be M or F. In Excel, date cells and phone numbers that lost their leading 0 are

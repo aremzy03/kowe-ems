@@ -455,7 +455,10 @@ _SIGNUP_SENT_DETAIL = (
 
 class ParentSignupView(APIView):
     """
-    POST /api/memberships/parents/signup/  {email, first_name?, last_name?}
+    POST /api/memberships/parents/signup/  {email, first_name?, last_name?, codes?}
+
+    ``codes`` (from an invite link) ride in the signed token and are
+    redeemed on confirm; an existing member gets a login link carrying them.
 
     Public, throttled. Emails a confirmation link and returns 202 with the
     same body whether or not the email already has an account, so the
@@ -485,6 +488,7 @@ class ParentSignupView(APIView):
         ).exists():
             send_parent_signup_existing_member_email(
                 request=request, email=existing.email, school_name=school_name,
+                codes=data.get('codes') or [],
             )
         elif existing is None or existing.is_active:
             token = make_parent_signup_token(
@@ -492,6 +496,7 @@ class ParentSignupView(APIView):
                 schema_name=connection.schema_name,
                 first_name=data.get('first_name') or '',
                 last_name=data.get('last_name') or '',
+                codes=data.get('codes') or [],
             )
             confirm_url = send_parent_signup_confirm_email(
                 request=request,
@@ -512,7 +517,9 @@ class ParentSignupConfirmView(APIView):
     {token, password?, first_name?, last_name?}
 
     Public, throttled. ``password`` is required when the email has no
-    account yet. Creates the parent membership for this school.
+    account yet. Creates the parent membership for this school, then
+    redeems any linking codes in the token. A bad code does not stop the
+    signup: it is listed in ``not_linked``.
     """
 
     permission_classes = [AllowAny]
@@ -532,6 +539,8 @@ class ParentSignupConfirmView(APIView):
             {
                 'detail': 'Parent account created.',
                 'created_user': result['created_user'],
+                'linked': result['linked'],
+                'not_linked': result['not_linked'],
                 'membership': {
                     'id': str(membership.id),
                     'role': membership.role,

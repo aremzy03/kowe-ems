@@ -225,7 +225,7 @@ export default function StudentProfilePage() {
                         </span>
                       </p>
                       <p className="text-xs text-ink/65">
-                        {[g.guardian_phone_number, g.user_email].filter(Boolean).join(" · ") || "No contact yet"}
+                        {[g.guardian_phone_number, g.user_email || g.guardian_email].filter(Boolean).join(" · ") || "No contact yet"}
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-1">

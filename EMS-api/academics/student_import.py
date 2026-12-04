@@ -11,7 +11,7 @@ and "adm no" all work):
 
   required  first_name, last_name, admission_number, date_of_birth, gender
   optional  admission_date (default today), guardian_name, guardian_phone,
-            relationship (mother/father/guardian), class, arm
+            guardian_email, relationship (mother/father/guardian), class, arm
 
 Dates accept YYYY-MM-DD or day-first DD/MM/YYYY (the Nigerian convention).
 With ``create_missing=True`` a class or arm the school has not set up yet is
@@ -33,6 +33,7 @@ import re
 from datetime import date, datetime
 
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import transaction
 from django.utils import timezone
 
@@ -50,7 +51,8 @@ MAX_BYTES = 2 * 1024 * 1024
 
 REQUIRED = ('first_name', 'last_name', 'admission_number', 'date_of_birth', 'gender')
 OPTIONAL = (
-    'admission_date', 'guardian_name', 'guardian_phone', 'relationship', 'class', 'arm',
+    'admission_date', 'guardian_name', 'guardian_phone', 'guardian_email', 'relationship',
+    'class', 'arm',
 )
 
 # Normalised header → field. Normalisation: lowercase, non-alphanumerics → "_".
@@ -71,6 +73,9 @@ ALIASES = {
     'guardian_phone': 'guardian_phone', 'phone': 'guardian_phone',
     'parent_phone': 'guardian_phone', 'guardian_phone_number': 'guardian_phone',
     'phone_number': 'guardian_phone',
+    'guardian_email': 'guardian_email', 'parent_email': 'guardian_email',
+    'email': 'guardian_email', 'email_address': 'guardian_email',
+    'guardian_email_address': 'guardian_email',
     'relationship': 'relationship', 'relationship_to_student': 'relationship',
     'class': 'class', 'class_level': 'class', 'level': 'class',
     'arm': 'arm', 'stream': 'arm',
@@ -277,6 +282,13 @@ def import_students(*, data: bytes, term=None, dry_run=True, skip_invalid=False,
             warnings.append(f'Relationship "{raw_relationship}" saved as guardian.')
         clean['guardian_name'] = values.get('guardian_name', '')[:255]
         clean['guardian_phone'] = values.get('guardian_phone', '')[:30]
+        guardian_email = values.get('guardian_email', '').strip().lower()
+        if guardian_email:
+            try:
+                validate_email(guardian_email)
+            except ValidationError:
+                errors.append(f'Parent email "{guardian_email}" is not a valid email address.')
+        clean['guardian_email'] = guardian_email[:254]
         clean['relationship'] = relationship or Guardian.Relationship.GUARDIAN
 
         class_name = values.get('class', '')
@@ -411,10 +423,11 @@ def import_students(*, data: bytes, term=None, dry_run=True, skip_invalid=False,
                 admission_number=clean['admission_number'],
                 admission_date=clean['admission_date'],
             )
-            if clean['guardian_name'] or clean['guardian_phone']:
+            if clean['guardian_name'] or clean['guardian_phone'] or clean['guardian_email']:
                 guardian = Guardian.objects.create(
                     full_name=clean['guardian_name'],
                     phone_number=clean['guardian_phone'],
+                    email=clean['guardian_email'],
                     relationship_to_student=clean['relationship'],
                 )
                 StudentGuardianLink.objects.create(
@@ -438,6 +451,7 @@ def import_students(*, data: bytes, term=None, dry_run=True, skip_invalid=False,
                     'arm_name': arm.name if arm else None,
                     'linking_code': code,
                     'guardian_phone': clean['guardian_phone'],
+                    'guardian_email': clean['guardian_email'],
                 }
             )
     result['created'] = created
@@ -452,6 +466,7 @@ def template_csv() -> str:
     writer.writerow(TEMPLATE_HEADER)
     writer.writerow(
         ['Adaeze', 'Okafor', 'ADM-2026-001', '14/03/2014', 'female',
-         date.today().isoformat(), 'Ngozi Okafor', '08031234567', 'mother', 'JSS1', 'A']
+         date.today().isoformat(), 'Ngozi Okafor', '08031234567', 'ngozi.okafor@example.com',
+         'mother', 'JSS1', 'A']
     )
     return out.getvalue()

@@ -91,6 +91,7 @@ class TemplateDraftTests(SimpleTestCase):
                 'kowe_result_published',
                 'kowe_fee_reminder',
                 'kowe_announcement',
+                'kowe_parent_invite',
             ],
         )
         text = draft_text()

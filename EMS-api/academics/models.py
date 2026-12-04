@@ -374,6 +374,10 @@ class Guardian(models.Model):
         default=Relationship.GUARDIAN,
     )
     phone_number = models.CharField(max_length=30, blank=True, default='')
+    # Contact email captured before the parent signs up (student import or the
+    # contact form), used to send the parent invite. Once linked, the parent's
+    # own account email is used for notifications.
+    email = models.EmailField(blank=True, default='')
     # The parent's own choice of channels (item 12g). Staff can't change these.
     notify_email = models.BooleanField(default=True)
     notify_whatsapp = models.BooleanField(default=True)
@@ -393,7 +397,7 @@ class Guardian(models.Model):
         if self.user_id:
             who = self.user.email
         else:
-            who = self.full_name or self.phone_number or str(self.id)
+            who = self.full_name or self.phone_number or self.email or str(self.id)
         return f'{who} ({self.relationship_to_student})'
 
 
@@ -489,6 +493,36 @@ class Enrollment(models.Model):
         )
 
 
+def _merge_contact_into(contact, guardian):
+    """
+    Fold a school-held contact (no account) into a parent's Guardian.
+
+    Used when a parent who is already linked to one child redeems the code of
+    a sibling whose contact the school typed in separately. The contact's
+    student links move to the parent's Guardian, blank details are filled
+    from the contact, and the empty contact is deleted.
+    """
+    for link in list(contact.student_links.all()):
+        existing = StudentGuardianLink.objects.filter(student_id=link.student_id, guardian=guardian).first()
+        if existing is None:
+            link.guardian = guardian
+            link.save(update_fields=['guardian'])
+            continue
+        if link.is_primary_contact and not existing.is_primary_contact:
+            existing.is_primary_contact = True
+            existing.save(update_fields=['is_primary_contact'])
+        link.delete()
+    changed = []
+    for field in ('full_name', 'phone_number', 'email'):
+        if not getattr(guardian, field) and getattr(contact, field):
+            setattr(guardian, field, getattr(contact, field))
+            changed.append(field)
+    if changed:
+        guardian.save(update_fields=changed)
+    if not contact.student_links.exists():
+        contact.delete()
+
+
 class StudentLinkingCode(models.Model):
     """
     School-issued single-use code that links a parent User to a student.
@@ -562,17 +596,51 @@ class StudentLinkingCode(models.Model):
             raise ValueError('Linking code already used.')
 
         rel = relationship or Guardian.Relationship.GUARDIAN
-        guardian, _created = Guardian.objects.get_or_create(
-            user=user,
-            defaults={
-                'relationship_to_student': rel,
-            },
+        guardian = Guardian.objects.filter(user=user).first()
+        # The contact the school already holds for this student (from the
+        # import or the contact form), not yet tied to an account. The parent
+        # takes it over, so the student keeps one guardian with the phone
+        # number and email the school typed in.
+        contact = (
+            Guardian.objects.filter(student_links__student=self.student, user__isnull=True)
+            .order_by('-student_links__is_primary_contact')
+            .first()
         )
-        StudentGuardianLink.objects.get_or_create(
+        # A contact the school attached to several students only passes on
+        # this student: redeeming one child's code must not open the others.
+        shared = contact is not None and contact.student_links.exclude(student=self.student).exists()
+        if contact is not None and guardian is None and not shared:
+            contact.user = user
+            contact.save(update_fields=['user'])
+            guardian = contact
+        elif contact is not None and not shared:
+            _merge_contact_into(contact, guardian)
+        if guardian is None:
+            source = contact if shared else None
+            guardian = Guardian.objects.create(
+                user=user,
+                relationship_to_student=source.relationship_to_student if source else rel,
+                full_name=source.full_name if source else '',
+                phone_number=source.phone_number if source else '',
+                email=source.email if source else '',
+            )
+        if shared:
+            contact_link = StudentGuardianLink.objects.filter(student=self.student, guardian=contact).first()
+            if contact_link is not None:
+                is_primary_contact = is_primary_contact or contact_link.is_primary_contact
+                contact_link.delete()
+        link, _created = StudentGuardianLink.objects.get_or_create(
             student=self.student,
             guardian=guardian,
             defaults={'is_primary_contact': is_primary_contact},
         )
+        if is_primary_contact and not link.is_primary_contact:
+            link.is_primary_contact = True
+            link.save(update_fields=['is_primary_contact'])
+        if link.is_primary_contact:
+            StudentGuardianLink.objects.filter(
+                student=self.student, is_primary_contact=True,
+            ).exclude(pk=link.pk).update(is_primary_contact=False)
         self.mark_redeemed(user)
         return guardian
 
@@ -611,6 +679,17 @@ class SchoolProfile(models.Model):
         blank=True,
         related_name='+',
     )
+    # Onboarding (academics/setup.py). Step states are worked out from the
+    # school's data; only skipping a step and finishing setup are stored.
+    setup_completed_at = models.DateTimeField(null=True, blank=True)
+    setup_completed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+    setup_skipped = models.JSONField(default=list, blank=True)
 
     def __str__(self):
         return 'School profile'

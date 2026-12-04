@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ClassPresetButton, ClassPresetPanel } from "@/components/academics/ClassPreset";
 import {
   Badge,
   Button,
@@ -1966,13 +1967,16 @@ export default function AdminAcademicsPage() {
             aria-labelledby="academics-classes"
             aria-busy={classesPending}
           >
-            <div className="space-y-1">
-              <h2 id="academics-classes" className="text-lg font-bold">
-                Classes
-              </h2>
-              <p className="max-w-2xl text-sm leading-relaxed text-ink/70">
-                A class is the level plus its arms. JSS1 with arm A is JSS1A. Adding a level selects it so you can add the arm next.
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2 id="academics-classes" className="text-lg font-bold">
+                  Classes
+                </h2>
+                <p className="max-w-2xl text-sm leading-relaxed text-ink/70">
+                  A class is the level plus its arms. JSS1 with arm A is JSS1A. Adding a level selects it so you can add the arm next.
+                </p>
+              </div>
+              {!classesPending && levelList.length > 0 ? <ClassPresetButton onDone={announce} /> : null}
             </div>
             {levels.isError ? <FormAlert>{LOAD_COPY.classes}</FormAlert> : null}
             {arms.isError ? <FormAlert>{LOAD_COPY.arms}</FormAlert> : null}
@@ -2014,11 +2018,7 @@ export default function AdminAcademicsPage() {
             </form>
             {classesPending ? <p className="text-sm text-ink/70">Loading…</p> : null}
             {levels.isSuccess && !arms.isPending && levelList.length === 0 ? (
-              <EmptyState
-                headline="No class exists yet"
-                body="Add a level such as JSS1, then its arms (A, B) on that class."
-                aside="Enrollment places each student on an arm."
-              />
+              <ClassPresetPanel onDone={announce} />
             ) : null}
             {!classesPending && levelList.length > 0 ? (
               <ul className="space-y-3">

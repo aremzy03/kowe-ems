@@ -6,6 +6,14 @@ from communications.announcements import (
     AnnouncementListView,
     MyAnnouncementsView,
 )
+from communications.parent_invite_views import (
+    ParentInviteListView,
+    ParentInvitePreviewView,
+    ParentInviteResendView,
+    ParentInviteSendView,
+    ParentInviteSlipsView,
+    ParentInviteSummaryView,
+)
 from communications.views import NotificationLogViewSet
 
 router = DefaultRouter()
@@ -23,5 +31,15 @@ urlpatterns = [
         name='announcement-detail',
     ),
     path('my-announcements/', MyAnnouncementsView.as_view(), name='my-announcements'),
+    path('parent-invites/', ParentInviteListView.as_view(), name='parent-invite-list'),
+    path('parent-invites/summary/', ParentInviteSummaryView.as_view(), name='parent-invite-summary'),
+    path('parent-invites/preview/', ParentInvitePreviewView.as_view(), name='parent-invite-preview'),
+    path('parent-invites/send/', ParentInviteSendView.as_view(), name='parent-invite-send'),
+    path('parent-invites/slips.pdf', ParentInviteSlipsView.as_view(), name='parent-invite-slips'),
+    path(
+        'parent-invites/<uuid:batch>/resend/',
+        ParentInviteResendView.as_view(),
+        name='parent-invite-resend',
+    ),
     path('', include(router.urls)),
 ]

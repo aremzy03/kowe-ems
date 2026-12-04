@@ -1,30 +1,37 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { AuthShell } from "@/components/layout/AuthShell";
 import { Button, Input, Label } from "@/components/ui";
 import { apiFetch, ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
+import { formatCode, normalizeCode } from "@/lib/parent/linking-codes";
 
 type RedeemResponse = {
   detail?: string;
   student_id?: string;
+  student_name?: string;
   code?: string;
 };
 
-export default function LinkStudentPage() {
-  const [code, setCode] = useState("");
+function LinkStudentForm() {
+  const queryClient = useQueryClient();
+  // ?code= from a scanned slip or an invite link.
+  const fromLink = normalizeCode(useSearchParams().get("code") ?? "");
+  const [code, setCode] = useState(fromLink ? formatCode(fromLink) : "");
   const [error, setError] = useState<string | null>(null);
-  const [linkedId, setLinkedId] = useState<string | null>(null);
+  const [linkedName, setLinkedName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
-    const normalized = code.trim();
-    if (normalized.length < 4) {
-      setError("Enter the linking code from your school.");
+    const normalized = normalizeCode(code);
+    if (!normalized) {
+      setError("Enter the 8-character linking code from your school, like ABCD-EFGH.");
       return;
     }
     setBusy(true);
@@ -41,7 +48,8 @@ export default function LinkStudentPage() {
           scope: "tenant",
         },
       );
-      setLinkedId(data.student_id ?? "linked");
+      setLinkedName(data.student_name || "your child");
+      await queryClient.invalidateQueries({ queryKey: ["academics", "my-students"] });
     } catch (err) {
       if (err instanceof ApiRequestError) {
         setError(mapDrfErrors(err.data).form ?? err.message);
@@ -73,13 +81,12 @@ export default function LinkStudentPage() {
           parent account.
         </p>
 
-        {linkedId ? (
+        {linkedName ? (
           <div className="mt-6 space-y-4">
             <div className="rounded-[var(--radius-nb)] border-[2.5px] border-ink bg-success/15 px-4 py-3 shadow-nb-sm">
-              <p className="font-semibold text-ink">Linked successfully</p>
+              <p className="font-semibold text-ink">Linked {linkedName}.</p>
               <p className="mt-1 text-sm text-ink/70">
-                Student id:{" "}
-                <span style={{ fontFamily: "var(--font-mono)" }}>{linkedId}</span>
+                Fees, results and attendance now show on your parent home.
               </p>
             </div>
             <Link href="/parent">
@@ -97,6 +104,8 @@ export default function LinkStudentPage() {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 autoComplete="off"
+                autoCapitalize="characters"
+                placeholder="ABCD-EFGH"
                 style={{ fontFamily: "var(--font-mono)" }}
               />
             </div>
@@ -116,5 +125,19 @@ export default function LinkStudentPage() {
         </p>
       </div>
     </AuthShell>
+  );
+}
+
+export default function LinkStudentPage() {
+  return (
+    <Suspense
+      fallback={
+        <AuthShell>
+          <p className="text-center text-ink/70">Loading…</p>
+        </AuthShell>
+      }
+    >
+      <LinkStudentForm />
+    </Suspense>
   );
 }

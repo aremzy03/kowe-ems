@@ -1,0 +1,17 @@
+{% if greeting_name %}Hello {{ greeting_name }},{% else %}Hello,{% endif %}
+
+{{ school_name }} now shares fees, results and school news with parents on Kowe. Create your parent account to see them.
+
+{% if children|length == 1 %}Your child's linking code:{% else %}Your children's linking codes:{% endif %}
+{% for child in children %}
+  {{ child.name }}{% if child.class_name %} ({{ child.class_name }}){% endif %}: {{ child.code_display }}{% endfor %}
+
+Create your parent account here (the {% if children|length == 1 %}code is{% else %}codes are{% endif %} filled in for you):
+{{ signup_url }}
+
+Already have a Kowe parent account? Open the same link and sign in.
+Each code works for {{ expiry_days }} days.
+
+{% if school_contact_line %}
+{{ school_name }} · {{ school_contact_line }}
+{% endif %}

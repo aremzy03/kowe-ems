@@ -69,6 +69,7 @@ export const STAFF_NAV_SECTIONS: Record<StaffRole, StaffNavSection[]> = {
       id: "setup",
       label: "School setup",
       items: [
+        { href: "/admin/setup", label: "Setup checklist" },
         { href: "/admin/school", label: "School profile" },
         { href: "/admin/academics", label: "Academics" },
         { href: "/admin/calendar", label: "Calendar" },

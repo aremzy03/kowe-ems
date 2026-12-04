@@ -151,3 +151,68 @@ class Announcement(models.Model):
         if self.audience == self.Audience.CLASS_LEVEL and self.class_level_id:
             return self.class_level.name
         return 'Whole school'
+
+
+class ParentInvite(models.Model):
+    """
+    One student × one channel × one send of their parent's invite.
+
+    Parents who haven't signed up aren't Users, so invites can't use
+    NotificationLog (its recipient is a required User). Rows from one
+    message share ``batch``: a parent with three children gets one
+    WhatsApp message and three rows. ``channel=print`` rows record code
+    slips the school printed. See EMS-Onboarding-Playbook.md, D5–D7.
+    """
+
+    class Channel(models.TextChoices):
+        WHATSAPP = 'whatsapp', 'WhatsApp'
+        EMAIL = 'email', 'Email'
+        PRINT = 'print', 'Printed slip'
+
+    class Status(models.TextChoices):
+        QUEUED = 'queued', 'Queued'
+        SENT = 'sent', 'Sent'
+        FAILED = 'failed', 'Failed'
+        # The parent signed up before the message went out, so it wasn't sent.
+        CANCELLED = 'cancelled', 'Cancelled'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    batch = models.UUIDField(db_index=True)
+    student = models.ForeignKey(
+        'academics.Student',
+        on_delete=models.CASCADE,
+        related_name='parent_invites',
+    )
+    # SET_NULL: redeeming a code can merge a contact into the parent's own
+    # Guardian and delete it (academics D9); the invite history stays.
+    guardian = models.ForeignKey(
+        'academics.Guardian',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='parent_invites',
+    )
+    channel = models.CharField(max_length=20, choices=Channel.choices)
+    # E.164 phone, email address, or blank for a printed slip.
+    to = models.CharField(max_length=254, blank=True, default='')
+    parent_name = models.CharField(max_length=255, blank=True, default='')
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.QUEUED, db_index=True,
+    )
+    error_message = models.TextField(null=True, blank=True)
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+    sent_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=['student', '-created_at'], name='parentinvite_student_recent')]
+
+    def __str__(self):
+        return f'{self.channel} invite for {self.student_id} [{self.status}]'

@@ -213,6 +213,7 @@ Paystack webhooks: `POST /api/webhooks/paystack/` on Django only — never in Ne
 | Attendance | `EMS-api/bruno/Attendance/` |
 | Finance | `EMS-api/bruno/Finance/` |
 | Communications | `EMS-api/bruno/Communications/` |
+| Setup checklist, class preset, parent invites | `EMS-api/bruno/Onboarding/` |
 
 ---
 
@@ -250,3 +251,29 @@ Paystack webhooks: `POST /api/webhooks/paystack/` on Django only — never in Ne
 | `/parent/fees/result` | POST | `/api/finance/payments/verify/` | response adds `receipts[]` |
 | Payment tables (admin/bursar) | POST | `/api/finance/payments/{id}/check-gateway/` | Check with Paystack; returns `outcome`, `message`, `payment` |
 | `/bursar/finance-log`, `/admin/finance/audit` | GET | `/api/finance/audit-logs/` | `action?`; rows include `actor_name` |
+
+## School onboarding (2026-12-04)
+
+See `EMS-api/EMS-Onboarding-Playbook.md`. All admin endpoints are 403 for teachers, bursars and parents.
+
+| UI route | Method | Path | Notes |
+|---|---|---|---|
+| `/admin/setup`, dashboard `SetupCard`, sidebar | GET | `/api/academics/setup/` | Six steps (`profile`, `school_year`, `students`, `staff`, `fees`, `parents`) with `state` (`done` / `in_progress` / `not_started` / `waiting` / `skipped`), `summary`, `href`, `counts`, `locked`; plus `done`, `total`, `can_finish`, `completed_at` |
+| `/admin/setup` | POST | `/api/academics/setup/skip/` | `{step, skipped?}`; only `profile`, `fees`, `parents` can be skipped (others 400). `skipped: false` undoes. Returns the checklist |
+| | POST | `/api/academics/setup/finish/` | 400 with the steps left until every step is done or skipped |
+| | POST | `/api/academics/setup/reopen/` | Clears `completed_at` |
+| `/admin/academics` (Classes tab) | POST | `/api/academics/class-levels/preset/` | `{groups: [nursery|primary|jss|ss], arms: ["A"] | ["A","B"]}`. Adds only missing classes (names matched ignoring case/spaces); 201 when something was added, 200 when nothing was. Returns `created_levels`, `created_arms`, `skipped` |
+| `/admin/setup/parents` | GET | `/api/communications/parent-invites/summary/` | `totals` and per-class `classes[]`: `linked`, `invited` (last 30 days), `failed`, `no_contact`, `not_invited` |
+| | POST | `/api/communications/parent-invites/preview/` | `{class_arm_ids?, channels?, resend?}` → `groups` (one per parent), `no_contact`, `invalid` (with `reason`), `recently_invited`, `totals`. Writes nothing |
+| | POST | `/api/communications/parent-invites/send/` | Same body. 201 `{…plan, batches}`; 400 when no one is left (24-hour guard unless `resend: true`) |
+| | GET | `/api/communications/parent-invites/` | One entry per batch, newest first, 25 a page. `?channel=&status=&arm=&page=` |
+| | POST | `/api/communications/parent-invites/{batch}/resend/` | Failed batches only; otherwise 400 |
+| | GET | `/api/communications/parent-invites/slips.pdf` | `?class_arm_ids=a,b&only_without_contact=true`. PDF, `Accept: */*`; 8 slips per A4 page; records printed invites. 400 JSON when no one needs a slip |
+| `/admin/students` | — | — | Header link "Invite parents" → `/admin/setup/parents` |
+| `/parents/signup?codes=A,B` | POST | `/api/memberships/parents/signup/` | Optional `codes` (list or comma string, max 10, dashes ignored) ride in the signed token. An existing member gets a login link with `?codes=` |
+| `/parents/signup/confirm` | POST | `/api/memberships/parents/signup/confirm/` | Response adds `linked: [{student_id, name}]` and `not_linked: [{code, reason}]`; a bad code doesn't stop the signup |
+| `/login?codes=A,B` → `/parent` | POST | `/api/academics/linking-codes/redeem/` | Codes kept in sessionStorage (`kowe.pendingCodes`) and redeemed one by one by `PendingCodes` on the parent home |
+| `/link-student?code=` | POST | `/api/academics/linking-codes/redeem/` | Accepts `ABCD-EFGH`; response adds `student_name` |
+
+Bruno: `EMS-api/bruno/Onboarding/`, run with `scripts/run-onboarding.sh`.
+

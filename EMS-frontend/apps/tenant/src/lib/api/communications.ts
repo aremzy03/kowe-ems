@@ -144,3 +144,112 @@ export const announcementsApi = {
       auth: true,
     }).then((d) => d.results),
 };
+
+// ---------------------------------------------------------------------------
+// Parent invites (/api/communications/parent-invites/, admin only)
+// ---------------------------------------------------------------------------
+
+export type InviteChannel = "whatsapp" | "email";
+export type InviteState = "linked" | "invited" | "failed" | "no_contact" | "not_invited";
+export type InviteCounts = Record<InviteState, number>;
+
+export type InviteSummary = {
+  term: { id: string; name: string } | null;
+  totals: InviteCounts & { students: number };
+  classes: (InviteCounts & { arm_id: string; class_name: string; students: number })[];
+};
+
+export type InviteStudent = { id: string; name: string; class_name: string; guardian_id?: string };
+
+export type InvitePlan = {
+  term: { id: string; name: string } | null;
+  groups: {
+    channel: InviteChannel;
+    to: string;
+    parent_name: string;
+    guardian_ids: string[];
+    students: InviteStudent[];
+  }[];
+  no_contact: InviteStudent[];
+  invalid: (InviteStudent & { reason: string })[];
+  already_linked: number;
+  recently_invited: InviteStudent[];
+  totals: {
+    messages: number;
+    whatsapp: number;
+    email: number;
+    students: number;
+    no_contact: number;
+    invalid: number;
+    already_linked: number;
+    recently_invited: number;
+  };
+};
+
+export type InviteSendBody = {
+  class_arm_ids?: string[];
+  channels?: InviteChannel[];
+  resend?: boolean;
+};
+
+export type InviteBatch = {
+  batch: string;
+  channel: InviteChannel | "print";
+  to: string;
+  parent_name: string;
+  created_at: string;
+  sent_at: string | null;
+  sent_by: string | null;
+  error_message: string | null;
+  status: "queued" | "sent" | "failed" | "cancelled";
+  students: (InviteStudent & { status: string })[];
+};
+
+const INVITES = "/api/communications/parent-invites/";
+
+export const parentInvitesApi = {
+  summary: () => apiFetch<InviteSummary>(`${INVITES}summary/`, { auth: true }),
+  preview: (body: InviteSendBody) =>
+    apiFetch<InvitePlan>(`${INVITES}preview/`, { method: "POST", body, auth: true }),
+  send: (body: InviteSendBody) =>
+    apiFetch<InvitePlan & { batches: string[] }>(`${INVITES}send/`, {
+      method: "POST",
+      body,
+      auth: true,
+    }),
+  list: (page = 1) =>
+    apiFetch<{ count: number; page: number; page_size: number; results: InviteBatch[] }>(
+      `${INVITES}?page=${page}`,
+      { auth: true },
+    ),
+  resend: (batch: string) =>
+    apiFetch<{ batch: string; status: string }>(`${INVITES}${batch}/resend/`, {
+      method: "POST",
+      auth: true,
+    }),
+  /** Printable code slips. Records a printed invite for each student. */
+  slipsPdf: async (params: { classArmIds?: string[]; onlyWithoutContact?: boolean }) => {
+    const { TENANT_API_URL } = await import("@/lib/api/config");
+    const { getAccessToken } = await import("@/lib/auth/token-store");
+    const { getTenantSlug } = await import("@/lib/api/tenant");
+    const slug = getTenantSlug();
+    if (!slug) throw new Error("Tenant identification required");
+    const search = new URLSearchParams();
+    if (params.classArmIds?.length) search.set("class_arm_ids", params.classArmIds.join(","));
+    if (params.onlyWithoutContact) search.set("only_without_contact", "true");
+    const token = getAccessToken();
+    const res = await fetch(`${TENANT_API_URL}${INVITES}slips.pdf?${search.toString()}`, {
+      credentials: "include",
+      headers: {
+        Accept: "*/*",
+        "X-Tenant-Slug": slug,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { detail?: string } | null;
+      throw new Error(data?.detail ?? `Printing slips failed (${res.status})`);
+    }
+    return res.blob();
+  },
+};

@@ -86,15 +86,22 @@ def send_parent_signup_confirm_email(*, request, email: str, token: str, school_
     return url
 
 
-def send_parent_signup_existing_member_email(*, request, email: str, school_name: str):
-    """Signup for an email that already belongs to this school: point to login."""
+def send_parent_signup_existing_member_email(*, request, email: str, school_name: str, codes=()):
+    """Signup for an email that already belongs to this school: point to login.
+
+    With ``codes`` (from an invite link), the login link carries them so the
+    children are linked after signing in.
+    """
     origin = _tenant_origin(request)
+    login_url = f'{origin}/login'
+    if codes:
+        login_url += '?codes=' + ','.join(codes)
     send_mail(
         subject=f'You already have an account at {school_name}',
         message=(
             f'Someone tried to sign up at {school_name} with this email, but '
             f'it already has an account there.\n\n'
-            f'Log in at {origin}/login. If you forgot your password, use '
+            f'Log in at {login_url}. If you forgot your password, use '
             f'"Forgot password" on that page.\n\n'
             f'If this was not you, you can ignore this email.\n'
         ),

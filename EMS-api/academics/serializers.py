@@ -25,9 +25,63 @@ from memberships.models import SchoolMembership
 # Parent linking-code redemption (Prompt 4)
 # ---------------------------------------------------------------------------
 
+INVALID_CODE = 'Invalid or already used linking code.'
+MAX_SIGNUP_CODES = 10
+
+
+def clean_linking_codes(values):
+    """
+    Uppercase, drop dashes and spaces, de-duplicate (order kept). Raises
+    ValidationError for more than MAX_SIGNUP_CODES or a code that is not
+    8 letters/digits. Used by parent signup, which carries codes from an
+    invite link (EMS-Onboarding-Playbook.md, Prompt 6).
+    """
+    if values in (None, ''):
+        return []
+    if isinstance(values, str):
+        values = values.split(',')
+    if not isinstance(values, (list, tuple)):
+        raise serializers.ValidationError('Send the codes as a list.')
+    cleaned = []
+    for raw in values:
+        code = str(raw).replace('-', '').replace(' ', '').strip().upper()
+        if not code:
+            continue
+        if len(code) != 8 or not code.isalnum():
+            raise serializers.ValidationError(f'"{raw}" is not a linking code. Codes have 8 letters and numbers.')
+        if code not in cleaned:
+            cleaned.append(code)
+    if len(cleaned) > MAX_SIGNUP_CODES:
+        raise serializers.ValidationError(f'Send at most {MAX_SIGNUP_CODES} codes.')
+    return cleaned
+
+
+def redeem_codes_for_parent(user, codes):
+    """
+    Redeem each code for ``user``. One bad code does not stop the others.
+    Returns ``(linked, not_linked)``: ``[{student_id, name}]`` and
+    ``[{code, reason}]``. The reason is the same generic message for any
+    failure so the response does not reveal which codes exist.
+    """
+    linked, not_linked = [], []
+    for code in codes:
+        with transaction.atomic():
+            row = StudentLinkingCode.objects.select_for_update().filter(code=code).first()
+            if row is None or row.is_used or row.student_id is None or row.is_expired():
+                not_linked.append({'code': code, 'reason': INVALID_CODE})
+                continue
+            row.redeem_for_parent(user)
+            student = Student.objects.get(pk=row.student_id)
+            linked.append({
+                'student_id': str(student.pk),
+                'name': f'{student.first_name} {student.last_name}'.strip(),
+            })
+    return linked, not_linked
+
 
 class LinkingCodeRedeemSerializer(serializers.Serializer):
-    code = serializers.CharField(max_length=8)
+    # Slips print the code as ABCD-EFGH, so allow a dash or spaces.
+    code = serializers.CharField(max_length=12)
     relationship_to_student = serializers.ChoiceField(
         choices=Guardian.Relationship.choices,
         required=False,
@@ -35,7 +89,7 @@ class LinkingCodeRedeemSerializer(serializers.Serializer):
     )
 
     def validate_code(self, value):
-        return value.strip().upper()
+        return value.replace('-', '').replace(' ', '').strip().upper()
 
     def validate(self, attrs):
         code = attrs['code']
@@ -191,6 +245,7 @@ class InitialGuardianSerializer(serializers.Serializer):
     phone_number = serializers.CharField(
         max_length=30, required=False, allow_blank=True, default=''
     )
+    email = serializers.EmailField(required=False, allow_blank=True, default='')
     relationship_to_student = serializers.ChoiceField(
         choices=Guardian.Relationship.choices,
         required=False,
@@ -201,12 +256,14 @@ class InitialGuardianSerializer(serializers.Serializer):
     def validate(self, attrs):
         name = (attrs.get('full_name') or '').strip()
         phone = (attrs.get('phone_number') or '').strip()
-        if not name and not phone:
+        email = (attrs.get('email') or '').strip().lower()
+        if not name and not phone and not email:
             raise serializers.ValidationError(
-                'Provide at least full_name or phone_number for the guardian.'
+                'Provide at least a name, phone number or email for the guardian.'
             )
         attrs['full_name'] = name
         attrs['phone_number'] = phone
+        attrs['email'] = email
         return attrs
 
 
@@ -273,6 +330,7 @@ class StudentSerializer(serializers.ModelSerializer):
             guardian = Guardian.objects.create(
                 full_name=guardian_data.get('full_name', ''),
                 phone_number=guardian_data.get('phone_number', ''),
+                email=guardian_data.get('email', ''),
                 relationship_to_student=guardian_data.get(
                     'relationship_to_student',
                     Guardian.Relationship.GUARDIAN,
@@ -297,8 +355,9 @@ class GuardianSerializer(serializers.ModelSerializer):
     """
     Tenant-scoped guardian contact.
 
-    ``Guardian`` has no email column — parent email lives on the linked
-    ``User`` after signup/redeem, exposed here as read-only ``user_email``.
+    ``email`` is the contact email the school holds (used for the parent
+    invite). Once the parent signs up, their account email is exposed as
+    read-only ``user_email``.
     """
 
     user_email = serializers.SerializerMethodField()
@@ -309,6 +368,7 @@ class GuardianSerializer(serializers.ModelSerializer):
             'id',
             'full_name',
             'phone_number',
+            'email',
             'relationship_to_student',
             'user',
             'user_email',
@@ -332,11 +392,14 @@ class GuardianSerializer(serializers.ModelSerializer):
         ).strip()
         if 'full_name' in attrs:
             attrs['full_name'] = name
+        email = (attrs.get('email', getattr(self.instance, 'email', None) or '') or '').strip().lower()
         if 'phone_number' in attrs:
             attrs['phone_number'] = phone
-        if not name and not phone:
+        if 'email' in attrs:
+            attrs['email'] = email
+        if not name and not phone and not email:
             raise serializers.ValidationError(
-                'Provide at least full_name or phone_number for the guardian.'
+                'Provide at least a name, phone number or email for the guardian.'
             )
         return attrs
 
@@ -361,6 +424,7 @@ class StudentGuardianLinkSerializer(serializers.ModelSerializer):
     guardian_phone_number = serializers.CharField(
         source='guardian.phone_number', read_only=True
     )
+    guardian_email = serializers.CharField(source='guardian.email', read_only=True)
     relationship_to_student = serializers.CharField(
         source='guardian.relationship_to_student',
         read_only=True,
@@ -376,6 +440,7 @@ class StudentGuardianLinkSerializer(serializers.ModelSerializer):
             'guardian',
             'guardian_full_name',
             'guardian_phone_number',
+            'guardian_email',
             'relationship_to_student',
             'user_email',
             'is_primary_contact',
@@ -385,6 +450,7 @@ class StudentGuardianLinkSerializer(serializers.ModelSerializer):
             'student_name',
             'guardian_full_name',
             'guardian_phone_number',
+            'guardian_email',
             'relationship_to_student',
             'user_email',
         )
@@ -443,6 +509,7 @@ class StudentGuardianLinkNestedSerializer(serializers.ModelSerializer):
     guardian_phone_number = serializers.CharField(
         source='guardian.phone_number', read_only=True
     )
+    guardian_email = serializers.CharField(source='guardian.email', read_only=True)
     relationship_to_student = serializers.CharField(
         source='guardian.relationship_to_student',
         read_only=True,
@@ -456,6 +523,7 @@ class StudentGuardianLinkNestedSerializer(serializers.ModelSerializer):
             'guardian',
             'guardian_full_name',
             'guardian_phone_number',
+            'guardian_email',
             'relationship_to_student',
             'user_email',
             'is_primary_contact',

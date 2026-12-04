@@ -1,0 +1,27 @@
+meta {
+  name: 12 Resend Non-Failed Is Refused
+  type: http
+  seq: 12
+  tags: [
+    onboarding
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/communications/parent-invites/{{parentInviteBatch}}/resend/
+  body: none
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+tests {
+  test("only a failed message can be sent again", function () {
+    // No batch this run (send returned 400) gives 404; a queued or sent batch gives 400.
+    expect([400, 404]).to.include(res.status);
+  });
+}

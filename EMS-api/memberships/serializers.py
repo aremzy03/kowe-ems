@@ -348,11 +348,15 @@ class StaffInviteAcceptSerializer(serializers.Serializer):
 PARENT_SIGNUP_SALT = 'memberships.parent-signup'
 
 
-def make_parent_signup_token(*, email, schema_name, first_name='', last_name=''):
+def make_parent_signup_token(*, email, schema_name, first_name='', last_name='', codes=()):
     from django.core import signing
 
+    payload = {'e': email, 's': schema_name, 'f': first_name, 'l': last_name}
+    if codes:
+        # Linking codes from the invite link; redeemed once the email is confirmed.
+        payload['c'] = list(codes)
     return signing.dumps(
-        {'e': email, 's': schema_name, 'f': first_name, 'l': last_name},
+        payload,
         salt=PARENT_SIGNUP_SALT,
         compress=True,
     )
@@ -375,9 +379,18 @@ class ParentSignupSerializer(serializers.Serializer):
     last_name = serializers.CharField(
         required=False, allow_blank=True, default='', max_length=150,
     )
+    # Linking codes from an invite link (?codes=A,B). Not checked here, so
+    # the response says nothing about which codes exist; they are redeemed
+    # after the email is confirmed.
+    codes = serializers.JSONField(required=False, default=list)
 
     def validate_email(self, value):
         return User.objects.normalize_email(value).strip()
+
+    def validate_codes(self, value):
+        from academics.serializers import clean_linking_codes
+
+        return clean_linking_codes(value)
 
     def validate(self, attrs):
         if connection.schema_name == get_public_schema_name():
@@ -449,6 +462,8 @@ class ParentSignupConfirmSerializer(serializers.Serializer):
 
         attrs['email'] = email
         attrs['existing_user'] = existing
+        codes = payload.get('c') or []
+        attrs['codes'] = [str(c) for c in codes][:10] if isinstance(codes, list) else []
         attrs.setdefault('first_name', payload.get('f') or '')
         attrs.setdefault('last_name', payload.get('l') or '')
         return attrs
@@ -494,8 +509,13 @@ class ParentSignupConfirmSerializer(serializers.Serializer):
             role=SchoolMembership.Role.PARENT,
             is_active=True,
         )
+        from academics.serializers import redeem_codes_for_parent
+
+        linked, not_linked = redeem_codes_for_parent(user, validated_data.get('codes') or [])
         return {
             'user': user,
             'membership': membership,
             'created_user': created_user,
+            'linked': linked,
+            'not_linked': not_linked,
         }

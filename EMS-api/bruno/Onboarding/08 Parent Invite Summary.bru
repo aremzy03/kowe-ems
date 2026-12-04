@@ -1,0 +1,36 @@
+meta {
+  name: 08 Parent Invite Summary
+  type: http
+  seq: 8
+  tags: [
+    onboarding
+  ]
+}
+
+get {
+  url: {{baseUrl}}/api/communications/parent-invites/summary/
+  body: none
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.classes: isArray
+}
+
+tests {
+  test("totals add up to the student count", function () {
+    const t = res.getBody().totals;
+    expect(t.linked + t.invited + t.failed + t.no_contact + t.not_invited).to.equal(t.students);
+  });
+}
+
+docs {
+  One state per student in a class this term: linked, invited (last 30 days), failed, no_contact, not_invited.
+}

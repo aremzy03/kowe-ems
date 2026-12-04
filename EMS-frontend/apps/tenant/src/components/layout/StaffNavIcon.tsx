@@ -76,6 +76,9 @@ const icons: Record<string, { d: string; viewBox?: string }> = {
   notifications: {
     d: "M4 7h16l-8 6L4 7zm0 0v10h16V7",
   },
+  setup: {
+    d: "M9 6h11M9 12h11M9 18h11M4 5.5l1.2 1.2L7.5 4.5M4 11.5l1.2 1.2 2.3-2.2M4.5 18h2",
+  },
   activity: {
     d: "M12 7v5l3 2M4.5 12a7.5 7.5 0 107.5-7.5A7.6 7.6 0 006 7.4M4 4v3.5h3.5",
   },
@@ -121,6 +124,7 @@ function iconKeyForHref(href: string): keyof typeof icons {
   if (href.endsWith("/notifications")) return "notifications";
   if (href.endsWith("/announcements")) return "announcements";
   if (href.endsWith("/activity")) return "activity";
+  if (href.endsWith("/setup")) return "setup";
   if (href.endsWith("/calendar")) return "calendar";
   if (href.endsWith("/discounts")) return "discounts";
   if (href.includes("/reports/")) return "report";

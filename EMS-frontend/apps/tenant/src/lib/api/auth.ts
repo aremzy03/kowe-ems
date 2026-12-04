@@ -261,6 +261,8 @@ export type ParentSignupPayload = {
   email: string;
   first_name: string;
   last_name: string;
+  /** Linking codes from an invite link; redeemed once the email is confirmed. */
+  codes?: string[];
 };
 
 export async function parentSignup(payload: ParentSignupPayload) {
@@ -284,8 +286,16 @@ export type ConfirmParentSignupPayload = {
   password?: string;
 };
 
+export type ConfirmParentSignupResponse = {
+  detail: string;
+  created_user: boolean;
+  /** Children linked from the codes in the invite link. */
+  linked: { student_id: string; name: string }[];
+  not_linked: { code: string; reason: string }[];
+};
+
 export async function confirmParentSignup(payload: ConfirmParentSignupPayload) {
-  return apiFetch("/api/memberships/parents/signup/confirm/", {
+  return apiFetch<ConfirmParentSignupResponse>("/api/memberships/parents/signup/confirm/", {
     method: "POST",
     body: payload,
     auth: false,

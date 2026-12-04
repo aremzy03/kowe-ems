@@ -122,6 +122,28 @@ class ClassLevelViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
             return [IsAdminOrTeacherOrBursar()]
         return [IsSchoolAdmin()]
 
+    @action(detail=False, methods=['post'], url_path='preset')
+    def preset(self, request):
+        """
+        POST /api/academics/class-levels/preset/ {groups: [nursery|primary|jss|ss], arms: [A] | [A, B]}
+
+        Adds the standard classes that are missing (D11). Safe to run twice.
+        """
+        from academics.class_preset import PRESET_ARMS, PRESET_GROUPS, apply_preset
+
+        groups = request.data.get('groups')
+        arms = request.data.get('arms', ['A'])
+        errors = {}
+        if not isinstance(groups, list) or not groups or any(g not in PRESET_GROUPS for g in groups):
+            errors['groups'] = f'Choose one or more of: {", ".join(PRESET_GROUPS)}.'
+        if not isinstance(arms, list) or not arms or any(a not in PRESET_ARMS for a in arms):
+            errors['arms'] = 'Choose arm A, or arms A and B.'
+        if errors:
+            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+        result = apply_preset(groups, [a for a in PRESET_ARMS if a in arms])
+        created = bool(result['created_levels'] or result['created_arms'])
+        return Response(result, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
 
 class ArmViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
     """
@@ -462,6 +484,10 @@ class LinkingCodeRedeemView(APIView):
                 'code': linking_code.code,
                 'student_id': (
                     str(linking_code.student_id) if linking_code.student_id else None
+                ),
+                'student_name': (
+                    f'{linking_code.student.first_name} {linking_code.student.last_name}'.strip()
+                    if linking_code.student_id else ''
                 ),
                 'linked_student_count': len(linked_student_ids_for_parent(request.user)),
             },

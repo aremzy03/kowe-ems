@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Parent code slips</title>
+  <style>
+    @page { size: A4 portrait; margin: 8mm; }
+    body { margin: 0; font-family: DejaVu Sans, Helvetica, Arial, sans-serif; color: #211F26; }
+    .page { page-break-after: always; }
+    .page:last-child { page-break-after: auto; }
+    table.sheet { width: 194mm; border-collapse: collapse; table-layout: fixed; }
+    * { box-sizing: border-box; }
+    td.slip { height: 69mm; overflow: hidden; border: 1px dashed #8a8590; padding: 4mm 4.5mm; vertical-align: top; }
+    .head { display: table; width: 100%; margin-bottom: 2.5mm; }
+    .head > div { display: table-cell; vertical-align: middle; }
+    .logo { width: 10mm; padding-right: 2mm; }
+    .logo img { max-width: 9mm; max-height: 9mm; }
+    .school { font-size: 9pt; font-weight: bold; margin: 0; line-height: 1.2; }
+    .for { font-size: 7pt; color: #4A4650; margin: 0; text-transform: uppercase; letter-spacing: 0.06em; }
+    .student { font-size: 11pt; font-weight: bold; margin: 0 0 0.5mm; line-height: 1.2; }
+    .class { font-size: 8pt; color: #4A4650; margin: 0 0 2mm; }
+    .body { display: table; width: 100%; table-layout: fixed; }
+    .body > div { display: table-cell; vertical-align: top; }
+    .qr { width: 26mm; text-align: right; }
+    .qr img { width: 25mm; height: 25mm; }
+    .label { font-size: 7pt; color: #4A4650; margin: 0; }
+    .code { font-family: DejaVu Sans Mono, monospace; font-size: 17pt; font-weight: bold; letter-spacing: 1.5pt; margin: 0 0 2mm; }
+    ol { margin: 0; padding-left: 4mm; font-size: 7.5pt; line-height: 1.35; }
+    .url { font-family: DejaVu Sans Mono, monospace; font-weight: bold; word-break: break-all; }
+    .until { font-size: 6.5pt; color: #4A4650; margin: 1.5mm 0 0; }
+  </style>
+</head>
+<body>
+{% for page in pages %}
+<div class="page">
+  <table class="sheet">
+    <colgroup><col style="width: 97mm"><col style="width: 97mm"></colgroup>
+    {% for slip in page %}{% if forloop.counter0|divisibleby:2 %}<tr>{% endif %}
+      <td class="slip">
+        <div class="head">
+          {% if logo_data_uri %}<div class="logo"><img src="{{ logo_data_uri }}" alt=""></div>{% endif %}
+          <div><p class="school">{{ school_name }}</p><p class="for">Parent access</p></div>
+        </div>
+        <p class="student">{{ slip.name }}</p>
+        <p class="class">{% if slip.class_name %}{{ slip.class_name }}{% else %}&nbsp;{% endif %}</p>
+        <div class="body">
+          <div>
+            <p class="label">Linking code</p>
+            <p class="code">{{ slip.code }}</p>
+            <ol>
+              <li>Go to <span class="url">{{ signup_short_url }}</span> or scan the QR code.</li>
+              <li>Create your parent account.</li>
+              <li>Type the code in (scanning fills it for you).</li>
+            </ol>
+          </div>
+          <div class="qr"><img src="{{ slip.qr }}" alt=""></div>
+        </div>
+        {% if slip.expires_at %}<p class="until">Code works until {{ slip.expires_at|date:"j F Y" }}.</p>{% endif %}
+      </td>
+    {% if forloop.counter|divisibleby:2 or forloop.last %}{% if forloop.last and not forloop.counter|divisibleby:2 %}<td class="slip" style="border:none;"></td>{% endif %}</tr>{% endif %}{% endfor %}
+  </table>
+</div>
+{% endfor %}
+</body>
+</html>

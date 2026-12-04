@@ -2,7 +2,7 @@
 
 Status snapshot as of **2026-11-11** (school-wide fees, combined Paystack checkout, generate-all-classes, pytest on SQLite). Earlier the same file recorded **2026-11-06** evening: memberships directory, guardians/linking codes, payment ledger, `/auth/me`, protected destroys, assessment scheme list filters. This is the current state of the Django API, not a release history. Phases 0–5 are implemented in code. Several exit checks are still manual or live-only.
 
-Playbooks: `EMS-Phase0-Init-Playbook.md` through `EMS-Phase5-Init-Playbook.md`. Bruno collection: `bruno/` (Phases 0–5).
+Playbooks: `EMS-Phase0-Init-Playbook.md` through `EMS-Phase5-Init-Playbook.md`, and `EMS-Onboarding-Playbook.md`. Bruno collection: `bruno/` (Phases 0–5, Onboarding).
 
 ## Current state
 
@@ -23,6 +23,18 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 | 5 | Notifications: Celery, email, WhatsApp, publish gate, invoice/payment signals, admin delivery API, Bruno | Built in code. Live checks below are open |
 
 `communications` is no longer an empty app.
+
+## School onboarding: setup checklist, parent invites, class preset (2026-12-04)
+
+Playbook: `EMS-Onboarding-Playbook.md` (Prompts 1–9). Bruno: `bruno/Onboarding/`, `scripts/run-onboarding.sh`.
+
+- **Setup checklist.** `SchoolProfile` gains `setup_completed_at`, `setup_completed_by`, `setup_skipped` (migration `academics.0016`). `academics/setup.py`: `GET /api/academics/setup/` works out six steps from real data (profile, school year, students, staff, fees, parents; `done` / `in_progress` / `not_started` / `waiting` / `skipped`; steps 3–6 locked until a term is active). `POST setup/skip/` (profile, fees and parents only; `skipped: false` undoes), `setup/finish/` (400 until every step is done or skipped), `setup/reopen/`.
+- **Guardian email.** `Guardian.email` (migration `academics.0017`), the `guardian_email` student-import column (aliases `parent_email`, `email`, …) and the contact forms. Redeeming a linking code now **adopts** the school-held contact (`user=None`): it becomes the parent's guardian, or merges into the parent's existing guardian (links moved, blank phone/email filled). A contact shared with siblings only passes on the redeemed child.
+- **Parent invites.** `ParentInvite` (migration `communications.0005`; one row per student × channel × send, grouped by `batch`). `communications/parent_invites.py` groups one message per parent (E.164 phone for WhatsApp, lower-case email), skips linked students, regenerates expired codes and extends codes with under 14 days left. Celery task `send_parent_invite`; WhatsApp template `kowe_parent_invite` (needs Meta approval) and email templates. API under `/api/communications/parent-invites/`: `summary/`, `preview/`, `send/` (24-hour guard unless `resend`), list, `<batch>/resend/` (failed only), `slips.pdf` (8 per A4 page with a QR code; records printed invites). `prepare_codes` runs in its own transaction (the slips view raised `TransactionManagementError`).
+- **Signup with codes.** `POST /api/memberships/parents/signup/` takes optional `codes` (max 10; dashes and case ignored), carried in the signed token; confirm redeems them and returns `linked` / `not_linked` (a bad code doesn't stop the signup). An existing member gets a login link with `?codes=`. The redeem endpoint accepts `ABCD-EFGH` and returns `student_name`.
+- **Class preset.** `POST /api/academics/class-levels/preset/` `{groups, arms}` adds the missing Nursery 1–2 / Primary 1–6 / JSS1–3 / SS1–3 levels and A (or A and B) arms in one transaction; names match ignoring case and spaces. 201 when something was added, 200 when nothing was.
+- Tests: `academics/test_setup.py` (10), `test_guardian_adopt.py` (6), `test_class_preset.py` (5), `communications/test_parent_invites.py` (10), `test_parent_invite_api.py` (10), `memberships/test_parent_signup_codes.py` (8). Suite: **603 passed**.
+- Open: submit `kowe_parent_invite` in WhatsApp Manager; restart Celery workers so they register `send_parent_invite`.
 
 ## Missing marks, parent payment check, attendance rate (2026-12-02)
 

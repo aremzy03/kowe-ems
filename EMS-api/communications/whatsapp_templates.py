@@ -201,9 +201,35 @@ ANNOUNCEMENT_TEMPLATE = WhatsAppTemplateDraft(
     ANNOUNCEMENT_EXAMPLE,
 )
 
+# Parent invite (EMS-Onboarding-Playbook.md, D10). Sent before the parent has
+# an account. {{3}} lists every child with their code on one line; Meta
+# rejects newlines inside a parameter.
+PARENT_INVITE_TEMPLATE_NAME = 'kowe_parent_invite'
+PARENT_INVITE_PARAMETERS = (
+    'parent_name',
+    'school_name',
+    'children',
+    'signup_url',
+)
+PARENT_INVITE_BODY = (
+    "Hello {{1}}, {{2}} now shares fees, results and school news with parents "
+    "on Kowe. Your child's linking code: {{3}}. Create your parent account "
+    "here: {{4}} Each code works for 30 days. Thank you."
+)
+PARENT_INVITE_EXAMPLE = (
+    'Ngozi Okafor',
+    'Test Academy',
+    'Adaeze Okafor (JSS1 A): K7P2QX9M; Tunde Okafor (Primary 4 B): 4HD8LQ2W',
+    'https://testacademy.example.com/parents/signup?codes=K7P2QX9M,4HD8LQ2W',
+)
+PARENT_INVITE_TEMPLATE = WhatsAppTemplateDraft(
+    PARENT_INVITE_TEMPLATE_NAME, PARENT_INVITE_BODY, PARENT_INVITE_PARAMETERS,
+    PARENT_INVITE_EXAMPLE,
+)
+
 TEMPLATES = (
     INVOICE_TEMPLATE, PAYMENT_TEMPLATE, RESULT_TEMPLATE, REMINDER_TEMPLATE,
-    ANNOUNCEMENT_TEMPLATE,
+    ANNOUNCEMENT_TEMPLATE, PARENT_INVITE_TEMPLATE,
 )
 
 

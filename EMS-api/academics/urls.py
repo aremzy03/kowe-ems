@@ -7,6 +7,7 @@ from academics.export_views import StudentExportView
 from academics.parent_account import MyContactView
 from academics import timetable_views as tt
 from academics.teacher_class import MyFormClassView
+from academics.setup import SetupFinishView, SetupReopenView, SetupSkipView, SetupView
 from academics.todos import AdminTodosView
 from academics.views import (
     ArmViewSet,
@@ -57,6 +58,10 @@ router.register(
 
 urlpatterns = [
     path('todos/', AdminTodosView.as_view(), name='admin-todos'),
+    path('setup/', SetupView.as_view(), name='school-setup'),
+    path('setup/skip/', SetupSkipView.as_view(), name='school-setup-skip'),
+    path('setup/finish/', SetupFinishView.as_view(), name='school-setup-finish'),
+    path('setup/reopen/', SetupReopenView.as_view(), name='school-setup-reopen'),
     path('calendar/', TermCalendarView.as_view(), name='term-calendar'),
     path('exports/students/', StudentExportView.as_view(), name='export-students'),
     path('school-profile/', SchoolProfileView.as_view(), name='school-profile'),

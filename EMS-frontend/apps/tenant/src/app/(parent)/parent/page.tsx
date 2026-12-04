@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { AttendanceStatusBadge } from "@/components/attendance/AttendanceStatusBadge";
 import { AnnouncementList } from "@/components/parent/AnnouncementList";
+import { PendingCodes } from "@/components/parent/PendingCodes";
 import { ChildToday } from "@/components/timetable/TodayLessons";
 import { Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Money, PageHeader } from "@/components/ui";
 import { assessmentApi } from "@/lib/api/assessment";
@@ -96,6 +97,7 @@ export default function ParentHomePage() {
             : "Link a student with a school-issued code to get started."
         }
       />
+      <PendingCodes />
       {isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
 
       {!isLoading && children.length === 0 ? (
