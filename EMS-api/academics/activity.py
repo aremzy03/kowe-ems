@@ -213,6 +213,13 @@ def _staff(f):
             before, after = 'Removed', 'Active'
         role = roles.get(d.get('role')) if d.get('role') else None
         summary = row.target_email + (f' ({role})' if role and not before else '')
+        if row.action == MembershipAuditLog.Action.STAFF_IMPORTED:
+            summary = (
+                f"{d.get('invited', 0)} invited, {d.get('assigned', 0)} given classes"
+                + (f" ({d['file_name']})" if d.get('file_name') else '')
+            )
+        if d.get('skipped'):
+            summary += " · couldn't assign: " + ', '.join(d['skipped'])
         yield _entry(
             area='staff', key=row.pk, at=row.created_at, action=row.action,
             label=labels.get(row.action, row.action), actor=row.actor,

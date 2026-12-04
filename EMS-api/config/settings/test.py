@@ -36,6 +36,12 @@ PASSWORD_HASHERS = [
     'django.contrib.auth.hashers.MD5PasswordHasher',
 ]
 
+# Keep queued tasks inside the test process. With the real Redis URL, a
+# test that doesn't mock .delay() hands its job (naming the "test" schema)
+# to a dev worker, which then fails against the dev database.
+CELERY_BROKER_URL = 'memory://'
+CELERY_RESULT_BACKEND = 'cache+memory://'
+
 EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
 WHATSAPP_BACKEND = 'console'
 PAYSTACK_STUB_GATEWAY = False

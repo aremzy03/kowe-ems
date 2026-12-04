@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -203,6 +204,18 @@ export default function AdminStaffPage() {
     },
   });
 
+  const resendMutation = useMutation({
+    mutationFn: (id: string) => membershipsApi.invites.resend(id),
+    onSuccess: (data) => {
+      setPageError(null);
+      setNotice(`Invite sent again to ${data.email}. It now lasts another 7 days.`);
+      invalidateStaff();
+    },
+    onError: (err) => {
+      setPageError(formatApiError(err, "Could not resend the invite"));
+    },
+  });
+
   const resetTwoFactorMutation = useMutation({
     mutationFn: (id: string) => membershipsApi.members.resetTwoFactor(id),
     onSuccess: (data) => {
@@ -226,9 +239,16 @@ export default function AdminStaffPage() {
         title="Staff"
         description="Teachers, bursars, and admins at this school"
         actions={
-          <Button size="sm" onClick={() => setInviteOpen(true)}>
-            Invite staff
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/staff/import">
+              <Button size="sm" variant="secondary">
+                Import staff
+              </Button>
+            </Link>
+            <Button size="sm" onClick={() => setInviteOpen(true)}>
+              Invite staff
+            </Button>
+          </div>
         }
       />
 
@@ -392,8 +412,9 @@ export default function AdminStaffPage() {
             <Table>
               <THead>
                 <TR>
-                  <TH>Email</TH>
+                  <TH>Person</TH>
                   <TH>Role</TH>
+                  <TH>Classes on accepting</TH>
                   <TH>Expires</TH>
                   <TH>Actions</TH>
                 </TR>
@@ -401,9 +422,29 @@ export default function AdminStaffPage() {
               <TBody>
                 {(invites.data ?? []).map((inv) => (
                   <TR key={inv.id}>
-                    <TD className="text-sm">{inv.email}</TD>
+                    <TD className="text-sm">
+                      {inv.first_name || inv.last_name ? (
+                        <span className="block font-medium">
+                          {[inv.first_name, inv.last_name].filter(Boolean).join(" ")}
+                        </span>
+                      ) : null}
+                      <span className={inv.first_name || inv.last_name ? "block text-xs text-ink/65" : ""}>
+                        {inv.email}
+                      </span>
+                    </TD>
                     <TD>
                       <Badge variant={roleBadgeVariant(inv.role)}>{inv.role}</Badge>
+                    </TD>
+                    <TD className="text-sm">
+                      {inv.classes?.length ? (
+                        <ul className="space-y-0.5">
+                          {inv.classes.map((c) => (
+                            <li key={c}>{c}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="text-ink/50">—</span>
+                      )}
                     </TD>
                     <TD
                       style={{ fontFamily: "var(--font-mono)" }}
@@ -412,14 +453,24 @@ export default function AdminStaffPage() {
                       {formatDate(inv.expires_at)}
                     </TD>
                     <TD>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={revokeMutation.isPending}
-                        onClick={() => revokeMutation.mutate(inv.id)}
-                      >
-                        Revoke
-                      </Button>
+                      <div className="flex gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={resendMutation.isPending}
+                          onClick={() => resendMutation.mutate(inv.id)}
+                        >
+                          Resend
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={revokeMutation.isPending}
+                          onClick={() => revokeMutation.mutate(inv.id)}
+                        >
+                          Revoke
+                        </Button>
+                      </div>
                     </TD>
                   </TR>
                 ))}

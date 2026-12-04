@@ -5,6 +5,7 @@ from memberships.views import (
     ParentSignupConfirmView,
     ParentSignupView,
     SchoolMembershipViewSet,
+    StaffImportView,
     StaffInviteAcceptView,
     StaffInviteViewSet,
 )
@@ -20,6 +21,7 @@ urlpatterns = [
         StaffInviteAcceptView.as_view(),
         name='staff-invite-accept',
     ),
+    path('invites/import/', StaffImportView.as_view(), name='staff-import'),
     path(
         'parents/signup/confirm/',
         ParentSignupConfirmView.as_view(),

@@ -5,66 +5,157 @@ export type StaffNavItem = {
   label: string;
 };
 
-export const STAFF_NAV: Record<"admin" | "teacher" | "bursar", StaffNavItem[]> = {
+/**
+ * A run of links in the staff sidebar. A section with no label sits at the
+ * top, ungrouped (each role's home). Sections are ordered by how a term runs
+ * for that role, not alphabetically.
+ */
+export type StaffNavSection = {
+  id: string;
+  label?: string;
+  items: StaffNavItem[];
+};
+
+type StaffRole = "admin" | "teacher" | "bursar";
+
+export const STAFF_NAV_SECTIONS: Record<StaffRole, StaffNavSection[]> = {
   admin: [
-    { href: "/admin", label: "Dashboard" },
-    { href: "/admin/school", label: "School profile" },
-    { href: "/admin/academics", label: "Academics" },
-    { href: "/admin/students", label: "Students" },
-    { href: "/admin/enrollment", label: "Enrollment" },
-    { href: "/admin/calendar", label: "Calendar" },
-    { href: "/admin/rollover", label: "Rollover & promotion" },
-    { href: "/admin/staff", label: "Staff" },
-    { href: "/admin/assignments", label: "Assignments" },
-    { href: "/admin/timetable", label: "Timetable" },
-    { href: "/admin/components", label: "Assessment scheme" },
-    { href: "/admin/grading", label: "Grading scale" },
-    { href: "/admin/results", label: "Results" },
-    { href: "/admin/transcripts", label: "Transcripts" },
-    { href: "/admin/announcements", label: "Announcements" },
-    { href: "/admin/notifications", label: "Notifications" },
-    { href: "/admin/activity", label: "Activity log" },
-    { href: "/admin/attendance", label: "Attendance" },
-    { href: "/admin/fees", label: "Fees" },
-    { href: "/admin/finance/owed", label: "Fees owed" },
-    { href: "/admin/finance/invoices", label: "Invoices" },
-    { href: "/admin/finance/discounts", label: "Discounts" },
-    { href: "/admin/finance/payments", label: "Payments" },
-    { href: "/admin/finance/reports/collections", label: "Collections by date" },
-    { href: "/admin/finance/audit", label: "Finance log" },
-    { href: "/admin/payment-account", label: "Payment account" },
+    { id: "home", items: [{ href: "/admin", label: "Dashboard" }] },
+    {
+      id: "people",
+      label: "People",
+      items: [
+        { href: "/admin/students", label: "Students" },
+        { href: "/admin/enrollment", label: "Enrollment" },
+        { href: "/admin/staff", label: "Staff" },
+        { href: "/admin/assignments", label: "Assignments" },
+      ],
+    },
+    {
+      id: "teaching",
+      label: "Teaching & results",
+      items: [
+        { href: "/admin/timetable", label: "Timetable" },
+        { href: "/admin/attendance", label: "Attendance" },
+        { href: "/admin/components", label: "Assessment scheme" },
+        { href: "/admin/grading", label: "Grading scale" },
+        { href: "/admin/results", label: "Results" },
+        { href: "/admin/transcripts", label: "Transcripts" },
+      ],
+    },
+    {
+      id: "finance",
+      label: "Finance",
+      items: [
+        { href: "/admin/fees", label: "Fees" },
+        { href: "/admin/finance/owed", label: "Fees owed" },
+        { href: "/admin/finance/invoices", label: "Invoices" },
+        { href: "/admin/finance/payments", label: "Payments" },
+        { href: "/admin/finance/discounts", label: "Discounts" },
+        { href: "/admin/finance/reports/collections", label: "Collections by date" },
+        { href: "/admin/finance/audit", label: "Finance log" },
+        { href: "/admin/payment-account", label: "Payment account" },
+      ],
+    },
+    {
+      id: "messages",
+      label: "Messages",
+      items: [
+        { href: "/admin/announcements", label: "Announcements" },
+        { href: "/admin/notifications", label: "Notifications" },
+      ],
+    },
+    {
+      id: "setup",
+      label: "School setup",
+      items: [
+        { href: "/admin/school", label: "School profile" },
+        { href: "/admin/academics", label: "Academics" },
+        { href: "/admin/calendar", label: "Calendar" },
+        { href: "/admin/rollover", label: "Rollover & promotion" },
+        { href: "/admin/activity", label: "Activity log" },
+      ],
+    },
   ],
   teacher: [
-    { href: "/teacher", label: "Home" },
-    { href: "/teacher/marks", label: "Mark entry" },
-    { href: "/teacher/class", label: "My class" },
-    { href: "/teacher/timetable", label: "My timetable" },
-    { href: "/teacher/components", label: "Components" },
-    { href: "/teacher/attendance", label: "Attendance" },
-    { href: "/teacher/broadsheet", label: "Broadsheet" },
-    { href: "/teacher/remarks", label: "Remarks" },
+    { id: "home", items: [{ href: "/teacher", label: "Home" }] },
+    {
+      id: "classes",
+      label: "My classes",
+      items: [
+        { href: "/teacher/class", label: "My class" },
+        { href: "/teacher/attendance", label: "Attendance" },
+        { href: "/teacher/timetable", label: "My timetable" },
+      ],
+    },
+    {
+      id: "marks",
+      label: "Marks & results",
+      items: [
+        { href: "/teacher/marks", label: "Mark entry" },
+        { href: "/teacher/broadsheet", label: "Broadsheet" },
+        { href: "/teacher/remarks", label: "Remarks" },
+        { href: "/teacher/components", label: "Components" },
+      ],
+    },
   ],
   bursar: [
-    { href: "/bursar", label: "Dashboard" },
-    { href: "/bursar/fee-structures", label: "Fee structures" },
-    { href: "/bursar/students", label: "Student fees" },
-    { href: "/bursar/owed", label: "Fees owed" },
-    { href: "/bursar/invoices", label: "Invoices" },
-    { href: "/bursar/invoices/generate", label: "Generate invoices" },
-    { href: "/bursar/discounts", label: "Discounts" },
-    { href: "/bursar/payments", label: "Payments" },
-    { href: "/bursar/payments/manual", label: "Manual payment" },
-    { href: "/bursar/reports/collections", label: "Collections by date" },
-    { href: "/bursar/finance-log", label: "Finance log" },
-    { href: "/bursar/payment-account", label: "Payment account" },
+    { id: "home", items: [{ href: "/bursar", label: "Dashboard" }] },
+    {
+      id: "billing",
+      label: "Billing",
+      items: [
+        { href: "/bursar/fee-structures", label: "Fee structures" },
+        { href: "/bursar/invoices/generate", label: "Generate invoices" },
+        { href: "/bursar/invoices", label: "Invoices" },
+        { href: "/bursar/discounts", label: "Discounts" },
+      ],
+    },
+    {
+      id: "money-in",
+      label: "Money in",
+      items: [
+        { href: "/bursar/payments/manual", label: "Manual payment" },
+        { href: "/bursar/payments", label: "Payments" },
+        { href: "/bursar/owed", label: "Fees owed" },
+        { href: "/bursar/students", label: "Student fees" },
+      ],
+    },
+    {
+      id: "records",
+      label: "Records",
+      items: [
+        { href: "/bursar/reports/collections", label: "Collections by date" },
+        { href: "/bursar/finance-log", label: "Finance log" },
+        { href: "/bursar/payment-account", label: "Payment account" },
+      ],
+    },
   ],
+};
+
+/**
+ * Roles whose nav is too long to show whole on a laptop. Their sections fold
+ * shut; everyone else gets static section labels, since folding links that
+ * already fit only hides them.
+ */
+export const STAFF_NAV_COLLAPSIBLE: Record<StaffRole, boolean> = {
+  admin: true,
+  teacher: false,
+  bursar: false,
+};
+
+/** Every link for a role, in sidebar order. */
+export const STAFF_NAV: Record<StaffRole, StaffNavItem[]> = {
+  admin: STAFF_NAV_SECTIONS.admin.flatMap((section) => section.items),
+  teacher: STAFF_NAV_SECTIONS.teacher.flatMap((section) => section.items),
+  bursar: STAFF_NAV_SECTIONS.bursar.flatMap((section) => section.items),
 };
 
 export const MOCK_SESSION_TERM = "2025/2026 · First Term";
 
 export function isStaffRole(
   role: MockRole | null | undefined,
-): role is "admin" | "teacher" | "bursar" {
+): role is StaffRole {
   return role === "admin" || role === "teacher" || role === "bursar";
 }
 

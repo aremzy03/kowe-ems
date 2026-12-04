@@ -170,8 +170,19 @@ class StaffInviteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StaffInvite
-        fields = ('id', 'email', 'role', 'status', 'expires_at', 'created_at')
+        fields = (
+            'id', 'email', 'role', 'status', 'expires_at', 'created_at',
+            'first_name', 'last_name', 'classes',
+        )
         read_only_fields = fields
+
+    classes = serializers.SerializerMethodField()
+
+    def get_classes(self, invite):
+        """What a pending teacher invite will assign, e.g. ["Form teacher of JSS1 A", "Mathematics in JSS1 B"]."""
+        from memberships.staff_import import describe_pending_assignments
+
+        return describe_pending_assignments(invite)
 
 
 class StaffInviteAcceptSerializer(serializers.Serializer):
@@ -267,11 +278,12 @@ class StaffInviteAcceptSerializer(serializers.Serializer):
         created_user = False
 
         if existing_user is None:
+            # A name typed on the accept page wins over one from a staff import.
             user = User.objects.create_user(
                 email=invite.email,
                 password=self.validated_data['password'],
-                first_name=self.validated_data.get('first_name') or '',
-                last_name=self.validated_data.get('last_name') or '',
+                first_name=self.validated_data.get('first_name') or invite.first_name,
+                last_name=self.validated_data.get('last_name') or invite.last_name,
             )
             created_user = True
         else:
@@ -285,8 +297,8 @@ class StaffInviteAcceptSerializer(serializers.Serializer):
                     }
                 )
             updates = []
-            first_name = self.validated_data.get('first_name') or ''
-            last_name = self.validated_data.get('last_name') or ''
+            first_name = self.validated_data.get('first_name') or invite.first_name
+            last_name = self.validated_data.get('last_name') or invite.last_name
             if first_name and not user.first_name:
                 user.first_name = first_name
                 updates.append('first_name')
@@ -307,11 +319,29 @@ class StaffInviteAcceptSerializer(serializers.Serializer):
         invite.accepted_at = timezone.now()
         invite.save(update_fields=['status', 'accepted_at'])
 
+        from memberships.audit import log_membership_action
+        from memberships.models import MembershipAuditLog
+        from memberships.staff_import import apply_pending_assignments
+
+        assigned, skipped = apply_pending_assignments(invite, user)
+        log_membership_action(
+            MembershipAuditLog.Action.INVITE_ACCEPTED,
+            membership=membership,
+            details={
+                'role': invite.role,
+                'invite_id': str(invite.pk),
+                'assigned': assigned,
+                'skipped': skipped,
+            },
+        )
+
         return {
             'user': user,
             'membership': membership,
             'invite': invite,
             'created_user': created_user,
+            'assigned': assigned,
+            'skipped': skipped,
         }
 
 

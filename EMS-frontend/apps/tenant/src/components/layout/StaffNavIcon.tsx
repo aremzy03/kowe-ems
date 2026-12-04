@@ -23,7 +23,19 @@ const icons: Record<string, { d: string; viewBox?: string }> = {
     d: "M4 12a8 8 0 0113.7-5.6L20 8.7V4m0 8a8 8 0 01-13.7 5.6L4 15.3V20",
   },
   assignments: {
-    d: "M7 3h10v3H7V3zM5 8h14v13H5V8zm4 4h6M9 16h4",
+    // A person beside the subject board they're assigned to.
+    d: "M8 10.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM3.5 18.5c.5-2.6 2.2-4 4.5-4s4 1.4 4.5 4M14 5h7v10h-7V5zm2 3h3M16 11h2",
+  },
+  results: {
+    // A rosette: published term results.
+    d: "M12 14a5 5 0 100-10 5 5 0 000 10zM9 13l-1.5 8 4.5-2.5 4.5 2.5L15 13",
+  },
+  generateInvoices: {
+    d: "M6 3h8l4 4v5M6 3v18h7M14 3v4h4M9 11h6M9 15h3M18 15v6M15 18h6",
+  },
+  manualPayment: {
+    // A banknote: cash or a transfer recorded by hand.
+    d: "M3 7h18v10H3V7zm9 7.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM6 10v4M18 10v4",
   },
   attendance: {
     d: "M8 3h8v2H8V3zM5 6h14v15H5V6zm3 5l3 3 5-6",
@@ -97,6 +109,9 @@ function iconKeyForHref(href: string): keyof typeof icons {
   if (href.endsWith("/rollover")) return "rollover";
   if (href.endsWith("/audit") || href.endsWith("/finance-log")) return "audit";
   if (href.endsWith("/assignments")) return "assignments";
+  if (href.endsWith("/results")) return "results";
+  if (href.endsWith("/invoices/generate")) return "generateInvoices";
+  if (href.endsWith("/payments/manual")) return "manualPayment";
   if (href.endsWith("/attendance")) return "attendance";
   if (href.endsWith("/fees") || href.includes("fee-structures")) return "fees";
   if (href.endsWith("/marks") || href.endsWith("/grading")) return "marks";

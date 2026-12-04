@@ -90,6 +90,15 @@ class StaffInvite(models.Model):
     expires_at = models.DateTimeField(default=_default_invite_expires_at)
     created_at = models.DateTimeField(auto_now_add=True)
     accepted_at = models.DateTimeField(null=True, blank=True)
+    # From a staff import: used for the new account when the invitee leaves
+    # their name blank on the accept page.
+    first_name = models.CharField(max_length=150, blank=True, default='')
+    last_name = models.CharField(max_length=150, blank=True, default='')
+    # Classes a teacher gets once they accept (staff import). Shape:
+    # {"term": id, "form_class": {"class_level": id, "arm": id} | None,
+    #  "subjects": [{"subject": id, "class_level": id, "arm": id}, ...]}.
+    # Held here because assignments point at a User, who doesn't exist yet.
+    pending_assignments = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ['-created_at']
@@ -122,6 +131,8 @@ class MembershipAuditLog(models.Model):
         INVITE_SENT = 'invite_sent', 'Invite sent'
         INVITE_REVOKED = 'invite_revoked', 'Invite revoked'
         TWO_FACTOR_RESET = 'two_factor_reset', 'Two-factor reset'
+        INVITE_ACCEPTED = 'invite_accepted', 'Invite accepted'
+        STAFF_IMPORTED = 'staff_imported', 'Staff imported'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     action = models.CharField(max_length=30, choices=Action.choices, db_index=True)

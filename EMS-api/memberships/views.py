@@ -261,6 +261,41 @@ class StaffInviteViewSet(
             data['accept_url'] = accept_url
         return Response(data, status=status.HTTP_201_CREATED)
 
+    @action(detail=True, methods=['post'])
+    def resend(self, request, pk=None):
+        """Email a pending invite again with a fresh expiry; its classes are kept."""
+        from memberships.models import _default_invite_expires_at
+
+        invite = self.get_object()
+        if invite.status == StaffInvite.Status.ACCEPTED:
+            return Response(
+                {'detail': 'This invitation has already been accepted.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if invite.status == StaffInvite.Status.EXPIRED and StaffInvite.objects.filter(
+            email__iexact=invite.email, status=StaffInvite.Status.PENDING,
+        ).exclude(pk=invite.pk).exists():
+            return Response(
+                {'detail': 'A newer invitation for this email is pending. Resend that one.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        invite.status = StaffInvite.Status.PENDING
+        invite.expires_at = _default_invite_expires_at()
+        invite.save(update_fields=['status', 'expires_at'])
+        tenant = getattr(request, 'tenant', None)
+        school_name = getattr(tenant, 'school_name', None) or connection.schema_name
+        accept_url = send_staff_invite_email(request=request, invite=invite, school_name=school_name)
+        log_membership_action(
+            MembershipAuditLog.Action.INVITE_SENT,
+            actor=request.user,
+            email=invite.email,
+            details={'role': invite.role, 'invite_id': str(invite.pk), 'source': 'resend'},
+        )
+        data = StaffInviteSerializer(invite).data
+        if settings.DEBUG:
+            data['accept_url'] = accept_url
+        return Response(data)
+
     def destroy(self, request, *args, **kwargs):
         invite = self.get_object()
         invite.mark_expired_if_needed()
@@ -278,6 +313,97 @@ class StaffInviteViewSet(
             details={'role': invite.role, 'invite_id': str(invite.pk)},
         )
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class StaffImportView(APIView):
+    """
+    Bulk staff import — school admin.
+
+    GET   the CSV template.
+    POST  ``file`` (CSV/.xlsx) or ``text`` (rows pasted from a spreadsheet),
+          ``dry_run`` (default true), ``skip_invalid`` (default false).
+          The preview checks every row; applying invites new people (each
+          gets their own single-use link) and gives existing teachers their
+          classes for the current term. Rules in memberships/staff_import.py.
+    """
+
+    permission_classes = [IsSchoolAdmin]
+
+    def get(self, request):
+        from django.http import HttpResponse
+
+        from memberships.staff_import import template_csv
+
+        response = HttpResponse(template_csv(), content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="kowe-staff-template.csv"'
+        return response
+
+    def post(self, request):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        from memberships.staff_import import import_staff
+
+        upload = request.FILES.get('file')
+        text = (request.data.get('text') or '').strip()
+        if upload is not None:
+            data, file_name = upload.read(), getattr(upload, 'name', '')
+        elif text:
+            data, file_name = text.encode('utf-8'), ''
+        else:
+            return Response(
+                {'file': ['Choose a CSV or Excel (.xlsx) file, or paste the rows.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        def flag(name, default):
+            raw = str(request.data.get(name, '')).strip().lower()
+            return default if raw == '' else raw in ('1', 'true', 'yes', 'on')
+
+        try:
+            result = import_staff(
+                data=data,
+                actor=request.user,
+                dry_run=flag('dry_run', True),
+                skip_invalid=flag('skip_invalid', False),
+            )
+        except DjangoValidationError as exc:
+            detail = exc.message_dict if hasattr(exc, 'message_dict') else {'detail': exc.messages}
+            return Response(detail, status=status.HTTP_400_BAD_REQUEST)
+
+        invites = result.pop('_invites', [])
+        if result['applied']:
+            tenant = getattr(request, 'tenant', None)
+            school_name = getattr(tenant, 'school_name', None) or connection.schema_name
+            for invite in invites:
+                # One bad address must not stop the rest. A failed email is
+                # reported, and the invite can be sent again from the Staff page.
+                try:
+                    accept_url = send_staff_invite_email(request=request, invite=invite, school_name=school_name)
+                except Exception:  # noqa: BLE001 — any mail backend error
+                    result['email_failures'].append(invite.email)
+                    accept_url = None
+                log_membership_action(
+                    MembershipAuditLog.Action.INVITE_SENT,
+                    actor=request.user,
+                    email=invite.email,
+                    details={'role': invite.role, 'invite_id': str(invite.pk), 'source': 'import'},
+                )
+                entry = {'email': invite.email, 'id': str(invite.pk)}
+                # Same rule as a single invite: the link is the invitee's alone (audit M-1).
+                if settings.DEBUG and accept_url:
+                    entry['accept_url'] = accept_url
+                result['invites'].append(entry)
+            log_membership_action(
+                MembershipAuditLog.Action.STAFF_IMPORTED,
+                actor=request.user,
+                details={
+                    'file_name': file_name,
+                    'invited': result['totals']['invite'],
+                    'assigned': result['totals']['assign'],
+                    'skipped_rows': result['totals']['errors'],
+                },
+            )
+        return Response(result)
 
 
 class StaffInviteAcceptView(APIView):
