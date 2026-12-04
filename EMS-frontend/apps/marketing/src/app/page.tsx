@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- static export serves the brand SVGs as files */
 import { Relay } from "@/components/Relay";
 import { RoleTabs } from "@/components/RoleTabs";
-import { PilotForm } from "@/components/PilotForm";
+import { WaitlistForm } from "@/components/WaitlistForm";
 import { SchoolFinder } from "@/components/SchoolFinder";
 import { ScrollReveal } from "@/components/ScrollReveal";
 import { CONTACT_EMAIL, WHATSAPP_NUMBER, whatsappHref } from "@/lib/site";
@@ -30,7 +30,7 @@ export default function Home() {
         <Fees />
         <Trust />
         <Setup />
-        <Pilot />
+        <Waitlist />
       </main>
       <SiteFooter />
       <ScrollReveal />
@@ -57,14 +57,24 @@ function SiteNav() {
           ))}
         </ul>
         <div className="flex items-center gap-3 sm:gap-4">
-          <a href="#school-login" className="text-[15px] font-medium decoration-accent-1 hover:underline">
-            Log in<span className="hidden sm:inline"> to your school</span>
-          </a>
+          {/* Kept in place but switched off until schools are live. */}
+          <span
+            aria-disabled="true"
+            title="School logins open when Kowe launches"
+            className="inline-flex cursor-not-allowed select-none items-center gap-2 text-[15px] font-medium text-ink/45"
+          >
+            <span>
+              Log in<span className="hidden sm:inline"> to your school</span>
+            </span>
+            <span className="hidden rounded-nb-sm border border-ink/30 px-1.5 py-px font-mono text-[11px] uppercase tracking-wide text-ink/60 sm:inline">
+              Soon
+            </span>
+          </span>
           <a
-            href="#pilot"
+            href="#waitlist"
             className="nb-interactive rounded-nb border-2 border-ink bg-accent-1 px-3.5 py-2 font-heading text-[15px] font-bold text-white shadow-nb hover:shadow-nb-lg sm:px-4"
           >
-            Join the pilot
+            Join the waitlist
           </a>
         </div>
       </nav>
@@ -151,13 +161,13 @@ function H2({ children, className = "" }: { children: React.ReactNode; className
   );
 }
 
-function PilotButton({ className = "" }: { className?: string }) {
+function WaitlistButton({ className = "" }: { className?: string }) {
   return (
     <a
-      href="#pilot"
+      href="#waitlist"
       className={`nb-interactive inline-flex items-center gap-2 rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg ${className}`}
     >
-      Join the pilot
+      Join the waitlist
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
         <path d="M3 9h11M10 4.5 14.5 9 10 13.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
@@ -181,8 +191,8 @@ function Hero() {
             once; Kowe does the totals, report cards, parent messages and fees.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <PilotButton />
-            <span className="text-[15px] font-medium">Free for pilot schools while Kowe is in beta.</span>
+            <WaitlistButton />
+            <span className="text-[15px] font-medium">Not live yet. Be the first to know when it opens.</span>
           </div>
         </div>
       </div>
@@ -451,21 +461,21 @@ function Setup() {
   );
 }
 
-function Pilot() {
+function Waitlist() {
   const wa = whatsappHref();
   const hasContact = Boolean(wa || CONTACT_EMAIL);
   return (
-    <Section id="pilot" className="py-20 lg:py-28">
+    <Section id="waitlist" className="py-20 lg:py-28">
       <div data-reveal="sheet" className="overflow-hidden rounded-nb-lg border-[3px] border-ink bg-paper-card shadow-nb-xl">
         <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
           <div className="border-b border-ink p-6 sm:p-10 lg:border-b-0 lg:border-r">
-            <H2>Join the pilot.</H2>
+            <H2>Join the waitlist.</H2>
             <p className="mt-5 max-w-[48ch] text-pretty text-xl leading-relaxed">
-              Kowe is in beta. Pilot schools use it free.
+              Kowe isn&apos;t open to schools yet. Join the waitlist and we&apos;ll tell you as soon as it is.
             </p>
             <p className="mt-4 max-w-[52ch] leading-relaxed text-ink/85">
               Tell us about your school: its name, where it is, and roughly how many pupils you have. We&apos;ll get in
-              touch about joining.
+              touch when Kowe opens.
             </p>
             {(wa || CONTACT_EMAIL) && (
               <div className="mt-8 border-t border-rule pt-6">
@@ -494,7 +504,7 @@ function Pilot() {
             )}
           </div>
           <div className="bg-paper-field p-4 sm:p-8">
-            <PilotForm hasContact={hasContact} />
+            <WaitlistForm hasContact={hasContact} />
           </div>
         </div>
       </div>

@@ -27,7 +27,7 @@ const kalam = Kalam({
 
 const title = "Kowe: results, attendance and school fees for Nigerian schools";
 const description =
-  "Teachers enter marks once. Kowe works out totals and positions, builds report cards, tells parents on WhatsApp and keeps every naira of school fees on one ledger. Free for pilot schools while in beta.";
+  "Teachers enter marks once. Kowe works out totals and positions, builds report cards, tells parents on WhatsApp and keeps every naira of school fees on one ledger. Not live yet: join the waitlist to hear first when it opens.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://kowe.app"),

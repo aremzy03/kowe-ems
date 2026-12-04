@@ -14,7 +14,7 @@ export const WHATSAPP_NUMBER =
 export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "";
 
 export const WHATSAPP_MESSAGE =
-  "Hello Kowe, I run a school and I'd like to join the pilot.";
+  "Hello Kowe, I run a school and I'd like to join the waitlist.";
 
 export function whatsappHref(): string | null {
   if (!WHATSAPP_NUMBER) return null;
