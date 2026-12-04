@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { TALLY_FORM_URL } from "@/lib/site";
 
 /**
- * Pilot sign-up. The form itself is a Tally embed so sign-ups land in the
+ * Waitlist sign-up. The form itself is a Tally embed so sign-ups land in the
  * owner's Tally account. Until NEXT_PUBLIC_TALLY_FORM_URL is set, a clearly
  * marked placeholder holds the slot in development, and production says
  * sign-ups open soon, pointing only at contact channels that are configured.
  */
-export function PilotForm({ hasContact }: { hasContact: boolean }) {
+export function WaitlistForm({ hasContact }: { hasContact: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [loaded, setLoaded] = useState(false);
 
@@ -50,8 +50,8 @@ export function PilotForm({ hasContact }: { hasContact: boolean }) {
           <span className="block font-heading text-xl font-bold">Sign-ups open soon</span>
           <span className="mt-2 block text-ink/85">
             {hasContact
-              ? "Until the form is live, message us using the details on the left and we'll add your school to the list."
-              : "The pilot list opens shortly."}
+              ? "Until the form is live, message us using the details on the left and we'll add your school to the waitlist."
+              : "The waitlist opens shortly."}
           </span>
         </p>
       </div>
@@ -70,7 +70,7 @@ export function PilotForm({ hasContact }: { hasContact: boolean }) {
       <iframe
         ref={frame}
         src={src}
-        title="Join the Kowe pilot"
+        title="Join the Kowe waitlist"
         loading="lazy"
         onLoad={() => setLoaded(true)}
         className="relative block h-[520px] w-full border-0"
