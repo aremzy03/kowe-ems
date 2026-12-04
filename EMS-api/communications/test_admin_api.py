@@ -156,7 +156,7 @@ class NotificationAdminVisibilityTests(TenantTestCase):
         return self.api.post(f'{LIST_URL}{log.pk}/resend/', extra, format='json')
 
     def _ids(self, response):
-        return [row['id'] for row in response.data]
+        return [row['id'] for row in response.data['results']]
 
     def test_admin_lists_newest_first_with_recipient_and_error(self):
         response = self._as(self.admin).get(LIST_URL)
@@ -172,7 +172,7 @@ class NotificationAdminVisibilityTests(TenantTestCase):
                 str(self.sent_payment.pk),
             ],
         )
-        failed = next(row for row in response.data if row['id'] == str(self.failed_invoice.pk))
+        failed = next(row for row in response.data['results'] if row['id'] == str(self.failed_invoice.pk))
         # FK pks stay UUID objects in serializer.data; JSON renders them
         # as strings. Compare both forms.
         self.assertEqual(str(failed['recipient']), str(self.parent.pk))
@@ -241,7 +241,7 @@ class NotificationAdminVisibilityTests(TenantTestCase):
     def test_blank_filters_are_ignored(self):
         response = self._as(self.admin).get(LIST_URL, {'status': '', 'channel': '  '})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 5)
+        self.assertEqual(len(response.data['results']), 5)
 
     def test_invalid_filters_are_400(self):
         bad_status = self._as(self.admin).get(LIST_URL, {'status': 'bounced'})
@@ -249,7 +249,7 @@ class NotificationAdminVisibilityTests(TenantTestCase):
         self.assertIn('status', bad_status.data)
 
         bad_trigger = self._as(self.admin).get(
-            LIST_URL, {'trigger_type': 'fee_reminder'},
+            LIST_URL, {'trigger_type': 'birthday_wishes'},
         )
         self.assertEqual(bad_trigger.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('trigger_type', bad_trigger.data)

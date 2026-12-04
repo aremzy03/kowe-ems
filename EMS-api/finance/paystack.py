@@ -216,10 +216,10 @@ def initialize_transaction(*, email, amount_naira, reference, subaccount, metada
         subaccount=subaccount,
         metadata=metadata,
     )
+    # Parent email is deliberately not logged (audit L-6).
     logger.info(
-        'Paystack initialize-transaction payload: email=%s amount_kobo=%s '
+        'Paystack initialize-transaction payload: amount_kobo=%s '
         'reference=%s subaccount=%s currency=%s',
-        payload['email'],
         payload['amount'],
         payload['reference'],
         payload['subaccount'],
@@ -237,6 +237,18 @@ def initialize_transaction(*, email, amount_naira, reference, subaccount, metada
             'reference': reference,
         }
     return _request('POST', '/transaction/initialize', json=payload)
+
+
+def subaccount_code_from(data):
+    """Subaccount code from a Paystack charge/transaction ``data`` dict."""
+    if not isinstance(data, dict):
+        return ''
+    sub = data.get('subaccount')
+    if isinstance(sub, dict):
+        return (sub.get('subaccount_code') or '').strip()
+    if isinstance(sub, str):
+        return sub.strip()
+    return ''
 
 
 def verify_webhook_signature(payload, signature):
@@ -280,18 +292,22 @@ def verify_transaction(reference):
             encoded,
         )
         payment = Payment.objects.filter(reference=reference).first()
+        subaccount_code = ''
         if payment is not None:
             amount_kobo = naira_to_kobo(payment.amount)
+            subaccount_code = payment.subaccount_code
         else:
             from finance.models import PaymentCheckout
 
             checkout = PaymentCheckout.objects.filter(reference=reference).first()
             amount_kobo = naira_to_kobo(checkout.amount) if checkout is not None else 0
+            subaccount_code = checkout.subaccount_code if checkout is not None else ''
         return {
             'status': 'success',
             'amount': amount_kobo,
             'reference': reference,
             'currency': 'NGN',
+            'subaccount': {'subaccount_code': subaccount_code or STUB_SUBACCOUNT_CODE},
             'paid_at': '2026-08-26T15:00:00.000Z',
         }
     return _request('GET', f'/transaction/verify/{encoded}')

@@ -1,0 +1,38 @@
+meta {
+  name: 01 Setup Checklist
+  type: http
+  seq: 1
+  tags: [
+    onboarding
+  ]
+}
+
+get {
+  url: {{baseUrl}}/api/academics/setup/
+  body: none
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.total: eq 6
+  res.body.steps: isArray
+}
+
+tests {
+  test("six steps in the fixed order", function () {
+    const keys = res.getBody().steps.map((s) => s.key);
+    expect(keys).to.eql(["profile", "school_year", "students", "staff", "fees", "parents"]);
+  });
+}
+
+docs {
+  Setup checklist (EMS-Onboarding-Playbook.md D1/D2). Each step works out its state from real data:
+  done, in_progress, not_started, waiting, skipped. Steps 3–6 are locked until a term is active.
+}

@@ -1,9 +1,17 @@
 {% if greeting_name %}Hello {{ greeting_name }},{% else %}Hello,{% endif %}
 
-We received a payment for {{ student_name }} for {{ term_label }} at {{ school_name }}.
+{% if is_credit %}An overpayment was carried over to the {{ term_label }} fees for {{ student_name }} at {{ school_name }}.{% else %}We received a payment for {{ student_name }} for {{ term_label }} at {{ school_name }}.{% endif %}
 
-Amount paid: {{ amount_paid }}
+Amount {% if is_credit %}credited{% else %}paid{% endif %}: {{ amount_paid }}
 Invoice total: {{ invoice_total }}
-
-Review the invoice in the parent portal:
+Balance remaining: {{ balance }}
+{% if receipt_number %}Receipt number: {{ receipt_number }}{% endif %}
+{% if receipt_attached %}
+Your receipt is attached to this email as a PDF.
+{% endif %}
+Review the invoice and download receipts in the parent portal:
 {{ portal_url }}
+
+{% if school_contact_line %}
+{{ school_name }} · {{ school_contact_line }}
+{% endif %}

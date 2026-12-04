@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button,
@@ -25,6 +32,7 @@ import {
 } from "@/lib/api/academics";
 import { assessmentApi, type AssessmentComponent } from "@/lib/api/assessment";
 import { formatApiError, partialBulkFailureMessage } from "@/lib/api/errors";
+import { useMediaQuery } from "@/lib/use-media-query";
 
 type SchemeComponent = AssessmentComponent & {
   weight_percentage?: string | number;
@@ -39,6 +47,9 @@ type BroadsheetRow = {
 
 type BroadsheetPayload = {
   rows?: BroadsheetRow[];
+  is_published?: boolean;
+  class_level_name?: string;
+  arm_name?: string;
 };
 
 const SCORE_PATTERN = /^\d+(\.\d{1,2})?$/;
@@ -52,7 +63,7 @@ function assignmentLabel(assignment: ClassSubjectAssignment): string {
 }
 
 function componentMeta(component: SchemeComponent): string {
-  const weight = component.weight_percentage ?? component.weight;
+  const weight = component.weight_percentage;
   const parts: string[] = [];
   if (weight != null && String(weight) !== "") parts.push(`${weight}%`);
   if (component.max_score != null && String(component.max_score) !== "") {
@@ -65,8 +76,23 @@ function cellKey(studentId: string, componentId: string): string {
   return `${studentId}:${componentId}`;
 }
 
+/** Why a typed score can't be saved, or null when it can (blank = skipped). */
+function scoreError(raw: string, component: SchemeComponent): string | null {
+  const value = raw.trim();
+  if (!value) return null;
+  if (!SCORE_PATTERN.test(value)) return "Numbers only, up to 2 decimals";
+  const max = Number(component.max_score);
+  if (Number.isFinite(max) && Number(value) > max) return `Max is ${max}`;
+  return null;
+}
+
+/** Sticky first column so names stay put while scores scroll (item 11h). */
+const STICKY = "sticky left-0 z-10 bg-paper-card";
+
 function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
   const qc = useQueryClient();
+  const phone = useMediaQuery("(max-width: 639px)");
+  const formRef = useRef<HTMLFormElement>(null);
   const components = useQuery({
     queryKey: [
       "assessment",
@@ -103,12 +129,22 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
       return data as BroadsheetPayload;
     },
   });
+  const progress = useQuery({
+    queryKey: ["assessment", "my-progress", assignment.term],
+    queryFn: () => assessmentApi.myProgress(assignment.term),
+  });
+  const mine = progress.data?.assignments.find((a) => a.assignment === assignment.id);
 
-  const scheme = (components.data ?? []) as SchemeComponent[];
-  const rows = sheet.data?.rows ?? [];
+  const scheme = useMemo(
+    () => (components.data ?? []) as SchemeComponent[],
+    [components.data],
+  );
+  const rows = useMemo(() => sheet.data?.rows ?? [], [sheet.data]);
+  const locked = Boolean(sheet.data?.is_published);
+  const className = [sheet.data?.class_level_name, sheet.data?.arm_name].filter(Boolean).join(" ") || "this class";
   const [scores, setScores] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const [toastOpen, setToastOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const seeded = useRef(false);
 
   useEffect(() => {
@@ -126,15 +162,21 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
     seeded.current = true;
   }, [sheet.isSuccess, sheet.data, components.isSuccess, components.data]);
 
-  const filledCount = useMemo(() => {
+  const { filledCount, cellErrors } = useMemo(() => {
     let count = 0;
+    const errors: Record<string, string> = {};
     for (const row of rows) {
       for (const component of scheme) {
-        if ((scores[cellKey(row.student, component.id)] ?? "").trim()) count += 1;
+        const key = cellKey(row.student, component.id);
+        const raw = scores[key] ?? "";
+        const problem = scoreError(raw, component);
+        if (problem) errors[key] = problem;
+        else if (raw.trim()) count += 1;
       }
     }
-    return count;
+    return { filledCount: count, cellErrors: errors };
   }, [rows, scheme, scores]);
+  const invalidCount = Object.keys(cellErrors).length;
 
   const save = useMutation({
     mutationFn: (entries: {
@@ -144,17 +186,33 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
     }[]) => assessmentApi.bulkUpsertScores({ entries }),
     onSuccess: (data) => {
       void qc.invalidateQueries({ queryKey: ["assessment", "broadsheet"] });
+      void qc.invalidateQueries({ queryKey: ["assessment", "my-progress"] });
       const partial = partialBulkFailureMessage(data);
       if (partial) {
         setError(partial);
         return;
       }
       setError(null);
-      setToastOpen(true);
+      setToast("Scores saved.");
     },
     onError: (err) => {
       setError(formatApiError(err, "Save failed"));
     },
+  });
+
+  const scope = {
+    subject: assignment.subject,
+    class_level: assignment.class_level,
+    arm: assignment.arm,
+    term: assignment.term,
+  };
+  const ready = useMutation({
+    mutationFn: (on: boolean) => (on ? assessmentApi.markReady(scope) : assessmentApi.unmarkReady(scope)),
+    onSuccess: (_data, on) => {
+      void qc.invalidateQueries({ queryKey: ["assessment", "my-progress"] });
+      setToast(on ? "Marked as ready. Your admin can see it." : "Taken back. Not ready yet.");
+    },
+    onError: (err) => setError(formatApiError(err, "Could not update")),
   });
 
   function submit() {
@@ -167,10 +225,9 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
       for (const component of scheme) {
         const raw = (scores[cellKey(row.student, component.id)] ?? "").trim();
         if (!raw) continue;
-        if (!SCORE_PATTERN.test(raw)) {
-          setError(
-            `Enter a score with up to 2 decimal places for ${row.student_name}.`,
-          );
+        const problem = scoreError(raw, component);
+        if (problem) {
+          setError(`${row.student_name}, ${component.name}: ${problem}.`);
           return;
         }
         entries.push({
@@ -188,17 +245,98 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
     save.mutate(entries);
   }
 
+  function focusCell(rowIndex: number, compIndex: number) {
+    const el = formRef.current?.querySelector<HTMLInputElement>(`[data-cell="${rowIndex}:${compIndex}"]`);
+    if (el) {
+      el.focus();
+      el.select();
+    }
+  }
+
+  /** Enter moves down the column, like a spreadsheet (item 11i). */
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>, rowIndex: number, compIndex: number) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    focusCell(event.shiftKey ? rowIndex - 1 : rowIndex + 1, compIndex);
+  }
+
+  /** Paste a column (or block) copied from Excel, starting at this cell (item 11i). */
+  function onPaste(event: ClipboardEvent<HTMLInputElement>, rowIndex: number, compIndex: number) {
+    const text = event.clipboardData.getData("text/plain");
+    if (!/[\t\n]/.test(text.trim())) return;
+    event.preventDefault();
+    const lines = text.replace(/\r/g, "").replace(/\n+$/, "").split("\n");
+    setScores((current) => {
+      const next = { ...current };
+      lines.forEach((line, i) => {
+        const row = rows[rowIndex + i];
+        if (!row) return;
+        line.split("\t").forEach((value, j) => {
+          const component = scheme[compIndex + j];
+          if (!component) return;
+          next[cellKey(row.student, component.id)] = value.trim();
+        });
+      });
+      return next;
+    });
+    const filled = Math.min(lines.length, rows.length - rowIndex);
+    setToast(`Pasted ${filled} ${filled === 1 ? "row" : "rows"}. Check them, then submit.`);
+  }
+
+  function scoreInput(row: BroadsheetRow, component: SchemeComponent, rowIndex: number, compIndex: number) {
+    const key = cellKey(row.student, component.id);
+    const problem = cellErrors[key];
+    const errorId = `score-error-${key}`;
+    return (
+      <>
+        <Input
+          aria-label={`${row.student_name} ${component.name}`}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? errorId : undefined}
+          data-cell={`${rowIndex}:${compIndex}`}
+          inputMode="decimal"
+          enterKeyHint="next"
+          autoComplete="off"
+          readOnly={locked}
+          value={scores[key] ?? ""}
+          onChange={(event) =>
+            setScores((current) => ({
+              ...current,
+              [key]: event.target.value,
+            }))
+          }
+          onKeyDown={(event) => onKeyDown(event, rowIndex, compIndex)}
+          onPaste={(event) => onPaste(event, rowIndex, compIndex)}
+          className="py-1.5 text-sm read-only:bg-ink/5 read-only:text-ink/70 aria-invalid:border-2 aria-invalid:border-danger aria-invalid:bg-wash-danger"
+          style={{ fontFamily: "var(--font-mono)" }}
+        />
+        {problem ? (
+          <span id={errorId} className="mt-1 block text-xs text-danger">
+            {problem}
+          </span>
+        ) : null}
+      </>
+    );
+  }
+
   const loading = components.isLoading || sheet.isLoading;
   const loadError = components.error ?? sheet.error;
-  const ready = !loading && !loadError && scheme.length > 0 && rows.length > 0;
+  const ready_ = !loading && !loadError && scheme.length > 0 && rows.length > 0;
 
   return (
     <>
+      {locked ? (
+        <div role="status" className="rounded-[var(--radius-nb-sm)] border border-ink bg-wash-warning px-4 py-3 text-sm">
+          <strong>Results for {className} are published.</strong> Marks are locked. Ask an admin to
+          unpublish the class if a score needs to change.
+        </div>
+      ) : null}
       <Card>
         <form
+          ref={formRef}
           onSubmit={(event) => {
             event.preventDefault();
-            if (save.isPending || !ready) return;
+            if (save.isPending || !ready_ || locked) return;
             submit();
           }}
         >
@@ -225,12 +363,38 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                 No students are enrolled in this class for the term.
               </p>
             </CardBody>
+          ) : phone ? (
+            <CardBody className="space-y-3 p-3">
+              {rows.map((row, rowIndex) => (
+                <fieldset key={row.student} className="rounded-[var(--radius-nb-sm)] border border-rule p-3">
+                  <legend className="px-1 text-sm font-semibold">
+                    {row.student_name}
+                    {row.admission_number ? (
+                      <span className="ml-2 text-xs font-normal text-ink/60" style={{ fontFamily: "var(--font-mono)" }}>
+                        {row.admission_number}
+                      </span>
+                    ) : null}
+                  </legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    {scheme.map((component, compIndex) => (
+                      <div key={component.id}>
+                        <span className="mb-1 block text-xs text-ink/70">
+                          {component.name}
+                          {component.max_score != null ? ` / ${Number(component.max_score)}` : ""}
+                        </span>
+                        {scoreInput(row, component, rowIndex, compIndex)}
+                      </div>
+                    ))}
+                  </div>
+                </fieldset>
+              ))}
+            </CardBody>
           ) : (
             <CardBody className="p-0">
-              <Table>
+              <Table bare>
                 <THead>
                   <TR>
-                    <TH>Student</TH>
+                    <TH className={`${STICKY} bg-kraft`}>Student</TH>
                     {scheme.map((component) => (
                       <TH key={component.id}>
                         <span className="block">{component.name}</span>
@@ -244,9 +408,9 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                   </TR>
                 </THead>
                 <TBody>
-                  {rows.map((row) => (
+                  {rows.map((row, rowIndex) => (
                     <TR key={row.student}>
-                      <TD className="min-w-40">
+                      <TD className={`${STICKY} min-w-40`}>
                         <span className="block">{row.student_name}</span>
                         {row.admission_number ? (
                           <span
@@ -257,41 +421,39 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                           </span>
                         ) : null}
                       </TD>
-                      {scheme.map((component) => {
-                        const key = cellKey(row.student, component.id);
-                        return (
-                          <TD key={component.id} className="min-w-28">
-                            <Input
-                              aria-label={`${row.student_name} ${component.name}`}
-                              inputMode="decimal"
-                              value={scores[key] ?? ""}
-                              onChange={(event) =>
-                                setScores((current) => ({
-                                  ...current,
-                                  [key]: event.target.value,
-                                }))
-                              }
-                              className="py-1.5 text-sm"
-                              style={{ fontFamily: "var(--font-mono)" }}
-                            />
-                          </TD>
-                        );
-                      })}
+                      {scheme.map((component, compIndex) => (
+                        <TD key={component.id} className="min-w-28 align-top">
+                          {scoreInput(row, component, rowIndex, compIndex)}
+                        </TD>
+                      ))}
                     </TR>
                   ))}
                 </TBody>
               </Table>
             </CardBody>
           )}
-          <div className="flex flex-wrap items-center gap-3 border-t border-ink/15 px-5 py-4">
-            <Button type="submit" disabled={save.isPending || !ready || filledCount === 0}>
-              {save.isPending ? "Saving…" : "Submit scores"}
-            </Button>
-            <p className="text-sm text-ink/70">
-              {filledCount} {filledCount === 1 ? "score" : "scores"} ready.
-              Blank cells are left unchanged.
-            </p>
-          </div>
+          {!locked ? (
+            <div className="flex flex-wrap items-center gap-3 border-t border-ink/15 px-5 py-4">
+              <Button
+                type="submit"
+                disabled={save.isPending || !ready_ || filledCount === 0 || invalidCount > 0}
+              >
+                {save.isPending ? "Saving…" : "Submit scores"}
+              </Button>
+              <p className="text-sm text-ink/70" aria-live="polite">
+                {filledCount} {filledCount === 1 ? "score" : "scores"} ready.
+                {invalidCount > 0 ? (
+                  <span className="font-medium text-danger">
+                    {" "}
+                    Fix {invalidCount} {invalidCount === 1 ? "cell" : "cells"} in red
+                    to submit.
+                  </span>
+                ) : (
+                  " Blank cells are left unchanged. Enter moves down; you can paste a column from Excel."
+                )}
+              </p>
+            </div>
+          ) : null}
           {error ? (
             <p className="px-5 pb-4 text-sm text-danger" role="alert">
               {error}
@@ -299,11 +461,36 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
           ) : null}
         </form>
       </Card>
-      <Toast
-        open={toastOpen}
-        onClose={() => setToastOpen(false)}
-        message="Scores saved."
-      />
+
+      {ready_ && mine && !locked ? (
+        <Card>
+          <CardBody className="text-sm">
+          {mine.ready_at ? (
+            <span className="flex flex-wrap items-center gap-3">
+              <span>
+                You marked this ready for review on{" "}
+                {new Date(mine.ready_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.
+              </span>
+              <Button size="sm" variant="ghost" disabled={ready.isPending} onClick={() => ready.mutate(false)}>
+                Take back
+              </Button>
+            </span>
+          ) : (
+            <span className="flex flex-wrap items-center gap-3">
+              <span>
+                {mine.is_complete
+                  ? "Every student has every score. Let your admin know it's ready."
+                  : `${mine.students_complete} of ${mine.student_count} students have every score.`}
+              </span>
+              <Button size="sm" variant="secondary" disabled={ready.isPending} onClick={() => ready.mutate(true)}>
+                Mark ready for review
+              </Button>
+            </span>
+          )}
+          </CardBody>
+        </Card>
+      ) : null}
+      <Toast open={toast !== null} onClose={() => setToast(null)} message={toast ?? ""} />
     </>
   );
 }
@@ -313,10 +500,16 @@ export default function TeacherMarksPage() {
     queryKey: ["academics", "my-assignments"],
     queryFn: () => academicsApi.myAssignments(),
   });
-  const list = assignments.data ?? [];
+  // Newest term first, so the current term is the default.
+  const list = useMemo(() => [...(assignments.data ?? [])].reverse(), [assignments.data]);
   const [assignmentId, setAssignmentId] = useState("");
   const selected =
     list.find((assignment) => assignment.id === assignmentId) ?? list[0];
+
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("assignment");
+    if (wanted) setAssignmentId(wanted);
+  }, []);
 
   return (
     <div className="space-y-6">

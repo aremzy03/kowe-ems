@@ -148,8 +148,50 @@ export type RevenueOverview = {
   }>;
 };
 
-export async function fetchRevenue() {
-  return apiFetch<RevenueOverview>("/api/platform/revenue/", {
+/** ``from`` / ``to`` are inclusive ISO dates (YYYY-MM-DD); omit for all time. */
+export type RevenuePeriod = { from?: string; to?: string };
+
+export async function fetchRevenue(period: RevenuePeriod = {}) {
+  const params = new URLSearchParams();
+  if (period.from) params.set("from", period.from);
+  if (period.to) params.set("to", period.to);
+  const qs = params.toString() ? `?${params}` : "";
+  return apiFetch<RevenueOverview>(`/api/platform/revenue/${qs}`, {
+    auth: true,
+    scope: "platform",
+  });
+}
+
+/** Always answers the same way, whether or not the email has an account. */
+export async function requestPasswordReset(email: string) {
+  return apiFetch<{ detail: string }>("/api/auth/password/reset/", {
+    method: "POST",
+    body: { email },
+    auth: false,
+    scope: "platform",
+    skipRefresh: true,
+  });
+}
+
+export async function confirmPasswordReset(
+  uid: string,
+  token: string,
+  new_password: string,
+) {
+  return apiFetch<{ detail: string }>("/api/auth/password/reset/confirm/", {
+    method: "POST",
+    body: { uid, token, new_password },
+    auth: false,
+    scope: "platform",
+    skipRefresh: true,
+  });
+}
+
+/** Signs the operator out everywhere (the API revokes every refresh token). */
+export async function changePassword(current_password: string, new_password: string) {
+  return apiFetch<{ detail: string }>("/api/auth/password/change/", {
+    method: "POST",
+    body: { current_password, new_password },
     auth: true,
     scope: "platform",
   });

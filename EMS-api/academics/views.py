@@ -5,11 +5,12 @@ import uuid
 from django.db import transaction
 from django.db.models import ProtectedError
 from django.utils import timezone
-from rest_framework import status, viewsets
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.throttles import LinkingCodeIPThrottle, LinkingCodeUserThrottle
 from academics.class_teacher_assignments import class_teacher_assignments_for_teacher
 from academics.models import (
     Arm,
@@ -121,6 +122,28 @@ class ClassLevelViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
             return [IsAdminOrTeacherOrBursar()]
         return [IsSchoolAdmin()]
 
+    @action(detail=False, methods=['post'], url_path='preset')
+    def preset(self, request):
+        """
+        POST /api/academics/class-levels/preset/ {groups: [nursery|primary|jss|ss], arms: [A] | [A, B]}
+
+        Adds the standard classes that are missing (D11). Safe to run twice.
+        """
+        from academics.class_preset import PRESET_ARMS, PRESET_GROUPS, apply_preset
+
+        groups = request.data.get('groups')
+        arms = request.data.get('arms', ['A'])
+        errors = {}
+        if not isinstance(groups, list) or not groups or any(g not in PRESET_GROUPS for g in groups):
+            errors['groups'] = f'Choose one or more of: {", ".join(PRESET_GROUPS)}.'
+        if not isinstance(arms, list) or not arms or any(a not in PRESET_ARMS for a in arms):
+            errors['arms'] = 'Choose arm A, or arms A and B.'
+        if errors:
+            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+        result = apply_preset(groups, [a for a in PRESET_ARMS if a in arms])
+        created = bool(result['created_levels'] or result['created_arms'])
+        return Response(result, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
 
 class ArmViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
     """
@@ -148,6 +171,16 @@ class SubjectViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
         if self.action in ('list', 'retrieve'):
             return [IsAdminOrTeacherOrBursar()]
         return [IsSchoolAdmin()]
+
+
+def _is_uuid(value):
+    import uuid
+
+    try:
+        uuid.UUID(str(value))
+    except ValueError:
+        return False
+    return True
 
 
 class StudentViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
@@ -179,7 +212,54 @@ class StudentViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
         qs = Student.objects.prefetch_related('linking_codes')
         if self.action in ('retrieve', 'create', 'regenerate_linking_code'):
             qs = qs.prefetch_related('guardian_links__guardian__user')
+        if self.action == 'list':
+            qs = self._filter_list(qs)
         return qs
+
+    def _filter_list(self, qs):
+        """
+        ``?search=`` name or admission number; ``?class_level=&arm=`` placed
+        there in the current term; ``?placement=unplaced`` not in any class
+        this term. Every row carries its current-term class and arm.
+        """
+        from django.db.models import Exists, OuterRef, Q, Subquery
+
+        params = self.request.query_params
+        term = Term.objects.filter(is_active=True).first()
+        placements = Enrollment.objects.filter(
+            student=OuterRef('pk'), term=term,
+        ).order_by('status')  # active before withdrawn / graduated
+        qs = qs.annotate(
+            class_level_name=Subquery(placements.values('class_level__name')[:1]),
+            arm_name=Subquery(placements.values('arm__name')[:1]),
+        ).order_by('last_name', 'first_name')
+
+        search = (params.get('search') or '').strip()
+        if search:
+            qs = qs.filter(
+                Q(first_name__icontains=search)
+                | Q(last_name__icontains=search)
+                | Q(admission_number__icontains=search)
+            )
+        class_level = (params.get('class_level') or '').strip()
+        arm = (params.get('arm') or '').strip()
+        if class_level or arm:
+            here = Enrollment.objects.filter(student=OuterRef('pk'), term=term)
+            if class_level:
+                here = here.filter(class_level_id=class_level if _is_uuid(class_level) else None)
+            if arm:
+                here = here.filter(arm_id=arm if _is_uuid(arm) else None)
+            qs = qs.filter(Exists(here))
+        if params.get('placement') == 'unplaced':
+            qs = qs.exclude(Exists(Enrollment.objects.filter(student=OuterRef('pk'), term=term)))
+        return qs
+
+    @action(detail=True, methods=['get'], url_path='profile')
+    def profile(self, request, pk=None):
+        """GET /api/academics/students/{id}/profile/ — one-page student record."""
+        from academics.student_profile import build_student_profile
+
+        return Response(build_student_profile(self.get_object()))
 
     @action(detail=True, methods=['post'], url_path='regenerate-linking-code')
     def regenerate_linking_code(self, request, pk=None):
@@ -384,9 +464,12 @@ class LinkingCodeRedeemView(APIView):
 
     Authenticated parent submits a school-issued code. Marks it used and
     creates/attaches Guardian + StudentGuardianLink for the bound student.
+
+    Throttled per parent and per IP so codes cannot be guessed (audit M-8).
     """
 
     permission_classes = [IsParent]
+    throttle_classes = [LinkingCodeUserThrottle, LinkingCodeIPThrottle]
 
     def post(self, request, *args, **kwargs):
         serializer = LinkingCodeRedeemSerializer(
@@ -401,6 +484,10 @@ class LinkingCodeRedeemView(APIView):
                 'code': linking_code.code,
                 'student_id': (
                     str(linking_code.student_id) if linking_code.student_id else None
+                ),
+                'student_name': (
+                    f'{linking_code.student.first_name} {linking_code.student.last_name}'.strip()
+                    if linking_code.student_id else ''
                 ),
                 'linked_student_count': len(linked_student_ids_for_parent(request.user)),
             },
@@ -424,15 +511,59 @@ class MyStudentsPlaceholderView(APIView):
             Student.objects.all(),
             request.user,
         ).order_by('last_name', 'first_name')
-        students = [
-            {
+        # Class and terms per child (items 12a, 12f): the current term's
+        # class when enrolled, else the latest; terms newest first.
+        enrollments = {}
+        for e in (
+            Enrollment.objects.filter(student__in=qs)
+            .exclude(status=Enrollment.Status.WITHDRAWN)
+            .select_related('class_level', 'arm', 'term', 'term__session')
+            .order_by('-term__start_date')
+        ):
+            enrollments.setdefault(e.student_id, []).append(e)
+
+        def placement(student_id):
+            rows = enrollments.get(student_id, [])
+            current = next((e for e in rows if e.term.is_active), None) or (rows[0] if rows else None)
+            return current, rows
+
+        from academics.models import ClassTeacherAssignment
+
+        form_teachers = {}
+        for cta in ClassTeacherAssignment.objects.filter(
+            term__is_active=True,
+        ).select_related('teacher'):
+            form_teachers[(cta.class_level_id, cta.arm_id, cta.term_id)] = (
+                cta.teacher.get_full_name() or ''
+            )
+
+        students = []
+        for s in qs:
+            current, rows = placement(s.pk)
+            students.append({
                 'id': str(s.id),
                 'first_name': s.first_name,
                 'last_name': s.last_name,
                 'admission_number': s.admission_number,
-            }
-            for s in qs
-        ]
+                'current_class': (
+                    f'{current.class_level.name} {current.arm.name}'.strip() if current else None
+                ),
+                'current_term': str(current.term_id) if current else None,
+                'form_teacher': (
+                    form_teachers.get((current.class_level_id, current.arm_id, current.term_id)) or None
+                    if current else None
+                ),
+                'enrolled_terms': [
+                    {
+                        'id': str(e.term_id),
+                        'name': e.term.name,
+                        'session_name': e.term.session.name if e.term.session_id else '',
+                        'class_name': f'{e.class_level.name} {e.arm.name}'.strip(),
+                        'is_active': e.term.is_active,
+                    }
+                    for e in rows
+                ],
+            })
         return Response({'count': len(students), 'results': students})
 
 
@@ -466,3 +597,161 @@ class ParentStudentAccessExampleView(APIView):
                 'admission_number': student.admission_number,
             }
         )
+
+
+# ---------------------------------------------------------------------------
+# Term rollover and promotion
+# ---------------------------------------------------------------------------
+
+
+class _ClassMapEntrySerializer(serializers.Serializer):
+    # ``from`` is a Python keyword, so it is renamed on the way in.
+    to = serializers.UUIDField(allow_null=True, required=False)
+    arm_map = serializers.DictField(child=serializers.UUIDField(), required=False)
+
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data)
+        source = data.get('from') if isinstance(data, dict) else None
+        if not source:
+            raise serializers.ValidationError({'from': 'Required.'})
+        value['from'] = str(source)
+        return value
+
+
+class RolloverSerializer(serializers.Serializer):
+    source_term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.select_related('session'))
+    target_term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.select_related('session'))
+    class_map = _ClassMapEntrySerializer(many=True, required=False)
+    student_actions = serializers.DictField(
+        child=serializers.ChoiceField(choices=['promote', 'repeat', 'withdraw', 'graduate']),
+        required=False,
+    )
+    copy_subject_assignments = serializers.BooleanField(default=True)
+    copy_form_teachers = serializers.BooleanField(default=True)
+    copy_assessment_schemes = serializers.BooleanField(default=True)
+    copy_timetable = serializers.BooleanField(default=True)
+    make_target_current = serializers.BooleanField(default=False)
+    dry_run = serializers.BooleanField(default=True)
+
+
+class RolloverView(APIView):
+    """
+    POST /api/academics/rollover/ — school admin.
+
+    ``dry_run`` (default true) returns the plan without writing. Send the
+    same body with ``dry_run: false`` to apply it in one transaction.
+    See academics/rollover.py for the rules.
+    """
+
+    permission_classes = [IsSchoolAdmin]
+
+    def post(self, request):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        from academics.rollover import plan_rollover
+
+        serializer = RolloverSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            result = plan_rollover(
+                source_term=data['source_term'],
+                target_term=data['target_term'],
+                class_map=data.get('class_map'),
+                student_actions=data.get('student_actions'),
+                copy_subject_assignments=data['copy_subject_assignments'],
+                copy_form_teachers=data['copy_form_teachers'],
+                copy_assessment_schemes=data['copy_assessment_schemes'],
+                copy_timetable=data['copy_timetable'],
+                make_target_current=data['make_target_current'],
+                dry_run=data['dry_run'],
+            )
+        except DjangoValidationError as exc:
+            detail = exc.message_dict if hasattr(exc, 'message_dict') else {'detail': exc.messages}
+            return Response(detail, status=status.HTTP_400_BAD_REQUEST)
+        if result.get('applied'):
+            from academics.models import ActivityLog
+
+            ActivityLog.objects.create(
+                action=ActivityLog.Action.PROMOTION_RUN
+                if result['mode'] == 'promotion' else ActivityLog.Action.ROLLOVER_RUN,
+                actor=request.user,
+                details={
+                    'source_term': result['source_term'],
+                    'target_term': result['target_term'],
+                    'totals': result['totals'],
+                    'copies': result['copies'],
+                    'make_target_current': result['make_target_current'],
+                },
+            )
+        return Response(result, status=status.HTTP_200_OK)
+
+
+class StudentImportView(APIView):
+    """
+    POST /api/academics/students/import/ (multipart) — school admin.
+
+    Fields: ``file`` (CSV or .xlsx), optional ``term`` (enrol rows that name a
+    class), ``dry_run`` (default true), ``skip_invalid`` (default false),
+    ``create_missing`` (default false: create classes/arms the file names).
+    GET returns the CSV template. Rules in academics/student_import.py.
+    """
+
+    permission_classes = [IsSchoolAdmin]
+
+    def get(self, request):
+        from django.http import HttpResponse
+
+        from academics.student_import import template_csv
+
+        response = HttpResponse(template_csv(), content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="kowe-students-template.csv"'
+        return response
+
+    def post(self, request):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        from academics.student_import import import_students
+
+        upload = request.FILES.get('file')
+        if upload is None:
+            return Response({'file': ['Choose a CSV or Excel (.xlsx) file.']}, status=status.HTTP_400_BAD_REQUEST)
+        term = None
+        term_id = (request.data.get('term') or '').strip()
+        if term_id:
+            try:
+                term = Term.objects.select_related('session').get(pk=term_id)
+            except (Term.DoesNotExist, ValueError, DjangoValidationError):
+                return Response({'term': ['Unknown term.']}, status=status.HTTP_400_BAD_REQUEST)
+
+        def flag(name, default):
+            raw = str(request.data.get(name, '')).strip().lower()
+            return default if raw == '' else raw in ('1', 'true', 'yes', 'on')
+
+        try:
+            result = import_students(
+                data=upload.read(),
+                term=term,
+                dry_run=flag('dry_run', True),
+                skip_invalid=flag('skip_invalid', False),
+                create_missing=flag('create_missing', False),
+            )
+        except DjangoValidationError as exc:
+            detail = exc.message_dict if hasattr(exc, 'message_dict') else {'detail': exc.messages}
+            return Response(detail, status=status.HTTP_400_BAD_REQUEST)
+        if result.get('applied'):
+            from academics.models import ActivityLog
+
+            ActivityLog.objects.create(
+                action=ActivityLog.Action.STUDENTS_IMPORTED,
+                actor=request.user,
+                details={
+                    'file_name': getattr(upload, 'name', ''),
+                    'created': len(result['created']),
+                    'skipped_rows': result['totals']['errors'],
+                    'term': result['term'],
+                    'created_classes': result['created_classes'],
+                    'created_arms': len(result['created_arms']),
+                },
+            )
+        return Response(result)

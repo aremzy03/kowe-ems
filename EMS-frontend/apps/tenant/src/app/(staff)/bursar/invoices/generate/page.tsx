@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card, CardBody, Label, PageHeader } from "@/components/ui";
 import {
   EntitySearchField,
@@ -10,8 +10,8 @@ import {
 } from "@/components/ui/client";
 import { academicsApi, type Session, type Term } from "@/lib/api/academics";
 import { financeApi } from "@/lib/api/finance";
-import { ApiRequestError } from "@/lib/api/client";
-import { mapDrfErrors } from "@/lib/api/errors";
+import { useFinanceBase } from "@/lib/finance/use-finance-base";
+import { formatApiError } from "@/lib/api/errors";
 
 type GenerateResult = {
   created_count?: number;
@@ -30,11 +30,14 @@ function termOptionLabel(term: Term, sessions: Session[]) {
 }
 
 export default function GenerateInvoicesPage() {
+  const financeBase = useFinanceBase();
   const [classLevel, setClassLevel] = useState("");
   const [term, setTerm] = useState("");
   const [arm, setArm] = useState("");
   const [result, setResult] = useState<GenerateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // What the last run billed, frozen so later picks don't relabel it.
+  const [resultTarget, setResultTarget] = useState("");
 
   const classLevels = useQuery({
     queryKey: ["academics", "class-levels"],
@@ -88,6 +91,11 @@ export default function GenerateInvoicesPage() {
 
   const allClasses = classLevel === ALL_CLASSES;
 
+  const className = classOptions.find((o) => o.id === classLevel)?.label ?? "Selected class";
+  const armName = armOptions.find((o) => o.id === arm)?.label;
+  const targetLabel = armName ? `${className} ${armName} only` : `${className} (all arms)`;
+
+  const queryClient = useQueryClient();
   const generate = useMutation({
     mutationFn: () =>
       financeApi.generateInvoices({
@@ -96,15 +104,14 @@ export default function GenerateInvoicesPage() {
         ...(arm && !allClasses ? { arm } : {}),
       }) as Promise<GenerateResult>,
     onSuccess: (data) => {
+      // New invoices change balances, the unbilled-fee notice and discounts.
+      void queryClient.invalidateQueries({ queryKey: ["finance"] });
       setResult(data ?? {});
+      setResultTarget(allClasses ? "Every class" : targetLabel);
       setError(null);
     },
     onError: (err) => {
-      setError(
-        err instanceof ApiRequestError
-          ? mapDrfErrors(err.data).form ?? err.message
-          : "Generate failed",
-      );
+      setError(formatApiError(err, "Generate failed"));
     },
   });
 
@@ -189,14 +196,14 @@ export default function GenerateInvoicesPage() {
                   : `Created ${created} invoice${created === 1 ? "" : "s"}`}
               </p>
               <p className="text-sm text-ink/75">
-                {allClasses ? "Every class" : "Selected class"} · term {termLabel}
+                {resultTarget} · term {termLabel}
                 {skipped > 0
                   ? ` · ${skipped} student${skipped === 1 ? "" : "s"} already had an invoice and were skipped`
                   : null}
                 .
               </p>
               <Link
-                href="/bursar/invoices"
+                href={`${financeBase}/invoices`}
                 className="nb-interactive inline-flex items-center justify-center gap-2 rounded-[var(--radius-nb)] border-2 border-ink bg-paper-card px-3 py-1.5 text-sm font-semibold text-ink shadow-nb hover:shadow-nb-lg"
                 style={{ fontFamily: "var(--font-heading)" }}
               >

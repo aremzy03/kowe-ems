@@ -9,7 +9,11 @@ import os
 import tempfile
 from pathlib import Path
 
-from .base import *  # noqa: F401, F403
+# Lets tests import config.settings.production, which refuses to load
+# without a dedicated JWT signing key.
+os.environ.setdefault('JWT_SIGNING_KEY', 'test-only-jwt-signing-key-0123456789abcdef')
+
+from .base import *  # noqa: F401, F403, E402
 
 DEBUG = False
 
@@ -32,6 +36,26 @@ PASSWORD_HASHERS = [
     'django.contrib.auth.hashers.MD5PasswordHasher',
 ]
 
+# Keep queued tasks inside the test process. With the real Redis URL, a
+# test that doesn't mock .delay() hands its job (naming the "test" schema)
+# to a dev worker, which then fails against the dev database.
+CELERY_BROKER_URL = 'memory://'
+CELERY_RESULT_BACKEND = 'cache+memory://'
+
 EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
 WHATSAPP_BACKEND = 'console'
 PAYSTACK_STUB_GATEWAY = False
+
+# Default throttles are exercised by dedicated tests; keep the suite from
+# tripping them by volume. Auth-scope throttles keep their real rate.
+REST_FRAMEWORK = {
+    **REST_FRAMEWORK,  # noqa: F405
+    'DEFAULT_THROTTLE_RATES': {
+        **REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'],  # noqa: F405
+        'anon': '100000/min',
+        'user': '100000/min',
+        'payment_init': '100000/min',
+        'linking_code': '100000/min',
+        'report_card': '100000/min',
+    },
+}

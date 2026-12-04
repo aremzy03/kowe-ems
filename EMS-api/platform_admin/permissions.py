@@ -27,4 +27,20 @@ class IsPlatformAdmin(BasePermission):
             return False
         if not getattr(user, 'is_platform_admin', False):
             return False
-        return connection.schema_name == get_public_schema_name()
+        if connection.schema_name != get_public_schema_name():
+            return False
+        # Same TOTP gate as school admin/bursar (audit H-1).
+        from accounts.two_factor import (
+            PLATFORM_ADMIN_ROLE,
+            request_uses_pre_2fa_token,
+            role_requires_2fa,
+            user_has_confirmed_totp,
+        )
+
+        if role_requires_2fa(PLATFORM_ADMIN_ROLE):
+            if request_uses_pre_2fa_token(request) or not user_has_confirmed_totp(
+                user
+            ):
+                self.message = 'Two-factor authentication is required for this role.'
+                return False
+        return True

@@ -4,6 +4,86 @@ Status snapshot as of **2026-11-06** (evening: staff directory, guardians/linkin
 
 Apps: `apps/tenant` (`http://{slug}.localhost:3000`) and `apps/platform` (`http://platform.localhost:3001`). API host is `http://localhost:8000`. School calls send `X-Tenant-Slug`. The platform app omits it. Contract: `docs/API_MAPPING.md`, `docs/INTEGRATION.md`.
 
+## School app: parent results, payments and attendance; missing marks on Results (2026-12-02)
+
+- **Parent Results:** a subject with no marks shows "Not assessed" (with a note that it isn't in the average) instead of 0.00.
+- **Admin Results:** a "N marks still missing" box lists each subject ("English: no marks entered yet", "Mathematics: 1 score missing (1 student)"); each row shows its missing count; **Publish** with marks missing opens "Publish with missing marks?" and sends `allow_missing_marks` only after confirming.
+- **Parent Fees:** each payment shows its date; an unconfirmed Paystack attempt is labelled "Not confirmed" with "don't pay again, check its status first", a **Check payment status** button (result stays on the row) and the reference to give the bursar. The pay page warns when an invoice has an unconfirmed attempt. Page wording fixed ("Invoices for all your linked children…"); the return page no longer says "Verifies the Paystack reference with EMS-api".
+- **Parent Attendance:** the rate reads "In school 1 of 1 days recorded" (days the register was taken), totals sit two per row on phones, and dates read "Wed, 11 Nov 2026". New `lib/format-date.ts` (`formatDay`, `formatDateTime`).
+- `CheckGatewayButton` takes `mine`, `label`, `variant` for the parent route.
+
+## School app: mark-entry validation; form-teacher remarks (2026-12-02)
+
+- **Mark entry** checks each cell as you type: numbers with up to 2 decimals, no more than the component's max. Bad cells turn red with the reason under them ("Max is 100"), the footer says how many to fix, and Submit stays off until they're fixed. Bad cells no longer count as "ready".
+- **Remarks** saves with PATCH. It used to send POST, which the API rejects, so remarks never saved. The page lists only your form class's students (from the new roster endpoint), opens on the current term, loads the saved remark for editing, and shows "N of M remarks written". It explains when you have no form class this term, when the class hasn't been recomputed yet, and when results are published and the remark is locked.
+
+## School app: collections dashboard layout (2026-12-02)
+
+- **Phones:** page titles wrap long names/emails (no sideways scroll on any dashboard); the collections summary shows Invoiced / Collected / Outstanding full width with Rate and Invoices side by side; the by-class table becomes one card per class with a collection bar; the ruled ledger margin appears only from tablet width.
+- **All widths:** the by-class table no longer sits in a second bordered box inside its card (`Table bare`); summary cards go five-across only at 2xl, so large naira totals don't clip.
+
+## School app: Check with Paystack; finance log for bursars (2026-12-02)
+
+- **Check with Paystack** on pending and failed online payments in every payment table (admin and bursar). The result message stays on the row ("Paystack confirms the payment. The invoice has been credited."); pending Paystack rows older than a day show "Waiting N days".
+- **Finance log** in the bursar menu (`/bursar/finance-log`, shares the admin page); invoice links stay in the bursar section; shows who acted by name; new "Checked with Paystack" entries and filter.
+- Payment dates no longer wrap.
+
+## School app: payment receipts; invoice generation by arm (2026-12-02)
+
+- **Generate invoices** sends the chosen arm to the API (it used to bill the whole class) and the result names what was billed ("JSS1 B only" / "JSS1 (all arms)"). API errors are shown in full.
+- **Receipts:** payment tables (ledger, invoice detail, student profile) show the receipt number and a **Receipt** download; **Manual payment** now shows a "Payment recorded" panel with the receipt number and **Download receipt** instead of a toast; parents get a receipt button on each paid entry in Fees and on the Paystack result page.
+
+## School app: bulk import, student profile, finance and results screens (2026-12-01)
+
+- **Import students** (`/admin/students/import`, button on Students): template download, enrol-into term (defaults to current), upload → automatic preview with row-level errors, optional "skip rows with errors", confirmation, then a results list and **Download linking codes (CSV)** to share codes with parents. When the file names classes or arms the school hasn't set up, the preview lists them and the admin can tick **Create these classes and arms during the import**; the confirmation repeats what will be created.
+- **Student profile** (`/admin/students/[id]`, names on Students and Results link here): class, attendance, latest average, fees outstanding; details with linking code (issue new); guardians and whether they have the app; academic record per term with report-card download; invoices with Open / Record payment; recent payments (with Reverse for admins); enrollment history.
+- **Students list**: search by name or admission number; lists now follow every page instead of stopping at 200.
+- **Finance for admins**: Invoices, Payments and Finance log in the admin menu (`/admin/finance/…`), sharing the bursar screens; links stay inside each role's section. Admins can **Reverse** a manual receipt (reason required). Ledger filters Reversed; invoices show overpayments. Manual payments send an idempotency key so a double submit records once.
+- **Results** (renamed from Publish results): pick class/arm/term (current term and single arms preselected), see students / computed / published, **Recompute**, **Publish**, **Unpublish** (confirmation), ranked student list with status, remarks and **Report card** download, and a show/hide **broadsheet**.
+- API client can send `FormData` (file uploads).
+
+## School app: term rollover and promotion (2026-12-01)
+
+- New admin page **Rollover & promotion** (`/admin/rollover`, after Enrollment in the nav). Defaults to the current term → the next one.
+- **Term rollover** (same session): every active student continues in the same class and arm.
+- **Promotion** (into a new session): each class maps to a destination class or **Graduate**, suggested from class names (JSS1 → JSS2 … last class graduates). Arms carry over by name; unmatched arms are flagged and mapped inline.
+- Per-student exceptions: Repeat class, Withdraw, Graduate. Search by name or admission number.
+- Options to copy subject teachers, form teachers and assessment schemes, and to make the new term current.
+- Live preview (counts, per-student outcome, conflicts) before anything runs; Run stays disabled until conflicts are resolved; confirmation dialog; results page with links to Enrollment, Assignments and Fee structures.
+
+## School app: staff role confirmation and names (2026-12-01)
+
+- **Staff**: changing a role, deactivating or reactivating now opens a confirmation that names the person, shows old → new role and lists what changes (admin = full control incl. the bank account; teacher → bursar loses mark entry, etc.). Extra warning before demoting your own account. The role select no longer applies on change.
+- **Staff names**: rows without a name show "No name yet · Add name" (admins can fill in a missing name only). New **Profile** page (`/profile`, linked from the sidebar) where anyone sets their own name; the sidebar and dashboard greeting use it.
+
+## Platform app: change address and delete school (2026-12-01)
+
+- Tenant detail has a **Danger zone** with **Change web address** and **Delete school**. Both dialogs require typing the school's current address and re-entering the operator's password (plus authenticator code when the operator uses 2FA); the API enforces all of it.
+- Delete is disabled, with the reason shown, until the school is deactivated, and it is never available for a school with online payment records. The dialog lists what will be deleted.
+- Address change keeps the old address working as an alias by default (shown as "Also answers at"); unticking it warns that pending invite links break.
+- New **History** section lists operator actions on the school.
+
+## Platform app: school provisioning and detail page (2026-12-01)
+
+- **New school** on Tenants: name, web address (suggested from the name, under the API's `root_domain`) and the first admin's email. The API creates the schema and domain and emails the admin an invite; the operator never sets a school password.
+- **Tenant detail page** (`/tenants/[id]`): member and student counts, details, bank account, all-time revenue, school admins with pending invites, **Invite an admin**, **Edit name**, and **Deactivate / Reactivate** with a confirmation that explains the lock-out.
+- Public pages no longer call token refresh on load. Both apps only try a refresh when the browser has signed in before (`*_session_hint` in localStorage) and never on sign-in, sign-up or 2FA pages.
+
+## Platform app: approvals, password flows, mobile layout (2026-12-01)
+
+- New **Bank accounts** page (`/bank-accounts`): pending / approved / all, with approve and reject dialogs that put the school name next to the bank-registered name. The nav shows a count of accounts awaiting approval.
+- Connected the remaining platform APIs: revenue date range (`from` / `to`), forgot / reset password, and change password (new `/account` page). Login links to "Forgot password?" and shows a notice after a reset or change.
+- Mobile layout: the header keeps identity and Log out on one row with a sideways-scrolling nav below; Revenue, Tenants, Webhooks and Bank accounts show cards instead of tables under the `md` breakpoint.
+- Webhook outcome labels for `unknown_reference` and `rejected`.
+
+## Security fixes and deployment (2026-12-01)
+
+- Parent signup is two steps: the signup page emails a link, and the new `/parents/signup/confirm` page sets the password. Invite accept asks existing accounts for their current password.
+- Payment-account panel takes an authenticator code, shows "Awaiting approval" until the platform approves, and is read-only for bursars.
+- Dockerfiles for both apps (`apps/*/Dockerfile`, build context `EMS-frontend/`), Next.js `standalone` output when `NEXT_OUTPUT=standalone`, `.dockerignore`, and `.env.production.example` for the build args.
+- `start:platform` no longer binds to `platform.localhost`; it listens on all interfaces at `$PORT` (default 3001).
+- Fixed the two type errors (teacher broadsheet, marks) that made `npm run build:tenant` fail.
+
 ## Current state
 
 | Area | State |

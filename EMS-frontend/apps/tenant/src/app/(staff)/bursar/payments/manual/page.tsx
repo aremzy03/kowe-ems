@@ -13,10 +13,11 @@ import {
   PageHeader,
   Select,
 } from "@/components/ui";
-import { Toast } from "@/components/ui/client";
-import { financeApi, type Invoice } from "@/lib/api/finance";
-import { ApiRequestError } from "@/lib/api/client";
-import { mapDrfErrors } from "@/lib/api/errors";
+import Link from "next/link";
+import { ReceiptButton } from "@/components/finance/ReceiptButton";
+import { financeApi, type Invoice, type ManualPaymentResult } from "@/lib/api/finance";
+import { useFinanceBase } from "@/lib/finance/use-finance-base";
+import { formatApiError } from "@/lib/api/errors";
 import { formatNaira } from "@/lib/format-money";
 
 function moneyAmount(value?: string): number {
@@ -24,12 +25,25 @@ function moneyAmount(value?: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/** Fee names on the invoice, so two invoices for one student can be told apart. */
+function feeNames(inv: Invoice): string {
+  return (inv.line_items ?? [])
+    .filter((line) => (line.kind ?? "fee") === "fee" && line.name)
+    .map((line) => line.name)
+    .join(", ");
+}
+
 function invoiceLabel(inv: Invoice): string {
   const who = inv.student_name || "Student";
   const admission = inv.admission_number ? ` (${inv.admission_number})` : "";
   const term = [inv.session_name, inv.term_name].filter(Boolean).join(" ");
   const due = formatNaira(moneyAmount(inv.outstanding_amount ?? inv.total_amount));
-  return [who + admission, term, `${due} outstanding`].filter(Boolean).join(" · ");
+  return [who + admission, feeNames(inv), term, `${due} outstanding`].filter(Boolean).join(" · ");
+}
+
+/** "50,000" and "₦ 50,000.00" are what people type; the API wants 50000.00. */
+function cleanAmount(value: string): string {
+  return value.replace(/[₦,\s]/g, "");
 }
 
 function ManualPaymentForm() {
@@ -47,7 +61,9 @@ function ManualPaymentForm() {
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("cash");
   const [reference, setReference] = useState("");
-  const [toastOpen, setToastOpen] = useState(false);
+  const financeBase = useFinanceBase();
+  // Last recorded payment, shown with its receipt until the next one.
+  const [recorded, setRecorded] = useState<(ManualPaymentResult & { who: string }) | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const chooseInvoice = useCallback((id: string, rows: Invoice[]) => {
@@ -67,30 +83,73 @@ function ManualPaymentForm() {
 
   const selected = (invoices.data ?? []).find((row) => row.id === invoice);
 
+  const idempotencyKey = useRef(newIdempotencyKey());
   const save = useMutation({
     mutationFn: () =>
       financeApi.manualPayment({
         invoice,
-        amount,
+        amount: cleanAmount(amount),
         method,
         notes: reference,
+        // Same key on a retry → the API returns the first receipt instead
+        // of recording the money twice.
+        idempotency_key: idempotencyKey.current,
       }),
-    onSuccess: () => {
-      setToastOpen(true);
+    onSuccess: (result) => {
+      idempotencyKey.current = newIdempotencyKey();
+      setRecorded({ ...result, who: selected ? invoiceLabel(selected).split(" · ")[0] : "" });
       setError(null);
       setReference("");
-      void qc.invalidateQueries({ queryKey: ["finance", "invoices"] });
+      setInvoice("");
+      setAmount("");
+      void qc.invalidateQueries({ queryKey: ["finance"] });
+      void qc.invalidateQueries({ queryKey: ["academics", "student-profile"] });
     },
     onError: (err) => {
       setError(
-        err instanceof ApiRequestError
-          ? mapDrfErrors(err.data).form ?? err.message
-          : "Failed",
+        formatApiError(err, "Could not record the payment. Try again."),
       );
     },
   });
 
   return (
+    <div className="space-y-4">
+    {recorded ? (
+      <Card>
+        <CardBody className="space-y-3">
+          <p className="font-semibold" style={{ fontFamily: "var(--font-heading)" }}>
+            {recorded.replayed ? "Already recorded" : "Payment recorded"}:{" "}
+            <Money amount={moneyAmount(recorded.amount)} />
+            {recorded.who ? ` for ${recorded.who}` : ""}
+          </p>
+          {recorded.receipt_number ? (
+            <p className="text-sm text-ink/75">
+              Receipt{" "}
+              <span className="font-semibold" style={{ fontFamily: "var(--font-mono)" }}>
+                {recorded.receipt_number}
+              </span>
+              . Print it or send the PDF to the parent.
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-start gap-2">
+            {recorded.receipt_number ? (
+              <ReceiptButton
+                paymentId={recorded.payment_id}
+                receiptNumber={recorded.receipt_number}
+                label="Download receipt"
+                variant="primary"
+              />
+            ) : null}
+            <Link
+              href={`${financeBase}/invoices/${recorded.invoice}`}
+              className="self-center text-sm font-medium underline"
+            >
+              View invoice
+            </Link>
+          </div>
+        </CardBody>
+      </Card>
+    ) : null}
     <Card>
       <CardBody className="space-y-3">
         <div>
@@ -165,13 +224,14 @@ function ManualPaymentForm() {
           {save.isPending ? "Recording…" : "Record payment"}
         </Button>
       </CardBody>
-      <Toast
-        open={toastOpen}
-        onClose={() => setToastOpen(false)}
-        message="Manual payment recorded."
-      />
     </Card>
+    </div>
   );
+}
+
+function newIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 export default function ManualPaymentPage() {

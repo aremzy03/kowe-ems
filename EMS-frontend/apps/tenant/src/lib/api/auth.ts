@@ -125,6 +125,86 @@ export async function confirmEnroll2fa(
   });
 }
 
+/** Set your own name (shared by every school you belong to). */
+export async function updateMyProfile(body: { first_name?: string; last_name?: string }) {
+  return apiFetch<MeResponse>("/api/auth/me/", {
+    method: "PATCH",
+    body,
+    auth: true,
+    scope: "tenant",
+  });
+}
+
+/** Emails a reset link to the school subdomain. Always succeeds (no account probing). */
+export async function requestPasswordReset(email: string) {
+  return apiFetch<{ detail: string }>("/api/auth/password/reset/", {
+    method: "POST",
+    body: { email },
+    auth: false,
+    scope: "tenant",
+    skipRefresh: true,
+  });
+}
+
+export async function confirmPasswordReset(uid: string, token: string, new_password: string) {
+  return apiFetch<{ detail: string }>("/api/auth/password/reset/confirm/", {
+    method: "POST",
+    body: { uid, token, new_password },
+    auth: false,
+    scope: "tenant",
+    skipRefresh: true,
+  });
+}
+
+/** Signs you out everywhere (the API revokes every refresh token). */
+export async function changePassword(current_password: string, new_password: string) {
+  return apiFetch<{ detail: string }>("/api/auth/password/change/", {
+    method: "POST",
+    body: { current_password, new_password },
+    auth: true,
+    scope: "tenant",
+  });
+}
+
+export type TwoFactorStatus = {
+  enrolled: boolean;
+  enrolled_at: string | null;
+  last_used_at: string | null;
+  /** Admins and bursars use two-factor sign-in. */
+  applies_to_role: boolean;
+  /** This server currently asks for the code at sign-in. */
+  enforced: boolean;
+};
+
+export type TwoFactorSetup = {
+  secret: string;
+  config_url: string;
+  qr_code: string;
+};
+
+export async function twoFactorStatus(): Promise<TwoFactorStatus> {
+  return apiFetch<TwoFactorStatus>("/api/auth/2fa/status/", { auth: true, scope: "tenant" });
+}
+
+/** Start a new authenticator setup. The current app keeps working until confirmed. */
+export async function startTwoFactorReenroll(current_password: string, totp_code?: string) {
+  return apiFetch<TwoFactorSetup>("/api/auth/2fa/reenroll/", {
+    method: "POST",
+    body: { current_password, totp_code: totp_code ?? "" },
+    auth: true,
+    scope: "tenant",
+  });
+}
+
+export async function confirmTwoFactorReenroll(totp_code: string) {
+  return apiFetch<TwoFactorStatus>("/api/auth/2fa/reenroll/confirm/", {
+    method: "POST",
+    body: { totp_code },
+    auth: true,
+    scope: "tenant",
+  });
+}
+
 export async function me(): Promise<MeResponse> {
   return apiFetch<MeResponse>("/api/auth/me/", {
     auth: true,
@@ -176,15 +256,46 @@ export async function acceptInvite(payload: AcceptInvitePayload) {
   });
 }
 
+/** Step 1: emails a confirmation link. No account exists until step 2. */
 export type ParentSignupPayload = {
   email: string;
-  password: string;
   first_name: string;
   last_name: string;
+  /** Linking codes from an invite link; redeemed once the email is confirmed. */
+  codes?: string[];
 };
 
 export async function parentSignup(payload: ParentSignupPayload) {
-  return apiFetch("/api/memberships/parents/signup/", {
+  return apiFetch<{ detail: string; confirm_url?: string }>(
+    "/api/memberships/parents/signup/",
+    {
+      method: "POST",
+      body: payload,
+      auth: false,
+      scope: "tenant",
+    },
+  );
+}
+
+/**
+ * Step 2: token from the emailed link. ``password`` is required for a new
+ * email and ignored when the email already has a Kowe account.
+ */
+export type ConfirmParentSignupPayload = {
+  token: string;
+  password?: string;
+};
+
+export type ConfirmParentSignupResponse = {
+  detail: string;
+  created_user: boolean;
+  /** Children linked from the codes in the invite link. */
+  linked: { student_id: string; name: string }[];
+  not_linked: { code: string; reason: string }[];
+};
+
+export async function confirmParentSignup(payload: ConfirmParentSignupPayload) {
+  return apiFetch<ConfirmParentSignupResponse>("/api/memberships/parents/signup/confirm/", {
     method: "POST",
     body: payload,
     auth: false,

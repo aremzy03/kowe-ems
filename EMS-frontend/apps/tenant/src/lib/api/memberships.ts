@@ -17,6 +17,8 @@ export type SchoolMembership = {
   role: MembershipRole;
   is_active: boolean;
   joined_at: string;
+  /** Has a confirmed authenticator app (two-factor sign-in). */
+  has_two_factor: boolean;
 };
 
 export type StaffInvite = {
@@ -26,7 +28,36 @@ export type StaffInvite = {
   status: "pending" | "accepted" | "expired";
   expires_at: string;
   created_at: string;
+  first_name?: string;
+  last_name?: string;
+  /** What a teacher invite will assign on accept, e.g. "Form teacher of JSS1 A". */
+  classes?: string[];
   accept_url?: string;
+};
+
+export type StaffImportRow = {
+  row: number;
+  name: string;
+  email: string;
+  role: string;
+  /** invite: new person · assign: existing teacher gets classes · skip: nothing to do */
+  action: "invite" | "assign" | "skip" | "error";
+  form_class: string;
+  subjects: { subject: string; class_name: string }[];
+  errors: string[];
+  warnings: string[];
+};
+
+export type StaffImportResult = {
+  columns: string[];
+  term: { id: string; name: string; session: string } | null;
+  totals: { rows: number; invite: number; assign: number; skip: number; errors: number };
+  rows: StaffImportRow[];
+  /** Subjects the school doesn't have yet that the import will add. */
+  new_subjects: { name: string; code: string }[];
+  applied: boolean;
+  invites: { email: string; id: string; accept_url?: string }[];
+  email_failures: string[];
 };
 
 export type MembershipListParams = {
@@ -59,11 +90,20 @@ export const membershipsApi = {
       }),
     update: (
       id: string,
-      body: Partial<Pick<SchoolMembership, "role" | "is_active">>,
+      body: Partial<
+        Pick<SchoolMembership, "role" | "is_active" | "first_name" | "last_name">
+      >,
     ) =>
       apiFetch<SchoolMembership>(`/api/memberships/members/${id}/`, {
         method: "PATCH",
         body,
+        auth: true,
+      }),
+    /** Admin only, not yourself: they set up two-factor again at next sign-in. */
+    resetTwoFactor: (id: string) =>
+      apiFetch<{ detail: string }>(`/api/memberships/members/${id}/reset-2fa/`, {
+        method: "POST",
+        body: {},
         auth: true,
       }),
     deactivate: (id: string) =>
@@ -94,5 +134,33 @@ export const membershipsApi = {
         method: "DELETE",
         auth: true,
       }),
+    /** Email it again with a fresh 7-day expiry; its classes are kept. */
+    resend: (id: string) =>
+      apiFetch<StaffInvite>(`/api/memberships/invites/${id}/resend/`, {
+        method: "POST",
+        auth: true,
+      }),
   },
 };
+
+/** Bulk staff import: a CSV/.xlsx file or rows pasted from a spreadsheet. */
+export const staffImportApi = {
+  run: (source: { file?: File; text?: string }, opts: { dryRun: boolean; skipInvalid?: boolean }) => {
+    const form = new FormData();
+    if (source.file) form.append("file", source.file);
+    else form.append("text", source.text ?? "");
+    form.append("dry_run", opts.dryRun ? "true" : "false");
+    form.append("skip_invalid", opts.skipInvalid ? "true" : "false");
+    return apiFetch<StaffImportResult>("/api/memberships/invites/import/", {
+      method: "POST",
+      body: form,
+      auth: true,
+    });
+  },
+};
+
+/** Ready-to-fill template; same columns the API expects. */
+export const STAFF_IMPORT_TEMPLATE =
+  "name,email,role,form_class,subjects\n" +
+  'Ada Obi,ada.obi@example.com,teacher,JSS1 A,"Mathematics: JSS1 A, JSS1 B; English: JSS2 A"\n' +
+  "Kemi Ade,kemi.ade@example.com,bursar,,\n";

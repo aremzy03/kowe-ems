@@ -14,6 +14,8 @@
     "build:platform": "npm run build --workspace=@ems/platform",
     "lint": "npm run lint --workspaces --if-present",
     "start:tenant": "npm run start --workspace=@ems/tenant",
-    "start:platform": "npm run start --workspace=@ems/platform"
+    "start:platform": "npm run start --workspace=@ems/platform",
+    "dev:marketing": "npm run dev --workspace=@ems/marketing",
+    "build:marketing": "npm run build --workspace=@ems/marketing"
   }
 }

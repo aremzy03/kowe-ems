@@ -1,6 +1,7 @@
 """Serializers for academic CRUD and parent linking-code redemption."""
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from academics.models import (
@@ -24,9 +25,63 @@ from memberships.models import SchoolMembership
 # Parent linking-code redemption (Prompt 4)
 # ---------------------------------------------------------------------------
 
+INVALID_CODE = 'Invalid or already used linking code.'
+MAX_SIGNUP_CODES = 10
+
+
+def clean_linking_codes(values):
+    """
+    Uppercase, drop dashes and spaces, de-duplicate (order kept). Raises
+    ValidationError for more than MAX_SIGNUP_CODES or a code that is not
+    8 letters/digits. Used by parent signup, which carries codes from an
+    invite link (EMS-Onboarding-Playbook.md, Prompt 6).
+    """
+    if values in (None, ''):
+        return []
+    if isinstance(values, str):
+        values = values.split(',')
+    if not isinstance(values, (list, tuple)):
+        raise serializers.ValidationError('Send the codes as a list.')
+    cleaned = []
+    for raw in values:
+        code = str(raw).replace('-', '').replace(' ', '').strip().upper()
+        if not code:
+            continue
+        if len(code) != 8 or not code.isalnum():
+            raise serializers.ValidationError(f'"{raw}" is not a linking code. Codes have 8 letters and numbers.')
+        if code not in cleaned:
+            cleaned.append(code)
+    if len(cleaned) > MAX_SIGNUP_CODES:
+        raise serializers.ValidationError(f'Send at most {MAX_SIGNUP_CODES} codes.')
+    return cleaned
+
+
+def redeem_codes_for_parent(user, codes):
+    """
+    Redeem each code for ``user``. One bad code does not stop the others.
+    Returns ``(linked, not_linked)``: ``[{student_id, name}]`` and
+    ``[{code, reason}]``. The reason is the same generic message for any
+    failure so the response does not reveal which codes exist.
+    """
+    linked, not_linked = [], []
+    for code in codes:
+        with transaction.atomic():
+            row = StudentLinkingCode.objects.select_for_update().filter(code=code).first()
+            if row is None or row.is_used or row.student_id is None or row.is_expired():
+                not_linked.append({'code': code, 'reason': INVALID_CODE})
+                continue
+            row.redeem_for_parent(user)
+            student = Student.objects.get(pk=row.student_id)
+            linked.append({
+                'student_id': str(student.pk),
+                'name': f'{student.first_name} {student.last_name}'.strip(),
+            })
+    return linked, not_linked
+
 
 class LinkingCodeRedeemSerializer(serializers.Serializer):
-    code = serializers.CharField(max_length=8)
+    # Slips print the code as ABCD-EFGH, so allow a dash or spaces.
+    code = serializers.CharField(max_length=12)
     relationship_to_student = serializers.ChoiceField(
         choices=Guardian.Relationship.choices,
         required=False,
@@ -34,7 +89,7 @@ class LinkingCodeRedeemSerializer(serializers.Serializer):
     )
 
     def validate_code(self, value):
-        return value.strip().upper()
+        return value.replace('-', '').replace(' ', '').strip().upper()
 
     def validate(self, attrs):
         code = attrs['code']
@@ -53,7 +108,7 @@ class LinkingCodeRedeemSerializer(serializers.Serializer):
                 {'code': 'Invalid or already used linking code.'}
             )
 
-        if linking_code.student_id is None:
+        if linking_code.student_id is None or linking_code.is_expired():
             raise serializers.ValidationError(
                 {'code': 'Invalid or already used linking code.'}
             )
@@ -70,7 +125,11 @@ class LinkingCodeRedeemSerializer(serializers.Serializer):
             pk=self.validated_data['linking_code'].pk
         )
 
-        if linking_code.is_used or linking_code.student_id is None:
+        if (
+            linking_code.is_used
+            or linking_code.student_id is None
+            or linking_code.is_expired()
+        ):
             raise serializers.ValidationError(
                 {'code': 'Invalid or already used linking code.'}
             )
@@ -108,6 +167,10 @@ class SessionSerializer(serializers.ModelSerializer):
 
 class TermSerializer(serializers.ModelSerializer):
     session_name = serializers.CharField(source='session.name', read_only=True)
+    school_days = serializers.SerializerMethodField(
+        help_text='Calendar count (weekdays minus closed days), or the override.',
+    )
+    calculated_school_days = serializers.SerializerMethodField()
 
     class Meta:
         model = Term
@@ -120,8 +183,24 @@ class TermSerializer(serializers.ModelSerializer):
             'end_date',
             'is_active',
             'total_school_days',
+            'school_days',
+            'calculated_school_days',
         )
-        read_only_fields = ('id', 'session_name')
+        read_only_fields = ('id', 'session_name', 'school_days', 'calculated_school_days')
+
+    def _days(self, obj):
+        from academics.calendar import school_days_for_term
+
+        cache = self.context.setdefault('_school_days', {})
+        if obj.pk not in cache:
+            cache[obj.pk] = school_days_for_term(obj)
+        return cache[obj.pk]
+
+    def get_school_days(self, obj):
+        return self._days(obj)['effective']
+
+    def get_calculated_school_days(self, obj):
+        return self._days(obj)['calculated']
 
     def validate(self, attrs):
         start = attrs.get('start_date', getattr(self.instance, 'start_date', None))
@@ -166,6 +245,7 @@ class InitialGuardianSerializer(serializers.Serializer):
     phone_number = serializers.CharField(
         max_length=30, required=False, allow_blank=True, default=''
     )
+    email = serializers.EmailField(required=False, allow_blank=True, default='')
     relationship_to_student = serializers.ChoiceField(
         choices=Guardian.Relationship.choices,
         required=False,
@@ -176,12 +256,14 @@ class InitialGuardianSerializer(serializers.Serializer):
     def validate(self, attrs):
         name = (attrs.get('full_name') or '').strip()
         phone = (attrs.get('phone_number') or '').strip()
-        if not name and not phone:
+        email = (attrs.get('email') or '').strip().lower()
+        if not name and not phone and not email:
             raise serializers.ValidationError(
-                'Provide at least full_name or phone_number for the guardian.'
+                'Provide at least a name, phone number or email for the guardian.'
             )
         attrs['full_name'] = name
         attrs['phone_number'] = phone
+        attrs['email'] = email
         return attrs
 
 
@@ -193,6 +275,9 @@ class StudentSerializer(serializers.ModelSerializer):
 
     linking_code = serializers.SerializerMethodField(read_only=True)
     guardian = InitialGuardianSerializer(required=False, write_only=True)
+    # Current-term class, filled on the list (annotated); null elsewhere.
+    class_level_name = serializers.SerializerMethodField()
+    arm_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Student
@@ -206,8 +291,26 @@ class StudentSerializer(serializers.ModelSerializer):
             'admission_date',
             'linking_code',
             'guardian',
+            'class_level_name',
+            'arm_name',
         )
         read_only_fields = ('id', 'linking_code')
+
+    def validate_date_of_birth(self, value):
+        if value and value > timezone.localdate():
+            raise serializers.ValidationError('Date of birth cannot be in the future.')
+        return value
+
+    def validate_admission_date(self, value):
+        if value and value > timezone.localdate():
+            raise serializers.ValidationError('Admission date cannot be in the future.')
+        return value
+
+    def get_class_level_name(self, obj):
+        return getattr(obj, 'class_level_name', None)
+
+    def get_arm_name(self, obj):
+        return getattr(obj, 'arm_name', None)
 
     def get_linking_code(self, obj):
         code = (
@@ -227,6 +330,7 @@ class StudentSerializer(serializers.ModelSerializer):
             guardian = Guardian.objects.create(
                 full_name=guardian_data.get('full_name', ''),
                 phone_number=guardian_data.get('phone_number', ''),
+                email=guardian_data.get('email', ''),
                 relationship_to_student=guardian_data.get(
                     'relationship_to_student',
                     Guardian.Relationship.GUARDIAN,
@@ -251,8 +355,9 @@ class GuardianSerializer(serializers.ModelSerializer):
     """
     Tenant-scoped guardian contact.
 
-    ``Guardian`` has no email column — parent email lives on the linked
-    ``User`` after signup/redeem, exposed here as read-only ``user_email``.
+    ``email`` is the contact email the school holds (used for the parent
+    invite). Once the parent signs up, their account email is exposed as
+    read-only ``user_email``.
     """
 
     user_email = serializers.SerializerMethodField()
@@ -263,6 +368,7 @@ class GuardianSerializer(serializers.ModelSerializer):
             'id',
             'full_name',
             'phone_number',
+            'email',
             'relationship_to_student',
             'user',
             'user_email',
@@ -286,11 +392,14 @@ class GuardianSerializer(serializers.ModelSerializer):
         ).strip()
         if 'full_name' in attrs:
             attrs['full_name'] = name
+        email = (attrs.get('email', getattr(self.instance, 'email', None) or '') or '').strip().lower()
         if 'phone_number' in attrs:
             attrs['phone_number'] = phone
-        if not name and not phone:
+        if 'email' in attrs:
+            attrs['email'] = email
+        if not name and not phone and not email:
             raise serializers.ValidationError(
-                'Provide at least full_name or phone_number for the guardian.'
+                'Provide at least a name, phone number or email for the guardian.'
             )
         return attrs
 
@@ -315,6 +424,7 @@ class StudentGuardianLinkSerializer(serializers.ModelSerializer):
     guardian_phone_number = serializers.CharField(
         source='guardian.phone_number', read_only=True
     )
+    guardian_email = serializers.CharField(source='guardian.email', read_only=True)
     relationship_to_student = serializers.CharField(
         source='guardian.relationship_to_student',
         read_only=True,
@@ -330,6 +440,7 @@ class StudentGuardianLinkSerializer(serializers.ModelSerializer):
             'guardian',
             'guardian_full_name',
             'guardian_phone_number',
+            'guardian_email',
             'relationship_to_student',
             'user_email',
             'is_primary_contact',
@@ -339,6 +450,7 @@ class StudentGuardianLinkSerializer(serializers.ModelSerializer):
             'student_name',
             'guardian_full_name',
             'guardian_phone_number',
+            'guardian_email',
             'relationship_to_student',
             'user_email',
         )
@@ -397,6 +509,7 @@ class StudentGuardianLinkNestedSerializer(serializers.ModelSerializer):
     guardian_phone_number = serializers.CharField(
         source='guardian.phone_number', read_only=True
     )
+    guardian_email = serializers.CharField(source='guardian.email', read_only=True)
     relationship_to_student = serializers.CharField(
         source='guardian.relationship_to_student',
         read_only=True,
@@ -410,6 +523,7 @@ class StudentGuardianLinkNestedSerializer(serializers.ModelSerializer):
             'guardian',
             'guardian_full_name',
             'guardian_phone_number',
+            'guardian_email',
             'relationship_to_student',
             'user_email',
             'is_primary_contact',
@@ -554,6 +668,9 @@ class ClassSubjectAssignmentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ClassSubjectAssignment
+        # validate() checks duplicates with a readable message; DRF's
+        # auto unique-together validator would answer first in DB jargon.
+        validators = []
         fields = (
             'id',
             'teacher',
@@ -653,6 +770,9 @@ class ClassTeacherAssignmentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ClassTeacherAssignment
+        # validate() checks duplicates with a readable message; DRF's
+        # auto unique-together validator would answer first in DB jargon.
+        validators = []
         fields = (
             'id',
             'teacher',

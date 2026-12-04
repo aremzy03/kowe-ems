@@ -1,0 +1,41 @@
+meta {
+  name: 06 Class Preset
+  type: http
+  seq: 6
+  tags: [
+    onboarding
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/academics/class-levels/preset/
+  body: json
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Content-Type: application/json
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "groups": ["jss", "ss"],
+    "arms": ["A"]
+  }
+}
+
+tests {
+  test("201 when classes were added, 200 when all existed", function () {
+    expect([200, 201]).to.include(res.status);
+    const body = res.getBody();
+    expect(body.created_levels).to.be.an("array");
+    expect(body.created_arms).to.be.an("array");
+  });
+}
+
+docs {
+  Adds the standard classes that are missing (D11). Names match loosely, so "JSS 1" counts as JSS1.
+}

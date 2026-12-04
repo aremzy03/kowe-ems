@@ -82,13 +82,16 @@ class PhoneNormalizationTests(SimpleTestCase):
 
 
 class TemplateDraftTests(SimpleTestCase):
-    def test_three_utility_templates_are_ready_to_submit(self):
+    def test_utility_templates_are_ready_to_submit(self):
         self.assertEqual(
             [template.name for template in TEMPLATES],
             [
                 'kowe_invoice_generated',
                 'kowe_payment_confirmed',
                 'kowe_result_published',
+                'kowe_fee_reminder',
+                'kowe_announcement',
+                'kowe_parent_invite',
             ],
         )
         text = draft_text()
@@ -469,7 +472,7 @@ class WhatsAppNotificationServiceTests(TenantTestCase):
             for item in post.call_args.kwargs['json']['template']['components'][0]['parameters']
         ]
         self.assertEqual(post.call_args.kwargs['json']['template']['name'], PAYMENT_TEMPLATE.name)
-        self.assertIn('₦50,000.00', values)
+        self.assertIn('₦50,000.00 (receipt RCT-2026-00001)', values)
         self.assertIn('₦157,500.50', values)
         self.assertIn('http://tenant.localhost:3000/parent/fees', values)
 

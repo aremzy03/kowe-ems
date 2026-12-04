@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django_tenants.admin import TenantAdminMixin
 
-from .models import Domain, PlatformTransactionLog, SubaccountTenantMap, Tenant, WebhookLog
+from .models import Domain, PlatformAuditLog, PlatformTransactionLog, SubaccountTenantMap, Tenant, WebhookLog
 
 
 @admin.register(Tenant)
@@ -72,3 +72,19 @@ class PlatformTransactionLogAdmin(admin.ModelAdmin):
         'net_to_school',
         'timestamp',
     )
+
+
+@admin.register(PlatformAuditLog)
+class PlatformAuditLogAdmin(admin.ModelAdmin):
+    list_display = ('created_at', 'action', 'school_name', 'schema_name', 'actor_email')
+    list_filter = ('action',)
+    search_fields = ('school_name', 'schema_name', 'actor_email')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

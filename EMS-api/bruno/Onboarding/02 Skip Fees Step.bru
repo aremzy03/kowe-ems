@@ -1,0 +1,42 @@
+meta {
+  name: 02 Skip Fees Step
+  type: http
+  seq: 2
+  tags: [
+    onboarding
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/academics/setup/skip/
+  body: json
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Content-Type: application/json
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "step": "fees"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("fees shows as skipped unless it is already done", function () {
+    const fees = res.getBody().steps.find((s) => s.key === "fees");
+    expect(["skipped", "done"]).to.include(fees.state);
+  });
+}
+
+docs {
+  Only profile, fees and parents can be skipped.
+}

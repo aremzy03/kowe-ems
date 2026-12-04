@@ -1,0 +1,17 @@
+{% if greeting_name %}Hello {{ greeting_name }},{% else %}Hello,{% endif %}
+
+{% if issued %}The transcript you asked for, for {{ student_name }} ({{ purpose }}), is ready.
+
+Sign in to download it:
+{{ portal_url }}
+
+It carries a code and QR that a university or employer can use to check it is genuine.{% else %}{{ school_name }} could not issue the transcript you asked for, for {{ student_name }} ({{ purpose }}).
+
+Reason: {{ decline_reason }}
+
+Contact the school if you have questions. You can send a new request from the parent portal:
+{{ portal_url }}{% endif %}
+
+{% if school_contact_line %}
+{{ school_name }} · {{ school_contact_line }}
+{% endif %}

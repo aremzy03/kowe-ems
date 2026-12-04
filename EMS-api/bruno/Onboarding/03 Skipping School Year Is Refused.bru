@@ -1,0 +1,35 @@
+meta {
+  name: 03 Skipping School Year Is Refused
+  type: http
+  seq: 3
+  tags: [
+    onboarding
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/academics/setup/skip/
+  body: json
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Content-Type: application/json
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "step": "school_year"
+  }
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  school_year, students and staff are needed to run the school.
+}

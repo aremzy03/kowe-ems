@@ -7,3 +7,7 @@ Amount due: {{ amount_due }}
 {% endfor %}{% endif %}
 Review the invoice and pay from the parent portal:
 {{ portal_url }}
+
+{% if school_contact_line %}
+{{ school_name }} · {{ school_contact_line }}
+{% endif %}

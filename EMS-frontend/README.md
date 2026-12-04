@@ -54,3 +54,29 @@ Dev ping: `http://testacademy.localhost:3000/dev/api-ping` (shows `X-Tenant-Slug
 See `docs/API_MAPPING.md` and `docs/INTEGRATION.md`.
 
 School calls always send `X-Tenant-Slug` (first hostname label). Platform app omits it.
+
+## Production images
+
+Each app has a Dockerfile that builds a standalone Next.js server. Build from this folder (the workspace root), not the app folder:
+
+```bash
+docker build -f apps/tenant/Dockerfile \
+  --build-arg NEXT_PUBLIC_TENANT_API_URL=https://api.example.com \
+  --build-arg NEXT_PUBLIC_ROOT_DOMAIN=example.com \
+  --build-arg NEXT_PUBLIC_PLATFORM_HOST=platform.example.com \
+  --build-arg NEXT_PUBLIC_PLATFORM_ORIGIN=https://platform.example.com \
+  -t kowe-tenant .
+```
+
+```bash
+docker build -f apps/platform/Dockerfile \
+  --build-arg NEXT_PUBLIC_PLATFORM_API_URL=https://api.example.com \
+  --build-arg NEXT_PUBLIC_ROOT_DOMAIN=example.com \
+  -t kowe-platform .
+```
+
+`NEXT_PUBLIC_*` values are compiled into the bundle, so they are build args and a change needs a rebuild. The build fails if a required one is missing. Values are listed in `.env.production.example`.
+
+The tenant image listens on 3000 and the platform image on 3001 (`PORT` overrides either). Set the CapRover "Container HTTP Port" to match. The tenant app needs a wildcard domain (`*.example.com`) so every school subdomain reaches it.
+
+`npm run start:platform` binds all interfaces on `$PORT` (default 3001); it no longer pins the host to `platform.localhost`, which failed anywhere that name does not resolve. `npm run dev:platform` still uses `platform.localhost`.

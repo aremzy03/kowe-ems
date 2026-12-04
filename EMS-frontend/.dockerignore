@@ -1,0 +1,13 @@
+# Build context for apps/*/Dockerfile is EMS-frontend/ (the npm workspace root).
+**/node_modules
+**/.next
+**/out
+**/.env*
+!**/.env.local.example
+**/*.tsbuildinfo
+**/next-env.d.ts
+**/npm-debug.log*
+.git
+.DS_Store
+**/coverage
+preview.html

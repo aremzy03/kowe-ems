@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -11,19 +11,23 @@ import { Button, Input, Label } from "@/components/ui";
 import { parentSignup } from "@/lib/api/auth";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
+import { formatCode, parseCodes } from "@/lib/parent/linking-codes";
 
 const schema = z.object({
   first_name: z.string().min(1, "First name is required"),
   last_name: z.string().min(1, "Last name is required"),
   email: z.string().email("Enter a valid email"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
 });
 
 type FormValues = z.infer<typeof schema>;
 
-export default function ParentSignupPage() {
-  const router = useRouter();
+function ParentSignupForm() {
+  // Codes from an invite link or a scanned slip (?codes=A,B).
+  const codes = parseCodes(useSearchParams().get("codes"));
+  const many = codes.length > 1;
+  const loginHref = codes.length ? `/login?codes=${codes.join(",")}` : "/login";
   const [formError, setFormError] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -35,15 +39,14 @@ export default function ParentSignupPage() {
       first_name: "",
       last_name: "",
       email: "",
-      password: "",
     },
   });
 
   async function onSubmit(values: FormValues) {
     setFormError(null);
     try {
-      await parentSignup(values);
-      router.push("/login");
+      await parentSignup(codes.length ? { ...values, codes } : values);
+      setSentTo(values.email);
     } catch (err) {
       if (err instanceof ApiRequestError) {
         const mapped = mapDrfErrors(err.data);
@@ -72,10 +75,53 @@ export default function ParentSignupPage() {
         >
           Parent signup
         </h1>
-        <p className="mt-2 text-ink/75">
-          Create an account on this school subdomain, then link your child with a
-          linking code.
-        </p>
+        {sentTo ? (
+          <div className="mt-6 space-y-3">
+            <p className="text-ink/80">
+              Check <span className="font-semibold">{sentTo}</span> for a link to
+              finish creating your account. The link works for 24 hours.
+              {codes.length
+                ? ` When you open it, we'll link ${many ? "your children" : "your child"} too.`
+                : null}
+            </p>
+            <p className="text-sm text-ink/70">
+              Nothing arrived? Check spam, or{" "}
+              <button
+                type="button"
+                className="font-semibold text-accent-1 underline"
+                onClick={() => setSentTo(null)}
+              >
+                try again
+              </button>
+              .
+            </p>
+          </div>
+        ) : (
+        <>
+        {codes.length ? (
+          <div className="mt-3 space-y-2">
+            <p className="text-ink/75">
+              Your school sent you {many ? `${codes.length} linking codes` : "a linking code"}.
+              Create your account and we&apos;ll link {many ? "your children" : "your child"} for you.
+            </p>
+            <ul className="flex flex-wrap gap-2" aria-label="Linking codes">
+              {codes.map((code) => (
+                <li
+                  key={code}
+                  className="rounded-[var(--radius-nb)] border-2 border-ink bg-paper px-2 py-0.5 text-sm"
+                  style={{ fontFamily: "var(--font-mono)" }}
+                >
+                  {formatCode(code)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="mt-2 text-ink/75">
+            We&apos;ll email you a link to confirm your address and choose a
+            password. Then link your child with the school&apos;s linking code.
+          </p>
+        )}
 
         <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">
           <div>
@@ -99,33 +145,37 @@ export default function ParentSignupPage() {
               <p className="mt-1 text-sm text-danger">{errors.email.message}</p>
             ) : null}
           </div>
-          <div>
-            <Label htmlFor="password">Password</Label>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="new-password"
-              {...register("password")}
-            />
-            {errors.password ? (
-              <p className="mt-1 text-sm text-danger">{errors.password.message}</p>
-            ) : null}
-          </div>
           {formError ? (
             <p className="text-sm font-medium text-danger">{formError}</p>
           ) : null}
           <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
-            {isSubmitting ? "Creating…" : "Create account"}
+            {isSubmitting ? "Sending…" : "Email me a link"}
           </Button>
         </form>
+        </>
+        )}
 
         <p className="mt-5 text-center text-sm text-ink/70">
-          Already registered?{" "}
-          <Link href="/login" className="font-semibold text-accent-1 underline">
+          Already have an account?{" "}
+          <Link href={loginHref} className="font-semibold text-accent-1 underline">
             Sign in
           </Link>
         </p>
       </div>
     </AuthShell>
+  );
+}
+
+export default function ParentSignupPage() {
+  return (
+    <Suspense
+      fallback={
+        <AuthShell>
+          <p className="text-center text-ink/70">Loading…</p>
+        </AuthShell>
+      }
+    >
+      <ParentSignupForm />
+    </Suspense>
   );
 }

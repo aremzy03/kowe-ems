@@ -28,8 +28,10 @@ from django.db import connection
 
 from communications.email_service import (
     PARENT_FEES_PATH,
+    PARENT_PAY_PATH,
     PARENT_RESULTS_PATH,
     format_naira,
+    reminder_balance,
     greeting_name,
     school_link_context,
     student_display_name,
@@ -43,19 +45,25 @@ from communications.tasks import enqueue_notification, register_channel_sender
 from communications.whatsapp_client import WhatsAppCloudClient
 from communications.whatsapp_schedule import reserve_pair_countdown
 from communications.whatsapp_templates import (
+    ANNOUNCEMENT_TEMPLATE,
     INVOICE_TEMPLATE,
     PAYMENT_TEMPLATE,
+    REMINDER_TEMPLATE,
     RESULT_TEMPLATE,
 )
 
 _INVOICE = NotificationLog.TriggerType.INVOICE_GENERATED
 _PAYMENT = NotificationLog.TriggerType.PAYMENT_CONFIRMED
 _RESULT = NotificationLog.TriggerType.RESULT_PUBLISHED
+_REMINDER = NotificationLog.TriggerType.FEE_REMINDER
+_ANNOUNCEMENT = NotificationLog.TriggerType.ANNOUNCEMENT
 
 _TEMPLATES = {
     _INVOICE: INVOICE_TEMPLATE,
     _PAYMENT: PAYMENT_TEMPLATE,
     _RESULT: RESULT_TEMPLATE,
+    _REMINDER: REMINDER_TEMPLATE,
+    _ANNOUNCEMENT: ANNOUNCEMENT_TEMPLATE,
 }
 
 CONSOLE_BACKEND = 'console'
@@ -95,6 +103,26 @@ class WhatsAppNotificationService:
             related_object_id=summary.pk,
         )
 
+    def send_fee_reminder(self, invoice, recipient):
+        """Queue a balance reminder WhatsApp. The balance is read at delivery."""
+        _require_saved(invoice, 'invoice')
+        _require_recipient(recipient)
+        return self._queue(
+            recipient=recipient,
+            trigger_type=_REMINDER,
+            related_object_id=invoice.pk,
+        )
+
+    def send_announcement(self, announcement, recipient):
+        """Queue an announcement WhatsApp to one guardian."""
+        _require_saved(announcement, 'announcement')
+        _require_recipient(recipient)
+        return self._queue(
+            recipient=recipient,
+            trigger_type=_ANNOUNCEMENT,
+            related_object_id=announcement.pk,
+        )
+
     def deliver(self, log):
         """
         Send one WhatsApp log.
@@ -121,6 +149,11 @@ class WhatsAppNotificationService:
             ) from exc
 
     def _queue(self, *, recipient, trigger_type, related_object_id):
+        from communications.preferences import channel_allowed
+
+        # The parent turned this channel off on their account page.
+        if not channel_allowed(recipient, NotificationLog.Channel.WHATSAPP):
+            return None
         log = NotificationLog.objects.create(
             recipient=recipient,
             channel=NotificationLog.Channel.WHATSAPP,
@@ -144,13 +177,22 @@ class WhatsAppNotificationService:
             raise PermanentNotificationError(
                 'No WhatsApp template for trigger %r.' % log.trigger_type
             )
-        obj = _load_related(log)
-        if log.trigger_type == _INVOICE:
+        if log.trigger_type == _ANNOUNCEMENT:
+            from communications.email_service import load_announcement
+
+            obj = load_announcement(log.related_object_id)
+        else:
+            obj = _load_related(log)
+        if log.trigger_type == _ANNOUNCEMENT:
+            parameters = _announcement_parameters(obj, log.recipient)
+        elif log.trigger_type == _INVOICE:
             parameters = _invoice_parameters(obj, log.recipient)
         elif log.trigger_type == _PAYMENT:
             parameters = _payment_parameters(obj, log.recipient)
         elif log.trigger_type == _RESULT:
             parameters = _result_parameters(obj, log.recipient)
+        elif log.trigger_type == _REMINDER:
+            parameters = _reminder_parameters(obj, log.recipient)
         else:
             raise PermanentNotificationError(
                 'No WhatsApp template for trigger %r.' % log.trigger_type
@@ -277,9 +319,41 @@ def _payment_parameters(payment, recipient):
         context['student_name'],
         context['term_label'],
         context['school_name'],
-        format_naira(payment.amount),
+        # The approved template has no receipt slot; the number rides on the amount.
+        (
+            f'{format_naira(payment.amount)} (receipt {payment.receipt_number})'
+            if payment.receipt_number else format_naira(payment.amount)
+        ),
         format_naira(invoice.total_amount),
         context['portal_url'],
+    )
+
+
+def _reminder_parameters(invoice, recipient):
+    balance = reminder_balance(invoice)
+    context = _base_context(
+        recipient, invoice.student, invoice.term, f'{PARENT_PAY_PATH}{invoice.pk}',
+    )
+    return _pack(
+        context['parent_name'],
+        context['student_name'],
+        context['term_label'],
+        context['school_name'],
+        format_naira(balance),
+        context['portal_url'],
+    )
+
+
+def _announcement_parameters(announcement, recipient):
+    from communications.email_service import PARENT_ANNOUNCEMENTS_PATH
+
+    school_name, origin = school_link_context()
+    return _pack(
+        greeting_name(recipient) or 'there',
+        school_name,
+        announcement.title,
+        announcement.body,
+        '%s%s' % (origin.rstrip('/'), PARENT_ANNOUNCEMENTS_PATH),
     )
 
 
@@ -374,7 +448,7 @@ def _require_recipient(recipient):
 
 def _load_related(log):
     related_id = log.related_object_id
-    if log.trigger_type == _INVOICE:
+    if log.trigger_type in (_INVOICE, _REMINDER):
         from finance.models import Invoice
 
         try:

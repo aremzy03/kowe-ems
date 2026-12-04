@@ -126,7 +126,7 @@ No `/me` endpoint for MVP — role comes from login/2FA JSON (and optional clien
 | | GET | `/api/assessment/scores/` | List/filter as needed |
 | `/teacher/broadsheet` | GET | `/api/assessment/broadsheet/` | `?class_level=&arm=&term=&subject=` |
 | | POST | `/api/assessment/results/recompute/` | Recompute class results |
-| `/teacher/remarks` | POST/PATCH | `/api/assessment/results/remarks/` | Teacher/admin remarks |
+| `/teacher/remarks` | GET `?term=` / PATCH | `/api/assessment/results/remarks/` | GET: form-class roster with saved remarks. PATCH: teacher (form teacher only) / admin remarks |
 | `/teacher/attendance` | GET | `/api/attendance/register/` | `?class_level=&arm=&term=&month=` |
 | | POST | `/api/attendance/daily/bulk-upsert/` | Save register |
 | | GET | `/api/academics/my-classes/` | Class picker |
@@ -154,7 +154,7 @@ No `/me` endpoint for MVP — role comes from login/2FA JSON (and optional clien
 | `/parent` | GET | `/api/academics/my-students/` | Linked children |
 | `/parent/students` | GET | `/api/academics/my-students/` | List |
 | | GET | `/api/academics/my-students/<uuid>/` | Detail placeholder |
-| `/parent/results` | GET | `/api/assessment/results/student/?student=&term=` | Term results |
+| `/parent/results` | GET | `/api/assessment/results/student/?student=&term=` | Term results; `subject_results[].is_assessed` false → "Not assessed" (left out of the average) |
 | | GET | `/api/assessment/report-cards/?student=&term=` | PDF |
 | `/parent/attendance` | GET | `/api/attendance/summaries/student/?student=&term=` | Summary |
 | | GET | `/api/attendance/parents/daily/?student=&term=` | Daily log |
@@ -171,9 +171,21 @@ No `/me` endpoint for MVP — role comes from login/2FA JSON (and optional clien
 | UI route (platform host) | Method | Path | Scope |
 |---|---|---|---|
 | `/login` | POST | `/api/auth/login/` | **platform** — omit `X-Tenant-Slug` |
-| `/` (revenue) | GET | `/api/platform/revenue/` | platform |
-| `/tenants` | GET | `/api/platform/tenants/` | platform — school name, schema, slug, primary domain, `is_active`, `created_at`. Read-only |
+| `/forgot-password` | POST | `/api/auth/password/reset/` | platform — same response whether or not the email exists |
+| `/reset-password?uid=&token=` | POST | `/api/auth/password/reset/confirm/` | platform — link from the reset email (`PLATFORM_FRONTEND_ORIGIN`) |
+| `/` (revenue) | GET | `/api/platform/revenue/?from=&to=` | platform — optional inclusive ISO dates |
+| `/tenants` | GET | `/api/platform/tenants/` | platform — school name, schema, slug, primary domain, `is_active`, `created_at`, plus `root_domain` for new schools |
+| `/tenants` (New school) | POST | `/api/platform/tenants/` `{school_name, slug, admin_email}` | platform — creates schema + migrations + `{slug}.{TENANT_ROOT_DOMAIN}`, emails the first-admin invite. A few seconds |
+| `/tenants/[id]` | GET | `/api/platform/tenants/{id}/` | platform — members by role, students, admins, pending admin invites, bank account, revenue, last webhook |
+| `/tenants/[id]` | PATCH | `/api/platform/tenants/{id}/` `{school_name?, is_active?}` | platform — inactive locks every user out and stops webhook routing |
+| `/tenants/[id]` | POST | `/api/platform/tenants/{id}/admin-invites/` `{email}` | platform — emails a school-admin invite; replaces a pending one for the same email |
+| `/tenants/[id]` (Danger zone) | POST | `/api/platform/tenants/{id}/change-address/` `{new_slug, confirm_slug, password, totp_code?, keep_old_address}` | platform — `confirm_slug` must equal the current address; password (+ TOTP when the operator has a device) re-verified; wrong passwords count toward lockout. Old address kept as an alias by default; school admins emailed. Auth throttle |
+| `/tenants/[id]` (Danger zone) | POST | `/api/platform/tenants/{id}/delete/` `{confirm_slug, password, totp_code?}` | platform — only for an **inactive** school with **no online payment records**; same re-verification; drops the schema. Auth throttle |
+| `/bank-accounts` | GET | `/api/platform/payment-accounts/?status=pending_approval\|approved` | platform — school settlement accounts across schools. The shell also polls `pending_approval` for the nav badge |
+| `/bank-accounts` | POST | `/api/platform/payment-accounts/{schema}/approve/` | platform — turns on online payments for that school |
+| `/bank-accounts` | POST | `/api/platform/payment-accounts/{schema}/reject/` `{reason}` | platform — removes the pending account; school admins are emailed the reason |
 | `/webhooks` | GET | `/api/platform/webhooks/` | platform — recent `WebhookLog` rows (newest first). Truncated error and payload preview. No replay |
+| `/account` | POST | `/api/auth/password/change/` | platform — signs out every session |
 
 Paystack webhooks: `POST /api/webhooks/paystack/` on Django only — never in Next.
 
@@ -201,6 +213,7 @@ Paystack webhooks: `POST /api/webhooks/paystack/` on Django only — never in Ne
 | Attendance | `EMS-api/bruno/Attendance/` |
 | Finance | `EMS-api/bruno/Finance/` |
 | Communications | `EMS-api/bruno/Communications/` |
+| Setup checklist, class preset, parent invites | `EMS-api/bruno/Onboarding/` |
 
 ---
 
@@ -210,3 +223,57 @@ Paystack webhooks: `POST /api/webhooks/paystack/` on Django only — never in Ne
 2. No staff membership **list** — invite create only.
 3. No platform tenant-provision wizard or webhook replay. Read lists: `GET /api/platform/tenants/` and `GET /api/platform/webhooks/`, plus `GET /api/platform/revenue/`.
 4. Local cross-site cookie: refresh/CSRF may fail on `*.localhost` → `localhost:8000` until a same-site local parent domain is used.
+
+
+## School admin additions (2026-12-01)
+
+| UI route | Method | Path | Notes |
+|---|---|---|---|
+| `/admin/students/import` | POST (multipart) | `/api/academics/students/import/` | `file`, `term?`, `dry_run`, `skip_invalid` |
+| `/admin/students/[id]` | GET | `/api/academics/students/{id}/profile/` | One-page record |
+| `/admin/rollover` | POST | `/api/academics/rollover/` | `dry_run` preview / run |
+| `/admin/results` | GET | `/api/assessment/results/class/` | Per-student status; `missing_marks` summary + `rows[].missing_marks` |
+| `/admin/results` | POST | `/api/assessment/results/publish/` | 400 `code: missing_marks` (with breakdown) unless `allow_missing_marks: true` |
+| `/admin/results` | POST | `/api/assessment/results/recompute/`, `/publish/`, `/unpublish/` | |
+| `/admin/finance/invoices`, `/payments`, `/payments/manual` | — | same as bursar | shared screens |
+| `/admin/finance/payments` | POST | `/api/finance/payments/{id}/reverse/` | admin only, `{reason}` |
+| `/admin/finance/audit` | GET | `/api/finance/audit-logs/` | read-only |
+| `/profile` | PATCH | `/api/auth/me/` | own name |
+
+## Receipts and arm billing (2026-12-02)
+
+| UI route | Method | Path | Notes |
+|---|---|---|---|
+| `/bursar/invoices/generate` | POST | `/api/finance/invoices/generate/` | `term`, `class_level?`, `arm?` (arm needs class_level) |
+| Payment tables, `/bursar/payments/manual` | GET | `/api/finance/payments/{id}/receipt/` | PDF; admin/bursar; `Accept: */*` |
+| `/parent/fees`, `/parent/fees/result` | GET | `/api/finance/my-payments/{id}/receipt/` | PDF; parent's own children |
+| `/parent/fees` | POST | `/api/finance/my-payments/{id}/check/` | "Check payment status" on own unconfirmed Paystack attempt; same outcomes as staff check-gateway |
+| `/parent/fees/result` | POST | `/api/finance/payments/verify/` | response adds `receipts[]` |
+| Payment tables (admin/bursar) | POST | `/api/finance/payments/{id}/check-gateway/` | Check with Paystack; returns `outcome`, `message`, `payment` |
+| `/bursar/finance-log`, `/admin/finance/audit` | GET | `/api/finance/audit-logs/` | `action?`; rows include `actor_name` |
+
+## School onboarding (2026-12-04)
+
+See `EMS-api/EMS-Onboarding-Playbook.md`. All admin endpoints are 403 for teachers, bursars and parents.
+
+| UI route | Method | Path | Notes |
+|---|---|---|---|
+| `/admin/setup`, dashboard `SetupCard`, sidebar | GET | `/api/academics/setup/` | Six steps (`profile`, `school_year`, `students`, `staff`, `fees`, `parents`) with `state` (`done` / `in_progress` / `not_started` / `waiting` / `skipped`), `summary`, `href`, `counts`, `locked`; plus `done`, `total`, `can_finish`, `completed_at` |
+| `/admin/setup` | POST | `/api/academics/setup/skip/` | `{step, skipped?}`; only `profile`, `fees`, `parents` can be skipped (others 400). `skipped: false` undoes. Returns the checklist |
+| | POST | `/api/academics/setup/finish/` | 400 with the steps left until every step is done or skipped |
+| | POST | `/api/academics/setup/reopen/` | Clears `completed_at` |
+| `/admin/academics` (Classes tab) | POST | `/api/academics/class-levels/preset/` | `{groups: [nursery|primary|jss|ss], arms: ["A"] | ["A","B"]}`. Adds only missing classes (names matched ignoring case/spaces); 201 when something was added, 200 when nothing was. Returns `created_levels`, `created_arms`, `skipped` |
+| `/admin/setup/parents` | GET | `/api/communications/parent-invites/summary/` | `totals` and per-class `classes[]`: `linked`, `invited` (last 30 days), `failed`, `no_contact`, `not_invited` |
+| | POST | `/api/communications/parent-invites/preview/` | `{class_arm_ids?, channels?, resend?}` → `groups` (one per parent), `no_contact`, `invalid` (with `reason`), `recently_invited`, `totals`. Writes nothing |
+| | POST | `/api/communications/parent-invites/send/` | Same body. 201 `{…plan, batches}`; 400 when no one is left (24-hour guard unless `resend: true`) |
+| | GET | `/api/communications/parent-invites/` | One entry per batch, newest first, 25 a page. `?channel=&status=&arm=&page=` |
+| | POST | `/api/communications/parent-invites/{batch}/resend/` | Failed batches only; otherwise 400 |
+| | GET | `/api/communications/parent-invites/slips.pdf` | `?class_arm_ids=a,b&only_without_contact=true`. PDF, `Accept: */*`; 8 slips per A4 page; records printed invites. 400 JSON when no one needs a slip |
+| `/admin/students` | — | — | Header link "Invite parents" → `/admin/setup/parents` |
+| `/parents/signup?codes=A,B` | POST | `/api/memberships/parents/signup/` | Optional `codes` (list or comma string, max 10, dashes ignored) ride in the signed token. An existing member gets a login link with `?codes=` |
+| `/parents/signup/confirm` | POST | `/api/memberships/parents/signup/confirm/` | Response adds `linked: [{student_id, name}]` and `not_linked: [{code, reason}]`; a bad code doesn't stop the signup |
+| `/login?codes=A,B` → `/parent` | POST | `/api/academics/linking-codes/redeem/` | Codes kept in sessionStorage (`kowe.pendingCodes`) and redeemed one by one by `PendingCodes` on the parent home |
+| `/link-student?code=` | POST | `/api/academics/linking-codes/redeem/` | Accepts `ABCD-EFGH`; response adds `student_name` |
+
+Bruno: `EMS-api/bruno/Onboarding/`, run with `scripts/run-onboarding.sh`.
+

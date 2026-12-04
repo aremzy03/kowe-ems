@@ -1,0 +1,36 @@
+meta {
+  name: 05 Finish Setup Too Early
+  type: http
+  seq: 5
+  tags: [
+    onboarding
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/academics/setup/finish/
+  body: none
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+tests {
+  test("finish is refused until every step is done or skipped", function () {
+    if (res.status === 400) {
+      expect(res.getBody().detail).to.match(/^Finish or skip these steps first/);
+    } else {
+      expect(res.status).to.equal(200);
+      expect(res.getBody().completed_at).to.be.a("string");
+    }
+  });
+}
+
+docs {
+  400 with the steps left on a fresh school; 200 on a school that has finished every step.
+  Reopen with POST setup/reopen/.
+}

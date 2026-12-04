@@ -1,0 +1,48 @@
+meta {
+  name: 10 Parent Invite Send
+  type: http
+  seq: 10
+  tags: [
+    onboarding
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/communications/parent-invites/send/
+  body: json
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Content-Type: application/json
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "channels": ["whatsapp", "email"]
+  }
+}
+
+script:post-response {
+  const body = res.getBody() || {};
+  bru.setEnvVar("parentInviteBatch", (body.batches || [])[0] || "");
+}
+
+tests {
+  test("queues messages, or 400 when nobody is left", function () {
+    expect([201, 400]).to.include(res.status);
+    if (res.status === 400) {
+      expect(res.getBody().detail).to.be.a("string");
+    } else {
+      expect(res.getBody().batches.length).to.equal(res.getBody().totals.messages);
+    }
+  });
+}
+
+docs {
+  Skips parents messaged in the last 24 hours unless "resend": true. A second run in the same day returns 400.
+  Delivery is the Celery task send_parent_invite; without a worker the rows stay queued.
+}

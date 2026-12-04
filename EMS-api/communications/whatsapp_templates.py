@@ -21,6 +21,8 @@ and on /parent/fees.
 INVOICE_TEMPLATE_NAME = 'kowe_invoice_generated'
 PAYMENT_TEMPLATE_NAME = 'kowe_payment_confirmed'
 RESULT_TEMPLATE_NAME = 'kowe_result_published'
+REMINDER_TEMPLATE_NAME = 'kowe_fee_reminder'
+ANNOUNCEMENT_TEMPLATE_NAME = 'kowe_announcement'
 
 TEMPLATE_LANGUAGE = 'en'
 TEMPLATE_CATEGORY = 'UTILITY'
@@ -52,6 +54,23 @@ RESULT_PARAMETERS = (
     'portal_url',
 )
 
+REMINDER_PARAMETERS = (
+    'parent_name',
+    'student_name',
+    'term_label',
+    'school_name',
+    'balance_due',
+    'portal_url',
+)
+
+ANNOUNCEMENT_PARAMETERS = (
+    'parent_name',
+    'school_name',
+    'title',
+    'message',
+    'portal_url',
+)
+
 INVOICE_BODY = (
     'Hello {{1}}, a new invoice is ready for {{2}} for {{3}} at {{4}}. '
     'Amount due: {{5}}. Review the invoice and pay from the parent portal: '
@@ -66,6 +85,29 @@ RESULT_BODY = (
     'Hello {{1}}, results for {{2}} for {{3}} at {{4}} are now available. '
     'Sign in to the parent portal to view the full report: {{5}}. '
     'Scores are not included in this message.'
+)
+
+REMINDER_BODY = (
+    'Hello {{1}}, this is a reminder that {{2}} has an outstanding fee '
+    'balance for {{3}} at {{4}}. Balance due: {{5}}. Review the invoice and '
+    'pay from the parent portal: {{6}}. Please ignore this if you have '
+    'already paid.'
+)
+
+# Meta does not allow free text outside a template, so the school's message
+# travels as parameter {{4}} (whitespace collapsed, cut at 1,024 characters).
+ANNOUNCEMENT_BODY = (
+    'Hello {{1}}, {{2}} has a notice for parents: *{{3}}* {{4}} '
+    'Read all school notices in the parent portal: {{5}}. '
+    'This message is from your school.'
+)
+
+ANNOUNCEMENT_EXAMPLE = (
+    'Chinedu',
+    'Test Academy',
+    'Resumption date',
+    'School resumes on Monday 12 January at 7:30am. Pupils should come in full uniform.',
+    'https://testacademy.example.com/parent/announcements',
 )
 
 INVOICE_EXAMPLE = (
@@ -91,6 +133,16 @@ RESULT_EXAMPLE = (
     '2026/2027 — 1st',
     'Test Academy',
     'https://testacademy.example.com/parent/results',
+)
+
+
+REMINDER_EXAMPLE = (
+    'Chinedu',
+    'Adaeze Okonkwo',
+    '2026/2027 — 1st',
+    'Test Academy',
+    '₦45,000.00',
+    'https://testacademy.example.com/parent/fees/pay?invoice=…',
 )
 
 
@@ -140,11 +192,49 @@ RESULT_TEMPLATE = WhatsAppTemplateDraft(
     RESULT_TEMPLATE_NAME, RESULT_BODY, RESULT_PARAMETERS, RESULT_EXAMPLE,
 )
 
-TEMPLATES = (INVOICE_TEMPLATE, PAYMENT_TEMPLATE, RESULT_TEMPLATE)
+REMINDER_TEMPLATE = WhatsAppTemplateDraft(
+    REMINDER_TEMPLATE_NAME, REMINDER_BODY, REMINDER_PARAMETERS, REMINDER_EXAMPLE,
+)
+
+ANNOUNCEMENT_TEMPLATE = WhatsAppTemplateDraft(
+    ANNOUNCEMENT_TEMPLATE_NAME, ANNOUNCEMENT_BODY, ANNOUNCEMENT_PARAMETERS,
+    ANNOUNCEMENT_EXAMPLE,
+)
+
+# Parent invite (EMS-Onboarding-Playbook.md, D10). Sent before the parent has
+# an account. {{3}} lists every child with their code on one line; Meta
+# rejects newlines inside a parameter.
+PARENT_INVITE_TEMPLATE_NAME = 'kowe_parent_invite'
+PARENT_INVITE_PARAMETERS = (
+    'parent_name',
+    'school_name',
+    'children',
+    'signup_url',
+)
+PARENT_INVITE_BODY = (
+    "Hello {{1}}, {{2}} now shares fees, results and school news with parents "
+    "on Kowe. Your child's linking code: {{3}}. Create your parent account "
+    "here: {{4}} Each code works for 30 days. Thank you."
+)
+PARENT_INVITE_EXAMPLE = (
+    'Ngozi Okafor',
+    'Test Academy',
+    'Adaeze Okafor (JSS1 A): K7P2QX9M; Tunde Okafor (Primary 4 B): 4HD8LQ2W',
+    'https://testacademy.example.com/parents/signup?codes=K7P2QX9M,4HD8LQ2W',
+)
+PARENT_INVITE_TEMPLATE = WhatsAppTemplateDraft(
+    PARENT_INVITE_TEMPLATE_NAME, PARENT_INVITE_BODY, PARENT_INVITE_PARAMETERS,
+    PARENT_INVITE_EXAMPLE,
+)
+
+TEMPLATES = (
+    INVOICE_TEMPLATE, PAYMENT_TEMPLATE, RESULT_TEMPLATE, REMINDER_TEMPLATE,
+    ANNOUNCEMENT_TEMPLATE, PARENT_INVITE_TEMPLATE,
+)
 
 
 def draft_text():
-    """Plain-text copy of the three templates, for Meta approval."""
+    """Plain-text copy of the templates, for Meta approval."""
     blocks = []
     for template in TEMPLATES:
         variables = '\n'.join(

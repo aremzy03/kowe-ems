@@ -37,6 +37,8 @@ from memberships.permissions import resolve_request_membership
 
 logger = logging.getLogger(__name__)
 
+STUDENT_NOT_FOUND = 'Student not found.'
+
 TWOPLACES = Decimal('0.01')
 
 
@@ -228,6 +230,43 @@ def validate_score_value(*, score, assessment_component):
     return score
 
 
+RESULTS_FROZEN_DETAIL = (
+    'Results for this term are published. A school admin must unpublish the '
+    'class on the Results page before they can change.'
+)
+
+
+class MissingMarksError(ValidationError):
+    """Publish refused: scores are missing. ``missing`` is the breakdown."""
+
+    def __init__(self, missing):
+        self.missing = missing
+        super().__init__(
+            f"Some marks are missing: {missing_marks_message(missing)} "
+            'Unmarked subjects are left out of averages and show as '
+            '"Not assessed" on report cards. Publish anyway, or ask the '
+            'teachers to finish and recompute first.'
+        )
+
+
+def student_results_published(*, student_id, term_id):
+    return TermResultSummary.objects.filter(
+        student_id=student_id, term_id=term_id, is_published=True,
+    ).exists()
+
+
+def class_results_published(*, class_level_id, arm_id, term_id):
+    student_ids = Enrollment.objects.filter(
+        class_level_id=class_level_id,
+        arm_id=arm_id,
+        term_id=term_id,
+        status=Enrollment.Status.ACTIVE,
+    ).values('student_id')
+    return TermResultSummary.objects.filter(
+        student_id__in=student_ids, term_id=term_id, is_published=True,
+    ).exists()
+
+
 def assert_actor_may_enter_score(*, request, student, assessment_component):
     """
     Admin: any score in the tenant (student must still be enrolled).
@@ -251,6 +290,13 @@ def assert_actor_may_enter_score(*, request, student, assessment_component):
                 )
             }
         )
+
+    # Published results are frozen for everyone, admins included, so a
+    # parent never sees numbers change silently (audit M-9).
+    if student_results_published(
+        student_id=student.pk, term_id=assessment_component.term_id,
+    ):
+        raise ValidationError(RESULTS_FROZEN_DETAIL)
 
     if membership.role == SchoolMembership.Role.ADMIN:
         return enrollment
@@ -415,6 +461,12 @@ def recompute_term_result(*, student, subject, term, class_level_id=None):
         term_id=term_id,
         class_level_id=class_level_id,
     )
+    is_assessed = Score.objects.filter(
+        student_id=student_id,
+        assessment_component__subject_id=subject_id,
+        assessment_component__class_level_id=class_level_id,
+        assessment_component__term_id=term_id,
+    ).exists()
     now = timezone.now()
     obj, _created = TermResult.objects.update_or_create(
         student_id=student_id,
@@ -423,9 +475,100 @@ def recompute_term_result(*, student, subject, term, class_level_id=None):
         defaults={
             'computed_score': computed_score,
             'computed_at': now,
+            'is_assessed': is_assessed,
         },
     )
     return obj
+
+
+def class_missing_marks(*, class_level, arm, term):
+    """
+    Scores not yet entered for one class arm and term, from the live scheme.
+
+    Returns ``{'missing_scores', 'students_affected', 'subjects': [...],
+    'by_student': {student_id: count}}``. Each subject entry has
+    ``subject``, ``subject_name``, ``missing_scores``, ``students_missing``
+    and ``unmarked`` (no student has any score in it). Used by the admin
+    Results page and as the publish gate.
+    """
+    class_level_id = _ids(class_level)
+    arm_id = _ids(arm)
+    term_id = _ids(term)
+    student_ids = list(
+        Enrollment.objects.filter(
+            class_level_id=class_level_id,
+            arm_id=arm_id,
+            term_id=term_id,
+            status=Enrollment.Status.ACTIVE,
+        ).values_list('student_id', flat=True)
+    )
+    components = list(
+        AssessmentComponent.objects.filter(
+            class_level_id=class_level_id, term_id=term_id,
+        ).select_related('subject')
+    )
+    scored = set(
+        Score.objects.filter(
+            student_id__in=student_ids,
+            assessment_component_id__in=[c.pk for c in components],
+        ).values_list('student_id', 'assessment_component_id')
+    )
+    by_subject = {}
+    by_student = {}
+    for component in components:
+        entry = by_subject.setdefault(
+            component.subject_id,
+            {
+                'subject': str(component.subject_id),
+                'subject_name': component.subject.name,
+                'missing_scores': 0,
+                '_students': set(),
+                '_scored': 0,
+            },
+        )
+        for student_id in student_ids:
+            if (student_id, component.pk) in scored:
+                entry['_scored'] += 1
+                continue
+            entry['missing_scores'] += 1
+            entry['_students'].add(student_id)
+            by_student[str(student_id)] = by_student.get(str(student_id), 0) + 1
+
+    subjects = []
+    for entry in sorted(by_subject.values(), key=lambda e: e['subject_name']):
+        if not entry['missing_scores']:
+            continue
+        subjects.append(
+            {
+                'subject': entry['subject'],
+                'subject_name': entry['subject_name'],
+                'missing_scores': entry['missing_scores'],
+                'students_missing': len(entry['_students']),
+                'unmarked': entry['_scored'] == 0,
+            }
+        )
+    return {
+        'missing_scores': sum(s['missing_scores'] for s in subjects),
+        'students_affected': len(by_student),
+        'subjects': subjects,
+        'by_student': by_student,
+    }
+
+
+def missing_marks_message(missing):
+    """One sentence for the admin, e.g. 'English has no marks; Maths is missing 3 scores.'"""
+    parts = []
+    for subject in missing['subjects']:
+        if subject['unmarked']:
+            parts.append(f"{subject['subject_name']} has no marks yet")
+        else:
+            n = subject['missing_scores']
+            parts.append(
+                f"{subject['subject_name']} is missing {n} score{'s' if n != 1 else ''} "
+                f"({subject['students_missing']} student{'s' if subject['students_missing'] != 1 else ''})"
+            )
+    return '; '.join(parts) + '.' if parts else ''
+
 
 
 def _competition_ranks(ordered_averages):
@@ -494,7 +637,9 @@ def recompute_class_term_summaries(*, class_level, arm, term):
             )
             subject_results_written += 1
 
-    # Build averages from freshly written TermResults (only subjects in scheme).
+    # Build averages from freshly written TermResults (only subjects in
+    # scheme). A subject with no marks at all is left out: counting it as 0
+    # reported an unmarked subject as a failed one.
     averages = []
     for enrollment in enrollments:
         student_id = enrollment.student_id
@@ -503,6 +648,7 @@ def recompute_class_term_summaries(*, class_level, arm, term):
                 student_id=student_id,
                 term_id=term_id,
                 subject_id__in=subject_ids,
+                is_assessed=True,
             ).values_list('computed_score', flat=True)
         )
         if results:
@@ -567,6 +713,11 @@ def assert_actor_may_recompute_class(*, request, class_level, arm, term):
     if membership is None:
         raise ValidationError('Active membership at this school is required.')
 
+    if class_results_published(
+        class_level_id=_ids(class_level), arm_id=_ids(arm), term_id=_ids(term),
+    ):
+        raise ValidationError(RESULTS_FROZEN_DETAIL)
+
     if membership.role == SchoolMembership.Role.ADMIN:
         return
 
@@ -575,18 +726,22 @@ def assert_actor_may_recompute_class(*, request, class_level, arm, term):
             'Only school admins or assigned teachers may recompute results.'
         )
 
-    from academics.models import ClassSubjectAssignment
+    from academics.models import ClassSubjectAssignment, ClassTeacherAssignment
 
-    has_any = ClassSubjectAssignment.objects.filter(
-        teacher_id=request.user.pk,
-        class_level_id=class_level.pk if hasattr(class_level, 'pk') else class_level,
-        arm_id=arm.pk if hasattr(arm, 'pk') else arm,
-        term_id=term.pk if hasattr(term, 'pk') else term,
-    ).exists()
-    if not has_any:
+    scope = {
+        'teacher_id': request.user.pk,
+        'class_level_id': _ids(class_level),
+        'arm_id': _ids(arm),
+        'term_id': _ids(term),
+    }
+    # Subject teachers of the class, and its form teacher (who needs results
+    # calculated before writing remarks).
+    if not (
+        ClassSubjectAssignment.objects.filter(**scope).exists()
+        or ClassTeacherAssignment.objects.filter(**scope).exists()
+    ):
         raise ValidationError(
-            'You are not assigned to teach any subject in this class/arm/term. '
-            'Ask a school admin to create a ClassSubjectAssignment.'
+            "You don't teach this class this term. Ask a school admin to assign you."
         )
 
 
@@ -639,15 +794,27 @@ def assert_actor_may_view_broadsheet(
         .values_list('subject_id', flat=True)
         .distinct()
     )
+    from academics.models import ClassTeacherAssignment
+
+    # The form teacher sees the whole class's broadsheet (read-only), so
+    # they can check every subject before writing remarks (item 11b).
+    if ClassTeacherAssignment.objects.filter(
+        teacher_id=request.user.pk,
+        class_level_id=class_level_id,
+        arm_id=arm_id,
+        term_id=term_id,
+    ).exists():
+        return membership, None
+
     if not assigned_subject_ids:
         raise ValidationError(
-            'You are not assigned to teach any subject in this class/arm/term. '
-            'Ask a school admin to create a ClassSubjectAssignment.'
+            "You don't teach any subject in this class this term. "
+            'Ask a school admin to assign you.'
         )
 
     if subject_id is not None and subject_id not in assigned_subject_ids:
         raise ValidationError(
-            'You are not assigned to teach this subject in this class/arm/term.'
+            "You don't teach this subject in this class this term."
         )
 
     return membership, assigned_subject_ids
@@ -767,9 +934,21 @@ def build_broadsheet(*, class_level, arm, term, subject_ids=None, subject=None):
             ) * Decimal(str(component.weight_percentage))
         return _quantize(total)
 
+    # Average and position come from the last Recompute, not live scores.
+    summaries = {
+        summary.student_id: summary
+        for summary in TermResultSummary.objects.filter(
+            student_id__in=student_ids, term_id=term_id,
+        ).only('student_id', 'overall_average', 'class_position', 'computed_at')
+    }
+    computed_at = max(
+        (summary.computed_at for summary in summaries.values()), default=None,
+    )
+
     rows = []
     for enrollment in enrollments:
         student = enrollment.student
+        summary = summaries.get(student.pk)
         cells = {}
         for component in components:
             key = f'comp_{component.pk}'
@@ -783,6 +962,12 @@ def build_broadsheet(*, class_level, arm, term, subject_ids=None, subject=None):
                 'student_name': f'{student.last_name}, {student.first_name}',
                 'admission_number': student.admission_number,
                 'cells': cells,
+                'overall_average': (
+                    str(summary.overall_average) if summary is not None else None
+                ),
+                'class_position': (
+                    summary.class_position if summary is not None else None
+                ),
             }
         )
 
@@ -805,10 +990,14 @@ def build_broadsheet(*, class_level, arm, term, subject_ids=None, subject=None):
         'columns': columns,
         'rows': rows,
         'student_count': len(rows),
+        'computed_at': computed_at.isoformat() if computed_at else None,
+        # Published results lock scores (item 11c): the grid shows read-only.
+        'is_published': class_results_published(
+            class_level_id=class_level_id, arm_id=arm_id, term_id=term_id,
+        ),
         'stale_hint': (
-            'Subject totals are live-weighted from current Scores '
-            '(raw/max × weight). Class ranks and TermResultSummary still '
-            'require POST /api/assessment/results/recompute/ after mark entry.'
+            'Subject totals update as marks are entered. Class positions and '
+            'averages only change when someone clicks Recompute.'
         ),
     }
 
@@ -829,9 +1018,9 @@ def assert_actor_may_view_student_term_results(*, request, student, term):
 
     if membership.role == SchoolMembership.Role.PARENT:
         if not parent_has_link_to_student(request.user, student.pk):
-            raise ValidationError(
-                'No verified link to this student. Redeem a school-issued linking code.'
-            )
+            # Same answer as a student that does not exist, so a parent
+            # cannot probe which student IDs are real (audit L-8).
+            raise ValidationError({'student': STUDENT_NOT_FOUND})
         return
 
     if membership.role != SchoolMembership.Role.TEACHER:
@@ -929,7 +1118,7 @@ def _queue_result_published_notifications(summary_ids):
                     )
 
 
-def publish_class_term_results(*, class_level, arm, term):
+def publish_class_term_results(*, class_level, arm, term, allow_missing_marks=False):
     """
     Publish every TermResultSummary for the active class arm in this term.
 
@@ -940,6 +1129,10 @@ def publish_class_term_results(*, class_level, arm, term):
 
     Students with no summary yet are counted and left alone — recompute
     first. An empty class, or a class with no summaries at all, is an error.
+
+    Scores still missing from the scheme block publishing unless
+    ``allow_missing_marks`` (the admin confirmed). The error carries the
+    breakdown under ``missing_marks``.
     """
     class_level_id = _ids(class_level)
     arm_id = _ids(arm)
@@ -958,6 +1151,10 @@ def publish_class_term_results(*, class_level, arm, term):
             'No active enrollments for this class, arm, and term.'
         )
 
+    missing = class_missing_marks(class_level=class_level_id, arm=arm_id, term=term_id)
+    if missing['missing_scores'] and not allow_missing_marks:
+        raise MissingMarksError(missing)
+
     now = timezone.now()
     with transaction.atomic():
         summaries = list(
@@ -967,8 +1164,7 @@ def publish_class_term_results(*, class_level, arm, term):
         )
         if not summaries:
             raise ValidationError(
-                'No TermResultSummary rows for this class. '
-                'Run POST /api/assessment/results/recompute/ before publishing.'
+                "Results for this class haven't been calculated yet. Click Recompute on the Broadsheet (teachers) or Results (admins) page first."
             )
         notify_ids = [row.pk for row in summaries if not row.is_published]
         for row in summaries:
@@ -1002,4 +1198,37 @@ def publish_class_term_results(*, class_level, arm, term):
         'students_without_summary': len(set(student_ids) - summarized_student_ids),
         'published_at': now,
         'summaries': fresh,
+    }
+
+
+def unpublish_class_term_results(*, class_level, arm, term):
+    """
+    Admin reopens a published class so scores can be corrected (audit M-9).
+
+    Parents stop seeing the results until the class is published again.
+    Publishing again notifies parents again, since the summaries are new
+    releases.
+    """
+    class_level_id = _ids(class_level)
+    arm_id = _ids(arm)
+    term_id = _ids(term)
+    student_ids = Enrollment.objects.filter(
+        class_level_id=class_level_id,
+        arm_id=arm_id,
+        term_id=term_id,
+        status=Enrollment.Status.ACTIVE,
+    ).values('student_id')
+    with transaction.atomic():
+        count = TermResultSummary.objects.filter(
+            student_id__in=student_ids, term_id=term_id, is_published=True,
+        ).update(is_published=False, published_at=None)
+    logger.info(
+        'Unpublished %s summaries for class_level=%s arm=%s term=%s',
+        count, class_level_id, arm_id, term_id,
+    )
+    return {
+        'class_level_id': class_level_id,
+        'arm_id': arm_id,
+        'term_id': term_id,
+        'unpublished_count': count,
     }

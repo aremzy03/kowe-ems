@@ -1,0 +1,30 @@
+meta {
+  name: 11 Parent Invite List
+  type: http
+  seq: 11
+  tags: [
+    onboarding
+  ]
+}
+
+get {
+  url: {{baseUrl}}/api/communications/parent-invites/
+  body: none
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.page_size: eq 25
+  res.body.results: isArray
+}
+
+docs {
+  One entry per message (batch), newest first. Filters: channel, status, arm, page.
+}

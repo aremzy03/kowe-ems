@@ -34,6 +34,7 @@ yarn-error.log*
 .env*
 !.env.local.example
 !**/.env.local.example
+!.env.production.example
 
 # vercel
 .vercel

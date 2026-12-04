@@ -1,18 +1,26 @@
 from django.contrib import admin
 
 from academics.models import (
+    ActivityLog,
     Arm,
+    BellPeriod,
+    BellSchedule,
+    CalendarEvent,
     ClassLevel,
     ClassSubjectAssignment,
     ClassTeacherAssignment,
+    DataExportLog,
     Enrollment,
     Guardian,
+    SchoolProfile,
     Session,
     Student,
     StudentGuardianLink,
     StudentLinkingCode,
     Subject,
+    SubjectPeriodTarget,
     Term,
+    TimetableSlot,
 )
 
 
@@ -164,3 +172,74 @@ class StudentLinkingCodeAdmin(admin.ModelAdmin):
     search_fields = ('code', 'student__admission_number')
     readonly_fields = ('id', 'created_at', 'used_at')
     raw_id_fields = ('student', 'used_by')
+
+
+@admin.register(SchoolProfile)
+class SchoolProfileAdmin(admin.ModelAdmin):
+    list_display = ('principal_name', 'phone', 'email', 'logo_updated_at', 'signature_updated_at')
+    exclude = ('logo', 'signature')
+    readonly_fields = ('id', 'logo_content_type', 'logo_updated_at', 'signature_content_type', 'signature_updated_at')
+
+
+@admin.register(CalendarEvent)
+class CalendarEventAdmin(admin.ModelAdmin):
+    list_display = ('title', 'kind', 'start_date', 'end_date', 'created_by', 'created_at')
+    list_filter = ('kind',)
+    search_fields = ('title', 'notes')
+    raw_id_fields = ('created_by',)
+    readonly_fields = ('id', 'created_at')
+    date_hierarchy = 'start_date'
+
+
+class _ReadOnlyLogAdmin(admin.ModelAdmin):
+    """Audit rows are written by the app; the admin only reads them."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ActivityLog)
+class ActivityLogAdmin(_ReadOnlyLogAdmin):
+    list_display = ('created_at', 'action', 'actor')
+    list_filter = ('action',)
+    search_fields = ('actor__email',)
+    raw_id_fields = ('actor',)
+
+
+@admin.register(DataExportLog)
+class DataExportLogAdmin(_ReadOnlyLogAdmin):
+    list_display = ('created_at', 'kind', 'actor', 'row_count')
+    list_filter = ('kind',)
+    search_fields = ('actor__email',)
+    raw_id_fields = ('actor',)
+
+
+class BellPeriodInline(admin.TabularInline):
+    model = BellPeriod
+    extra = 0
+
+
+@admin.register(BellSchedule)
+class BellScheduleAdmin(admin.ModelAdmin):
+    list_display = ('name',)
+    inlines = [BellPeriodInline]
+
+
+@admin.register(BellPeriod)
+class BellPeriodAdmin(admin.ModelAdmin):
+    list_display = ('schedule', 'label', 'start_time', 'end_time', 'kind')
+    list_filter = ('schedule', 'kind')
+
+
+@admin.register(TimetableSlot)
+class TimetableSlotAdmin(admin.ModelAdmin):
+    list_display = ('term', 'class_level', 'arm', 'weekday', 'period', 'subject')
+    list_filter = ('term', 'class_level')
+
+
+@admin.register(SubjectPeriodTarget)
+class SubjectPeriodTargetAdmin(admin.ModelAdmin):
+    list_display = ('class_level', 'subject', 'periods_per_week')

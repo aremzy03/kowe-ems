@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+  <style>
+    @page { size: A4 landscape; margin: 12mm 12mm 14mm 12mm;
+      @bottom-right { content: "Generated {{ generated_at|date:'j M Y' }}"; font-size: 7.5pt; color: #777; } }
+    body { font-family: DejaVu Sans, Helvetica, Arial, sans-serif; font-size: 9pt; color: #1a1a1a; }
+    .page { page-break-after: always; }
+    .page:last-child { page-break-after: auto; }
+    .header { display: table; width: 100%; border-bottom: 2px solid #222; padding-bottom: 6px; margin-bottom: 8px; }
+    .header > div { display: table-cell; vertical-align: middle; }
+    .logo { width: 56px; padding-right: 10px; }
+    .logo img { max-width: 50px; max-height: 50px; }
+    .school { font-size: 13pt; font-weight: bold; margin: 0; }
+    .sub { margin: 1px 0 0; font-size: 8pt; color: #555; }
+    .title { text-align: right; }
+    .title p { margin: 0; font-size: 13pt; font-weight: bold; }
+    .title span { font-size: 8.5pt; color: #444; }
+    table.grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    table.grid th, table.grid td { border: 1px solid #999; padding: 3px 4px; vertical-align: top; }
+    table.grid th { background: #efece6; font-size: 9pt; }
+    table.grid th.time { width: 82px; text-align: left; }
+    td.time { font-size: 8pt; color: #333; white-space: nowrap; }
+    td.time b { display: block; font-size: 9pt; color: #111; }
+    tr.break td { background: #f6f4f0; color: #666; text-align: center; font-size: 8pt; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px; }
+    tr.break td.time { text-align: left; text-transform: none; letter-spacing: 0; }
+    .subj { font-weight: bold; font-size: 9.5pt; }
+    .who { font-size: 7.5pt; color: #555; }
+    .lesson { border-bottom: 1px solid #ddd; padding: 3px 0; }
+    .lesson:last-child { border-bottom: none; }
+    .time-s { font-size: 7.5pt; color: #555; }
+    .empty { color: #aaa; font-size: 8pt; }
+    .note { font-size: 7.5pt; color: #666; margin-top: 4px; }
+  </style>
+</head>
+<body>
+{% for page in pages %}
+<div class="page">
+  <div class="header">
+    {% if logo_data_uri %}<div class="logo"><img src="{{ logo_data_uri }}" alt=""></div>{% endif %}
+    <div>
+      <p class="school">{{ school_name }}</p>
+      {% if school_motto %}<p class="sub">“{{ school_motto }}”</p>{% endif %}
+    </div>
+    <div class="title">
+      <p>{{ page.heading }}</p>
+      {% if page.kind == 'class' %}
+      <span>{{ page.grid.term.session }} · {{ page.grid.term.name }} term{% if page.grid.schedule %} · {{ page.grid.schedule.name }} bell times{% endif %}</span>
+      {% else %}
+      <span>{{ page.week.term.session }} · {{ page.week.term.name }} term · {{ page.week.total }} lessons a week</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if page.kind == 'class' %}
+  <table class="grid">
+    <thead><tr><th class="time">Time</th>{% for d in page.grid.days %}<th>{{ d.name }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for row in page.rows %}
+      {% if row.period.kind == 'break' %}
+      <tr class="break"><td class="time"><b>{{ row.period.label }}</b>{{ row.period.start }}–{{ row.period.end }}</td><td colspan="5">{{ row.period.label }}</td></tr>
+      {% else %}
+      <tr>
+        <td class="time"><b>{{ row.period.label }}</b>{{ row.period.start }}–{{ row.period.end }}</td>
+        {% for c in row.cells %}
+        <td>{% if c %}<div class="subj">{{ c.subject_name }}</div><div class="who">{{ c.teacher_name }}</div>{% endif %}</td>
+        {% endfor %}
+      </tr>
+      {% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <table class="grid">
+    <thead><tr>{% for d in page.week.days %}<th>{{ d.name }}</th>{% endfor %}</tr></thead>
+    <tbody><tr>
+      {% for lessons in page.by_day %}
+      <td>
+        {% for l in lessons %}
+        <div class="lesson"><span class="time-s">{{ l.start }}–{{ l.end }}</span><div class="subj">{{ l.class_name }}</div><div class="who">{{ l.subject_name }}</div></div>
+        {% empty %}<span class="empty">No lessons</span>{% endfor %}
+      </td>
+      {% endfor %}
+    </tr></tbody>
+  </table>
+  {% endif %}
+</div>
+{% endfor %}
+</body>
+</html>

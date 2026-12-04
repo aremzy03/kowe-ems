@@ -290,6 +290,14 @@ class TermResult(models.Model):
         ),
     )
     computed_at = models.DateTimeField(default=timezone.now)
+    is_assessed = models.BooleanField(
+        default=True,
+        help_text=(
+            'False when the student has no score in any component of this '
+            'subject. Unassessed subjects are left out of the term average '
+            'and shown as "Not assessed" instead of 0.'
+        ),
+    )
 
     class Meta:
         ordering = ['term', 'student', 'subject']
@@ -335,7 +343,10 @@ class TermResultSummary(models.Model):
     overall_average = models.DecimalField(
         max_digits=8,
         decimal_places=2,
-        help_text='Mean of this student\'s TermResult.computed_score values.',
+        help_text=(
+            'Mean of this student\'s assessed TermResult.computed_score '
+            'values (subjects with no marks at all are left out).'
+        ),
     )
     class_position = models.PositiveIntegerField(
         null=True,
@@ -378,3 +389,145 @@ class TermResultSummary(models.Model):
             f'{self.student} / {self.term}: avg={self.overall_average} '
             f'pos={pos}'
         )
+
+
+class MarksReady(models.Model):
+    """
+    A teacher's "marks are in" for one subject in one class arm and term
+    (item 11i). Tells the admin a subject is ready before recompute and
+    publish. Removing the row takes the flag back.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    subject = models.ForeignKey(
+        'academics.Subject', on_delete=models.CASCADE, related_name='+',
+    )
+    class_level = models.ForeignKey(
+        'academics.ClassLevel', on_delete=models.CASCADE, related_name='+',
+    )
+    arm = models.ForeignKey(
+        'academics.Arm', on_delete=models.CASCADE, related_name='+',
+    )
+    term = models.ForeignKey(
+        'academics.Term', on_delete=models.CASCADE, related_name='+',
+    )
+    marked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='+',
+    )
+    marked_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['subject', 'class_level', 'arm', 'term'],
+                name='marks_ready_unique_scope',
+            ),
+        ]
+
+    def __str__(self):
+        return f'Marks ready: {self.subject_id} {self.class_level_id}/{self.arm_id} {self.term_id}'
+
+
+class GradeBand(models.Model):
+    """
+    One band of the school's grading scale (item 12b): a subject total of
+    ``min_score`` or more earns ``grade`` (up to the next band's minimum).
+    No rows means the default WAEC-style A1–F9 scale.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    grade = models.CharField(max_length=4)
+    min_score = models.DecimalField(max_digits=5, decimal_places=2)
+    remark = models.CharField(max_length=40, blank=True, default='')
+
+    class Meta:
+        ordering = ['-min_score']
+        constraints = [
+            models.UniqueConstraint(fields=['min_score'], name='grade_band_unique_min'),
+            models.UniqueConstraint(fields=['grade'], name='grade_band_unique_grade'),
+        ]
+
+    def __str__(self):
+        return f'{self.grade} ≥ {self.min_score}'
+
+
+class TranscriptRequest(models.Model):
+    """
+    A parent's request for a child's transcript (item 13b). An admin issues
+    or declines it; issuing creates an ``IssuedTranscript``.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Waiting'
+        ISSUED = 'issued', 'Issued'
+        DECLINED = 'declined', 'Declined'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    student = models.ForeignKey(
+        'academics.Student', on_delete=models.CASCADE, related_name='transcript_requests',
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+',
+    )
+    purpose = models.CharField(max_length=200)
+    recipient = models.CharField(max_length=200, blank=True, default='')
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True,
+    )
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decline_reason = models.CharField(max_length=300, blank=True, default='')
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['student'],
+                condition=models.Q(status='pending'),
+                name='transcript_one_pending_per_student',
+            ),
+        ]
+
+    def __str__(self):
+        return f'Transcript request {self.student_id} ({self.status})'
+
+
+class IssuedTranscript(models.Model):
+    """
+    A transcript the school issued (item 13c). ``data`` is a frozen copy of
+    the transcript at issue time, so later mark or grading-scale changes do
+    not alter it; the PDF is rendered from it. ``code`` is checked on the
+    public verify page.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    request = models.OneToOneField(
+        TranscriptRequest, on_delete=models.SET_NULL, null=True, blank=True, related_name='issued',
+    )
+    student = models.ForeignKey(
+        'academics.Student', on_delete=models.CASCADE, related_name='issued_transcripts',
+    )
+    code = models.CharField(max_length=12, unique=True)
+    sessions_covered = models.CharField(max_length=60)
+    data = models.JSONField()
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+',
+    )
+    issued_at = models.DateTimeField(default=timezone.now, db_index=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    revoke_reason = models.CharField(max_length=300, blank=True, default='')
+
+    class Meta:
+        ordering = ['-issued_at']
+
+    def __str__(self):
+        return f'Transcript {self.code} for {self.student_id}'

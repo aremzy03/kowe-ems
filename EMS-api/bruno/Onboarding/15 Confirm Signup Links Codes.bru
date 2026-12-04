@@ -1,0 +1,40 @@
+meta {
+  name: 15 Confirm Signup Links Codes
+  type: http
+  seq: 15
+  tags: [
+    onboarding
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/memberships/parents/signup/confirm/
+  body: json
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "token": "{{codesSignupToken}}",
+    "password": "{{parentPassword}}"
+  }
+}
+
+assert {
+  res.status: eq 201
+  res.body.linked: isArray
+  res.body.not_linked: length 1
+  res.body.not_linked[0].code: eq ZZZZZZZZ
+  res.body.not_linked[0].reason: eq Invalid or already used linking code.
+}
+
+docs {
+  The account is created even when a code fails. linked is [{student_id, name}];
+  not_linked is [{code, reason}] with the same generic reason for any failure.
+}

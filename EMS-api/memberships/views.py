@@ -1,24 +1,42 @@
 """Staff directory, invite inbox, invite accept, and parent self-signup."""
 
-from django.db import connection
+from django.contrib.auth import get_user_model
+
+from django.conf import settings
+from django.db import connection, transaction
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from memberships.emails import send_staff_invite_email
-from memberships.models import SchoolMembership, StaffInvite
+from django.db.models import Exists, OuterRef
+from django_otp.plugins.otp_totp.models import TOTPDevice
+from rest_framework.decorators import action
+
+from accounts.passwords import revoke_refresh_tokens
+from accounts.throttles import AuthEndpointThrottle
+from memberships.audit import log_membership_action
+from memberships.emails import (
+    send_parent_signup_confirm_email,
+    send_parent_signup_existing_member_email,
+    send_staff_invite_email,
+)
+from memberships.models import MembershipAuditLog, SchoolMembership, StaffInvite
 from memberships.permissions import IsSchoolAdmin
 from memberships.serializers import (
     LAST_ADMIN_MESSAGE,
+    ParentSignupConfirmSerializer,
     ParentSignupSerializer,
     SchoolMembershipSerializer,
     StaffInviteAcceptSerializer,
     StaffInviteCreateSerializer,
     StaffInviteSerializer,
+    make_parent_signup_token,
     would_remove_last_active_admin,
 )
+
+User = get_user_model()
 
 
 def _query_bool(value):
@@ -56,12 +74,17 @@ class SchoolMembershipViewSet(
 
     serializer_class = SchoolMembershipSerializer
     permission_classes = [IsSchoolAdmin]
-    http_method_names = ['get', 'put', 'patch', 'delete', 'head', 'options']
+    # POST only reaches the reset-2fa action; there is no create.
+    http_method_names = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options']
     lookup_value_regex = r'[0-9a-f-]{36}'
     queryset = SchoolMembership.objects.select_related('user').all()
 
     def get_queryset(self):
-        qs = SchoolMembership.objects.select_related('user').all()
+        qs = SchoolMembership.objects.select_related('user').annotate(
+            has_two_factor=Exists(
+                TOTPDevice.objects.filter(user_id=OuterRef('user_id'), confirmed=True)
+            )
+        )
         role = self.request.query_params.get('role')
         if role:
             if role not in SchoolMembership.Role.values:
@@ -75,6 +98,77 @@ class SchoolMembershipViewSet(
             qs = qs.filter(is_active=is_active)
         return qs
 
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        before_role, before_active = instance.role, instance.is_active
+        response = super().update(request, *args, **kwargs)
+        instance.refresh_from_db()
+        if instance.role != before_role:
+            log_membership_action(
+                MembershipAuditLog.Action.ROLE_CHANGED,
+                actor=request.user,
+                membership=instance,
+                details={'before': before_role, 'after': instance.role},
+            )
+        if instance.is_active != before_active:
+            log_membership_action(
+                MembershipAuditLog.Action.REACTIVATED
+                if instance.is_active
+                else MembershipAuditLog.Action.DEACTIVATED,
+                actor=request.user,
+                membership=instance,
+                details={'role': instance.role},
+            )
+        return response
+
+    @action(detail=True, methods=['post'], url_path='reset-2fa')
+    def reset_two_factor(self, request, pk=None):
+        """
+        POST /api/memberships/members/{id}/reset-2fa/
+
+        Admin only. Deletes the member's authenticator devices so they set
+        up two-factor again at next sign-in, and signs them out everywhere.
+        Admins cannot reset their own (they re-enrol from their profile).
+        Devices live on the shared User, so this applies at every school
+        the person belongs to.
+        """
+        membership = self.get_object()
+        if membership.user_id == request.user.pk:
+            return Response(
+                {
+                    'detail': (
+                        'You cannot reset your own two-factor sign-in here. '
+                        'Use "Set up again" on your profile, or ask another admin.'
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if membership.role == SchoolMembership.Role.PARENT:
+            return Response(
+                {'detail': 'Two-factor reset is only for staff accounts.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        deleted, _ = TOTPDevice.objects.filter(user_id=membership.user_id).delete()
+        revoke_refresh_tokens(membership.user)
+        log_membership_action(
+            MembershipAuditLog.Action.TWO_FACTOR_RESET,
+            actor=request.user,
+            membership=membership,
+            details={'devices_removed': deleted, 'role': membership.role},
+        )
+        return Response(
+            {
+                'detail': (
+                    'Two-factor sign-in was reset. They will set it up again '
+                    'the next time they sign in.'
+                ),
+                'devices_removed': deleted,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    @transaction.atomic
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
         if would_remove_last_active_admin(instance, new_is_active=False):
@@ -82,8 +176,15 @@ class SchoolMembershipViewSet(
                 {'detail': LAST_ADMIN_MESSAGE},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        instance.is_active = False
-        instance.save(update_fields=['is_active'])
+        if instance.is_active:
+            instance.is_active = False
+            instance.save(update_fields=['is_active'])
+            log_membership_action(
+                MembershipAuditLog.Action.DEACTIVATED,
+                actor=request.user,
+                membership=instance,
+                details={'role': instance.role},
+            )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -147,11 +248,53 @@ class StaffInviteViewSet(
             school_name=school_name,
         )
 
+        log_membership_action(
+            MembershipAuditLog.Action.INVITE_SENT,
+            actor=request.user,
+            email=invite.email,
+            details={'role': invite.role, 'invite_id': str(invite.pk)},
+        )
         data = StaffInviteSerializer(invite).data
-        # Local/dev convenience: include the URL so console email can be
-        # correlated without scraping stdout. Harmless in production responses.
-        data['accept_url'] = accept_url
+        # The URL carries the single-use token. Only the invitee's inbox may
+        # see it, so the inviting admin gets it in DEBUG only (audit M-1).
+        if settings.DEBUG:
+            data['accept_url'] = accept_url
         return Response(data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'])
+    def resend(self, request, pk=None):
+        """Email a pending invite again with a fresh expiry; its classes are kept."""
+        from memberships.models import _default_invite_expires_at
+
+        invite = self.get_object()
+        if invite.status == StaffInvite.Status.ACCEPTED:
+            return Response(
+                {'detail': 'This invitation has already been accepted.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if invite.status == StaffInvite.Status.EXPIRED and StaffInvite.objects.filter(
+            email__iexact=invite.email, status=StaffInvite.Status.PENDING,
+        ).exclude(pk=invite.pk).exists():
+            return Response(
+                {'detail': 'A newer invitation for this email is pending. Resend that one.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        invite.status = StaffInvite.Status.PENDING
+        invite.expires_at = _default_invite_expires_at()
+        invite.save(update_fields=['status', 'expires_at'])
+        tenant = getattr(request, 'tenant', None)
+        school_name = getattr(tenant, 'school_name', None) or connection.schema_name
+        accept_url = send_staff_invite_email(request=request, invite=invite, school_name=school_name)
+        log_membership_action(
+            MembershipAuditLog.Action.INVITE_SENT,
+            actor=request.user,
+            email=invite.email,
+            details={'role': invite.role, 'invite_id': str(invite.pk), 'source': 'resend'},
+        )
+        data = StaffInviteSerializer(invite).data
+        if settings.DEBUG:
+            data['accept_url'] = accept_url
+        return Response(data)
 
     def destroy(self, request, *args, **kwargs):
         invite = self.get_object()
@@ -163,7 +306,104 @@ class StaffInviteViewSet(
             )
         invite.status = StaffInvite.Status.EXPIRED
         invite.save(update_fields=['status'])
+        log_membership_action(
+            MembershipAuditLog.Action.INVITE_REVOKED,
+            actor=request.user,
+            email=invite.email,
+            details={'role': invite.role, 'invite_id': str(invite.pk)},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class StaffImportView(APIView):
+    """
+    Bulk staff import — school admin.
+
+    GET   the CSV template.
+    POST  ``file`` (CSV/.xlsx) or ``text`` (rows pasted from a spreadsheet),
+          ``dry_run`` (default true), ``skip_invalid`` (default false).
+          The preview checks every row; applying invites new people (each
+          gets their own single-use link) and gives existing teachers their
+          classes for the current term. Rules in memberships/staff_import.py.
+    """
+
+    permission_classes = [IsSchoolAdmin]
+
+    def get(self, request):
+        from django.http import HttpResponse
+
+        from memberships.staff_import import template_csv
+
+        response = HttpResponse(template_csv(), content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="kowe-staff-template.csv"'
+        return response
+
+    def post(self, request):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        from memberships.staff_import import import_staff
+
+        upload = request.FILES.get('file')
+        text = (request.data.get('text') or '').strip()
+        if upload is not None:
+            data, file_name = upload.read(), getattr(upload, 'name', '')
+        elif text:
+            data, file_name = text.encode('utf-8'), ''
+        else:
+            return Response(
+                {'file': ['Choose a CSV or Excel (.xlsx) file, or paste the rows.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        def flag(name, default):
+            raw = str(request.data.get(name, '')).strip().lower()
+            return default if raw == '' else raw in ('1', 'true', 'yes', 'on')
+
+        try:
+            result = import_staff(
+                data=data,
+                actor=request.user,
+                dry_run=flag('dry_run', True),
+                skip_invalid=flag('skip_invalid', False),
+            )
+        except DjangoValidationError as exc:
+            detail = exc.message_dict if hasattr(exc, 'message_dict') else {'detail': exc.messages}
+            return Response(detail, status=status.HTTP_400_BAD_REQUEST)
+
+        invites = result.pop('_invites', [])
+        if result['applied']:
+            tenant = getattr(request, 'tenant', None)
+            school_name = getattr(tenant, 'school_name', None) or connection.schema_name
+            for invite in invites:
+                # One bad address must not stop the rest. A failed email is
+                # reported, and the invite can be sent again from the Staff page.
+                try:
+                    accept_url = send_staff_invite_email(request=request, invite=invite, school_name=school_name)
+                except Exception:  # noqa: BLE001 — any mail backend error
+                    result['email_failures'].append(invite.email)
+                    accept_url = None
+                log_membership_action(
+                    MembershipAuditLog.Action.INVITE_SENT,
+                    actor=request.user,
+                    email=invite.email,
+                    details={'role': invite.role, 'invite_id': str(invite.pk), 'source': 'import'},
+                )
+                entry = {'email': invite.email, 'id': str(invite.pk)}
+                # Same rule as a single invite: the link is the invitee's alone (audit M-1).
+                if settings.DEBUG and accept_url:
+                    entry['accept_url'] = accept_url
+                result['invites'].append(entry)
+            log_membership_action(
+                MembershipAuditLog.Action.STAFF_IMPORTED,
+                actor=request.user,
+                details={
+                    'file_name': file_name,
+                    'invited': result['totals']['invite'],
+                    'assigned': result['totals']['assign'],
+                    'skipped_rows': result['totals']['errors'],
+                },
+            )
+        return Response(result)
 
 
 class StaffInviteAcceptView(APIView):
@@ -177,6 +417,7 @@ class StaffInviteAcceptView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [AuthEndpointThrottle]
 
     def post(self, request, *args, **kwargs):
         serializer = StaffInviteAcceptSerializer(
@@ -207,19 +448,86 @@ class StaffInviteAcceptView(APIView):
         )
 
 
+_SIGNUP_SENT_DETAIL = (
+    'Check your email for a link to finish creating your parent account.'
+)
+
+
 class ParentSignupView(APIView):
     """
-    POST /api/memberships/parents/signup/
+    POST /api/memberships/parents/signup/  {email, first_name?, last_name?, codes?}
 
-    Public. Creates a shared User (if needed) and a parent SchoolMembership
-    for the current tenant. No student links until a linking code is redeemed.
+    ``codes`` (from an invite link) ride in the signed token and are
+    redeemed on confirm; an existing member gets a login link carrying them.
+
+    Public, throttled. Emails a confirmation link and returns 202 with the
+    same body whether or not the email already has an account, so the
+    endpoint neither creates unverified accounts nor reveals which emails
+    exist (audit C-1 / H-3). Finish with ``parents/signup/confirm/``.
     """
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [AuthEndpointThrottle]
 
     def post(self, request, *args, **kwargs):
         serializer = ParentSignupSerializer(
+            data=request.data,
+            context={'request': request},
+        )
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        email = data['email']
+        tenant = getattr(request, 'tenant', None)
+        school_name = getattr(tenant, 'school_name', None) or connection.schema_name
+
+        body = {'detail': _SIGNUP_SENT_DETAIL}
+        existing = User.objects.filter(email__iexact=email).first()
+        if existing is not None and SchoolMembership.objects.filter(
+            user=existing
+        ).exists():
+            send_parent_signup_existing_member_email(
+                request=request, email=existing.email, school_name=school_name,
+                codes=data.get('codes') or [],
+            )
+        elif existing is None or existing.is_active:
+            token = make_parent_signup_token(
+                email=existing.email if existing is not None else email,
+                schema_name=connection.schema_name,
+                first_name=data.get('first_name') or '',
+                last_name=data.get('last_name') or '',
+                codes=data.get('codes') or [],
+            )
+            confirm_url = send_parent_signup_confirm_email(
+                request=request,
+                email=existing.email if existing is not None else email,
+                token=token,
+                school_name=school_name,
+            )
+            # Local convenience for Bruno / console email, like accept_url.
+            # Never in production: it would reveal which emails exist.
+            if settings.DEBUG:
+                body['confirm_url'] = confirm_url
+        return Response(body, status=status.HTTP_202_ACCEPTED)
+
+
+class ParentSignupConfirmView(APIView):
+    """
+    POST /api/memberships/parents/signup/confirm/
+    {token, password?, first_name?, last_name?}
+
+    Public, throttled. ``password`` is required when the email has no
+    account yet. Creates the parent membership for this school, then
+    redeems any linking codes in the token. A bad code does not stop the
+    signup: it is listed in ``not_linked``.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [AuthEndpointThrottle]
+
+    def post(self, request, *args, **kwargs):
+        serializer = ParentSignupConfirmSerializer(
             data=request.data,
             context={'request': request},
         )
@@ -231,6 +539,8 @@ class ParentSignupView(APIView):
             {
                 'detail': 'Parent account created.',
                 'created_user': result['created_user'],
+                'linked': result['linked'],
+                'not_linked': result['not_linked'],
                 'membership': {
                     'id': str(membership.id),
                     'role': membership.role,

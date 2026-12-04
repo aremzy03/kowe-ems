@@ -42,6 +42,7 @@ sleep 65
 echo "Running Phase 1 parents + academics…"
 bru run \
   "Parents/01 Parent Signup.bru" \
+  "Parents/01b Confirm Parent Signup.bru" \
   "Parents/02 Parent Login.bru" \
   "Parents/03 My Students Before Redeem.bru" \
   "Academics" \
@@ -52,6 +53,19 @@ bru run \
   --sandbox=developer \
   --bail \
   "$@"
+
+echo "Submitting settlement account (pending approval)…"
+bru run \
+  "Finance/01 Submit Bank Details.bru" \
+  -r \
+  --env Local \
+  --sandbox=developer \
+  --bail \
+  "$@"
+
+echo "Approving settlement account as the platform (audit C-2)…"
+(cd "$REPO" && DJANGO_SETTINGS_MODULE="${DJANGO_SETTINGS_MODULE:-config.settings.local}" \
+  .venv/bin/python manage.py approve_payment_account --schema testacademy)
 
 echo "Running Phase 4 Finance folder (Paystack test bank 057 / 0000000000)…"
 bru run \

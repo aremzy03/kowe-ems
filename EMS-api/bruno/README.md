@@ -1,4 +1,4 @@
-# EMS API — Bruno collection (Phase 0–5)
+# EMS API — Bruno collection (Phase 0–5, Onboarding)
 
 Open this folder in Bruno (`File → Open Collection`) and select the **Local** environment.
 
@@ -45,6 +45,7 @@ This proves resolve → subaccount → initialize → verify → signed webhook 
 | `subaccountCode` / `parentInvoiceId` / `paymentReference` / `webhookRawBody` | Finance folder |
 | `invoiceEmailNotificationId` / `manualPaymentId` / `paymentEmailNotificationId` | Communications invoice + cash receipt |
 | `resultSummaryId` / `resultEmailNotificationId` / `resultWhatsappNotificationId` | Communications publish |
+| `parentInviteBatch` / `codesParentEmail` / `codesSignupToken` | Onboarding folder (send → resend, signup with codes → confirm) |
 | `resendTargetId` / `resendExpectStatus` | Communications failed-list → resend (`200` if this run has a failed row, otherwise `400`) |
 
 ## Run end-to-end (CLI)
@@ -117,6 +118,16 @@ That manual chain is Phases 1–4. It runs `Assessment/20` (parent PDF, which is
 
 `--sandbox=developer` is required so TOTP and Paystack HMAC scripts can use Node `crypto`.
 
+### Onboarding (setup checklist, class preset, parent invites)
+
+```bash
+cd bruno
+chmod +x scripts/run-onboarding.sh
+./scripts/run-onboarding.sh
+```
+
+Logs the admin in (`Auth/01`, `Auth/02`) and runs the `Onboarding` folder against an existing school such as `testacademy`. It can be run again: the class preset adds nothing the second time, and parent invite Send and slips accept 400 once every parent has been reached in the last 24 hours. No Celery worker, so invites stay `queued`.
+
 If Auth was just run, wait ~65s before Assessment/Attendance teacher login (shared 5/min throttle). Finance does not need that wait when run immediately after Phase 1 (no extra login).
 
 ## Folders
@@ -127,6 +138,7 @@ If Auth was just run, wait ~65s before Assessment/Attendance teacher login (shar
 - **Assessment** (Phase 2) — ClassSubjectAssignment → weighted CA scheme → teacher bulk scores → **identical retry idempotency** → recompute → broadsheet → remarks → report card PDF → RBAC negatives
 - **Attendance** (Phase 3) — set `Term.total_school_days` → ClassTeacherAssignment → teacher bulk attendance → **identical retry** (DailyAttendance + AttendanceAuditLog counts) → unassigned-class denial → register grid → term summaries (teacher / admin / parent linked + unlinked denied) → parent daily log → admin overview (date + term) → report card PDF with real attendance section
 - **Finance** (Phase 4) — Paystack test bank `057` / `0000000000` onboarding → fee structures → class invoice generate (idempotent re-run) → parent initialize (pending, not paid) → **unsigned + invalid HMAC rejected** → verify apply → **same `charge.success` POST twice** (no double-credit) → bursar cash on a second student → collection dashboard → parent invoice list (own child only)
+- **Onboarding** — setup checklist (six steps) → skip fees / refuse skipping the school year / undo → finish refused until every step is done or skipped → class preset (D11) then **the same preset again adds nothing** → parent invite summary → preview (one message per parent) → send (or 400 when everyone was messaged in the last 24 hours) → sent list → resend refused for a non-failed batch → code slips PDF → parent signup with `codes` → confirm returns `linked` / `not_linked` → malformed codes rejected
 - **Communications** (Phase 5) — class invoice generate → `invoice_generated` email log (no WhatsApp: linked guardian phone is blank) → bursar cash on that invoice → `payment_confirmed` email log → parent results and PDF blocked before publish, visible after → `result_published` email and WhatsApp logs → `status=failed` list → resend (re-queue when a failed row from this run exists, otherwise 400 on the still-queued invoice email)
 
 ## Notes

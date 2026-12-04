@@ -1,0 +1,14 @@
+{% extends "communications/email/base.html" %}
+{% block content %}
+<p style="margin:0 0 12px;">{% if greeting_name %}Hello {{ greeting_name }},{% else %}Hello,{% endif %}</p>
+{% if issued %}
+<p style="margin:0 0 12px;">The transcript you asked for, for <strong>{{ student_name }}</strong> ({{ purpose }}), is ready.</p>
+<p style="margin:0 0 16px;">It carries a code and QR that a university or employer can use to check it is genuine.</p>
+<a href="{{ portal_url }}" style="display:inline-block;background:#5B3DE8;color:#FBF6EC;text-decoration:none;padding:12px 18px;border-radius:8px;font-weight:700;">Download transcript</a>
+{% else %}
+<p style="margin:0 0 12px;">{{ school_name }} could not issue the transcript you asked for, for <strong>{{ student_name }}</strong> ({{ purpose }}).</p>
+<p style="margin:0 0 12px;"><strong>Reason:</strong> {{ decline_reason }}</p>
+<p style="margin:0 0 16px;">Contact the school if you have questions. You can send a new request from the parent portal.</p>
+<a href="{{ portal_url }}" style="display:inline-block;background:#5B3DE8;color:#FBF6EC;text-decoration:none;padding:12px 18px;border-radius:8px;font-weight:700;">Open the parent portal</a>
+{% endif %}
+{% endblock %}

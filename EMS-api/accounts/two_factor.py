@@ -31,10 +31,12 @@ from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 from memberships.models import SchoolMembership
 
 PRE_2FA_PURPOSE = 'pre_2fa'
+PLATFORM_ADMIN_ROLE = 'platform_admin'
 ROLES_REQUIRING_2FA = frozenset(
     {
         SchoolMembership.Role.ADMIN,
         SchoolMembership.Role.BURSAR,
+        PLATFORM_ADMIN_ROLE,
     }
 )
 
@@ -148,6 +150,59 @@ def resolve_login_membership(user):
         .select_related('user')
         .first()
     )
+
+
+def resolve_login_role(user):
+    """
+    ``(membership, role)`` for a password-authenticated user here.
+
+    School schema: the active SchoolMembership and its role. Public schema:
+    ``(None, 'platform_admin')`` for platform operators. Otherwise
+    ``(None, None)`` — the user may not log in on this schema.
+    """
+    membership = resolve_login_membership(user)
+    if membership is not None:
+        return membership, membership.role
+    if (
+        getattr(user, 'is_platform_admin', False)
+        and connection.schema_name == get_public_schema_name()
+    ):
+        return None, PLATFORM_ADMIN_ROLE
+    return None, None
+
+
+def create_reenroll_totp_device(user) -> TOTPDevice:
+    """
+    Pending device for a user who already has a confirmed one. The confirmed
+    device keeps working until the new one is confirmed (see
+    ``confirm_reenroll_totp_device``), so an abandoned re-setup never locks
+    anyone out. Callers must have checked the password and current code.
+    """
+    TOTPDevice.objects.filter(user_id=user.pk, confirmed=False).delete()
+    name = getattr(settings, 'TOTP_DEVICE_NAME', 'default')
+    return TOTPDevice.objects.create(user=user, name=name, confirmed=False)
+
+
+def confirm_reenroll_totp_device(user, code: str) -> bool:
+    """Confirm the pending device with ``code`` and drop the old ones."""
+    device = get_pending_totp_device(user)
+    if device is None or not device.verify_token((code or '').strip()):
+        return False
+    TOTPDevice.objects.filter(user_id=user.pk, confirmed=True).delete()
+    device.confirmed = True
+    device.save(update_fields=['confirmed'])
+    return True
+
+
+def two_factor_status(user, role) -> dict:
+    device = get_confirmed_totp_device(user)
+    return {
+        'enrolled': device is not None,
+        'enrolled_at': device.created_at if device is not None else None,
+        'last_used_at': device.last_used_at if device is not None else None,
+        'applies_to_role': role in ROLES_REQUIRING_2FA,
+        'enforced': role_requires_2fa(role),
+    }
 
 
 def create_unconfirmed_totp_device(user) -> TOTPDevice:

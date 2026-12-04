@@ -17,7 +17,7 @@ from django_tenants.test.cases import TenantTestCase
 from django_tenants.utils import get_public_schema_name
 from rest_framework import status
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import AccessToken
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from memberships.models import SchoolMembership
 from platform_admin.middleware import HeaderTenantMiddleware
@@ -140,7 +140,7 @@ class HeaderTenantResolutionTests(TenantTestCase):
         connection.set_tenant(self.tenant)
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_jwt_takes_precedence_over_malformed_header(self):
+    def test_unknown_header_is_rejected_even_with_jwt(self):
         access = self._access_for(self.teacher)
         response = self.api.get(
             ME_MEMBERSHIP_PROBE,
@@ -148,7 +148,50 @@ class HeaderTenantResolutionTests(TenantTestCase):
             HTTP_X_TENANT_SLUG='bogus-unknown-tenant',
         )
         connection.set_tenant(self.tenant)
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_jwt_matching_header_is_accepted(self):
+        access = self._access_for(self.teacher)
+        response = self.api.get(
+            ME_MEMBERSHIP_PROBE,
+            HTTP_AUTHORIZATION=f'Bearer {access}',
+            HTTP_X_TENANT_SLUG=self.tenant.schema_name,
+        )
+        connection.set_tenant(self.tenant)
+        self.assertNotEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_jwt_for_other_school_than_header_is_401(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        access = self._access_for(self.teacher)
+        other = SimpleNamespace(schema_name='otherschool', is_active=True)
+        middleware = HeaderTenantMiddleware(lambda request: HttpResponse('ok'))
+        request = RequestFactory().get(
+            ME_MEMBERSHIP_PROBE,
+            HTTP_AUTHORIZATION=f'Bearer {access}',
+            HTTP_X_TENANT_SLUG='otherschool',
+        )
+        with mock.patch(
+            'platform_admin.middleware.resolve_tenant_from_slug',
+            return_value=other,
+        ):
+            response = middleware(request)
+        connection.set_tenant(self.tenant)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_login_ignores_stale_refresh_cookie(self):
+        refresh = RefreshToken.for_user(self.teacher)
+        refresh['tenant_schema'] = 'some_other_school'
+        self.api.cookies['refresh_token'] = str(refresh)
+        response = self.api.post(
+            LOGIN_URL,
+            {'email': 'teacher-res@example.com', 'password': 'pass12345'},
+            format='json',
+            HTTP_X_TENANT_SLUG=self.tenant.schema_name,
+        )
+        connection.set_tenant(self.tenant)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
 
     def test_host_header_does_not_select_tenant(self):
         response = self.api.get(
@@ -175,20 +218,35 @@ class HeaderTenantResolutionTests(TenantTestCase):
         self.assertIn('3000', origin)
 
     def test_parent_signup_uses_x_tenant_slug(self):
+        from django.core import mail
+
         set_tenant_slug(self.api, self.tenant)
         response = self.api.post(
             PARENT_SIGNUP_URL,
             {
                 'email': 'parent-res@example.com',
-                'password': 'ParentPass123!',
                 'first_name': 'Pat',
                 'last_name': 'Ent',
             },
             format='json',
         )
         connection.set_tenant(self.tenant)
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
-        self.assertEqual(response.data['membership']['role'], 'parent')
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED, response.data)
+        self.assertEqual(len(mail.outbox), 1)
+        link = next(
+            line for line in mail.outbox[0].body.splitlines() if 'token=' in line
+        )
+        self.assertIn(tenant_slug_for(self.tenant), link)
+        token = link.split('token=', 1)[1].strip()
+
+        confirmed = self.api.post(
+            PARENT_SIGNUP_URL + 'confirm/',
+            {'token': token, 'password': 'ParentPass123!'},
+            format='json',
+        )
+        connection.set_tenant(self.tenant)
+        self.assertEqual(confirmed.status_code, status.HTTP_201_CREATED, confirmed.data)
+        self.assertEqual(confirmed.data['membership']['role'], 'parent')
         self.assertTrue(
             SchoolMembership.objects.filter(
                 user__email='parent-res@example.com',

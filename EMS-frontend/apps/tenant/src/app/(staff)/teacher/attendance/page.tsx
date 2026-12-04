@@ -22,6 +22,7 @@ import { Toast } from "@/components/ui/client";
 import {
   academicsApi,
   type ClassTeacherAssignment,
+  type Term,
 } from "@/lib/api/academics";
 import {
   attendanceApi,
@@ -40,6 +41,173 @@ const STATUS_OPTIONS: { value: AttendanceStatus; label: string }[] = [
 ];
 
 type RowMark = { status: AttendanceStatus | ""; remarks: string };
+
+/** Sticky first column so names stay put while the row scrolls (item 11h). */
+const STICKY = "sticky left-0 z-10 bg-paper-card";
+
+const STATUS_LETTER: Record<string, { letter: string; className: string }> = {
+  present: { letter: "P", className: "text-ink/55" },
+  absent: { letter: "A", className: "bg-wash-danger font-semibold text-danger" },
+  late: { letter: "L", className: "bg-wash-warning font-semibold" },
+  excused: { letter: "E", className: "bg-wash-info" },
+};
+
+function prettyDate(iso: string): string {
+  return new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+/** Months (YYYY-MM) from the term start up to the last open day. */
+function termMonths(start: string, end: string): string[] {
+  const out: string[] = [];
+  let [y, m] = start.slice(0, 7).split("-").map(Number);
+  const last = end.slice(0, 7);
+  for (let i = 0; i < 24; i += 1) {
+    const key = `${y}-${String(m).padStart(2, "0")}`;
+    out.push(key);
+    if (key >= last) break;
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+  }
+  return out;
+}
+
+function monthLabel(key: string): string {
+  return new Date(`${key}-01T12:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+}
+
+/**
+ * One month of the register at a glance: who is often absent or late
+ * (item 11i). Read-only; the daily register is where marks are saved.
+ */
+function MonthHistory({ assignment, term, lastDay }: { assignment: ClassTeacherAssignment; term: Term; lastDay: string }) {
+  const months = useMemo(
+    () => (term.start_date ? termMonths(term.start_date, lastDay) : []),
+    [term.start_date, lastDay],
+  );
+  const [month, setMonth] = useState(months[months.length - 1] ?? "");
+  const register = useQuery({
+    queryKey: ["attendance", "register", assignment.class_level, assignment.arm, assignment.term, "month", month],
+    queryFn: () =>
+      attendanceApi.register({
+        class_level: assignment.class_level,
+        arm: assignment.arm,
+        term: assignment.term,
+        month,
+      }),
+    enabled: Boolean(month),
+  });
+  const dates = (register.data?.dates ?? []).filter((d) => d <= lastDay);
+  const grid = register.data?.grid ?? [];
+  const rows = grid.map((row) => {
+    const byDate = new Map(row.cells.map((c) => [c.date, c]));
+    let absent = 0;
+    let late = 0;
+    let marked = 0;
+    for (const d of dates) {
+      const status = byDate.get(d)?.status;
+      if (status) marked += 1;
+      if (status === "absent") absent += 1;
+      if (status === "late") late += 1;
+    }
+    return { row, byDate, absent, late, marked };
+  });
+  const flagged = rows.filter((r) => r.absent >= 3 || r.late >= 3).length;
+
+  return (
+    <Card>
+      <CardBody className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="max-w-xs">
+            <Label htmlFor="attendance-month">Month</Label>
+            <Select id="attendance-month" value={month} onChange={(e) => setMonth(e.target.value)}>
+              {months.map((m) => (
+                <option key={m} value={m}>
+                  {monthLabel(m)}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <p className="text-sm text-ink/70">
+            {flagged > 0
+              ? `${flagged} ${flagged === 1 ? "student was" : "students were"} absent or late 3+ times this month.`
+              : "No student was absent or late 3 or more times this month."}
+          </p>
+        </div>
+      </CardBody>
+      {register.isLoading ? (
+        <CardBody>
+          <p className="text-sm text-ink/70">Loading…</p>
+        </CardBody>
+      ) : register.isError ? (
+        <CardBody>
+          <p role="alert" className="text-sm text-danger">
+            {formatApiError(register.error, "Could not load this month.")}
+          </p>
+        </CardBody>
+      ) : dates.length === 0 ? (
+        <CardBody>
+          <p className="text-sm text-ink/70">No school days in this month yet.</p>
+        </CardBody>
+      ) : (
+        <CardBody className="p-0">
+          <Table bare>
+            <THead>
+              <TR>
+                <TH className={`${STICKY} bg-kraft`}>Student</TH>
+                <TH className="text-right">Absent</TH>
+                <TH className="text-right">Late</TH>
+                {dates.map((d) => (
+                  <TH key={d} className="px-1 text-center text-xs font-normal" title={prettyDate(d)}>
+                    {Number(d.slice(8))}
+                  </TH>
+                ))}
+              </TR>
+            </THead>
+            <TBody>
+              {rows.map(({ row, byDate, absent, late }) => (
+                <TR key={row.student.id}>
+                  <TD className={`${STICKY} min-w-40 whitespace-nowrap`}>
+                    {row.student.name}
+                    {absent >= 3 || late >= 3 ? (
+                      <span className="ml-2 text-xs font-semibold text-accent-2-ink">Check in</span>
+                    ) : null}
+                  </TD>
+                  <TD className={`text-right ${absent >= 3 ? "font-semibold text-danger" : ""}`}>{absent}</TD>
+                  <TD className={`text-right ${late >= 3 ? "font-semibold" : ""}`}>{late}</TD>
+                  {dates.map((d) => {
+                    const cell = byDate.get(d);
+                    const look = cell?.status ? STATUS_LETTER[cell.status] : undefined;
+                    return (
+                      <TD
+                        key={d}
+                        className={`px-1 text-center text-xs ${look?.className ?? "text-ink/30"}`}
+                        title={`${prettyDate(d)}: ${cell?.status ?? "not marked"}${cell?.remarks ? ` (${cell.remarks})` : ""}`}
+                        style={{ fontFamily: "var(--font-mono)" }}
+                      >
+                        {look?.letter ?? "·"}
+                      </TD>
+                    );
+                  })}
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+          <p className="px-4 py-3 text-xs text-ink/60">
+            P present · A absent · L late · E excused · dot not marked. Weekends and closed days are left out.
+          </p>
+        </CardBody>
+      )}
+    </Card>
+  );
+}
 
 function todayIso(): string {
   const now = new Date();
@@ -189,7 +357,8 @@ function RegisterGrid({
     });
   }
 
-  const ready = register.isSuccess && students.length > 0;
+  const closedDay = register.data?.closed_days?.find((d) => d.date === date);
+  const ready = register.isSuccess && students.length > 0 && !closedDay;
 
   return (
     <>
@@ -211,6 +380,13 @@ function RegisterGrid({
                 {formatApiError(register.error, "Could not load the register.")}
               </p>
             </CardBody>
+          ) : closedDay ? (
+            <CardBody>
+              <p className="rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-warning px-3 py-2 text-sm font-medium">
+                School is closed on this day ({closedDay.title}). Attendance
+                isn&apos;t taken on closed days. Choose another date.
+              </p>
+            </CardBody>
           ) : students.length === 0 ? (
             <CardBody>
               <p className="text-sm text-ink/80">
@@ -225,10 +401,10 @@ function RegisterGrid({
                   here are still stored.
                 </p>
               ) : null}
-              <Table>
+              <Table bare>
                 <THead>
                   <TR>
-                    <TH>Student</TH>
+                    <TH className={`${STICKY} bg-kraft`}>Student</TH>
                     <TH>Status</TH>
                     <TH>Remarks</TH>
                   </TR>
@@ -238,7 +414,7 @@ function RegisterGrid({
                     const mark = marks[student.id] ?? { status: "", remarks: "" };
                     return (
                       <TR key={student.id}>
-                        <TD className="min-w-40">
+                        <TD className={`${STICKY} min-w-40`}>
                           <span className="block">{student.name}</span>
                           {student.admission_number ? (
                             <span
@@ -338,10 +514,31 @@ export default function TeacherAttendancePage() {
     queryKey: ["academics", "my-classes"],
     queryFn: () => academicsApi.myClasses(),
   });
-  const list = classes.data ?? [];
+  const terms = useQuery({
+    queryKey: ["academics", "terms"],
+    queryFn: () => academicsApi.terms.list(),
+  });
+  // Newest term first, so the current form class is the default.
+  const list = useMemo(() => [...(classes.data ?? [])].reverse(), [classes.data]);
   const [classId, setClassId] = useState("");
-  const [date, setDate] = useState(todayIso);
+  const [picked, setPicked] = useState("");
+  const [view, setView] = useState<"day" | "month">("day");
   const selected = list.find((item) => item.id === classId) ?? list[0];
+  const term = terms.data?.find((t) => t.id === selected?.term);
+
+  // The register can be taken from the first day of term up to today, and
+  // not after the term ends (item 11d; the API refuses future dates too).
+  const today = todayIso();
+  const minDate = term?.start_date ?? "";
+  const maxDate = term?.end_date && term.end_date < today ? term.end_date : today;
+  const notStarted = Boolean(minDate && minDate > today);
+  const clamp = (value: string) => {
+    if (!value) return value;
+    if (minDate && value < minDate) return minDate;
+    if (maxDate && value > maxDate) return maxDate;
+    return value;
+  };
+  const date = clamp(picked || today);
 
   return (
     <div className="space-y-6">
@@ -372,7 +569,10 @@ export default function TeacherAttendancePage() {
                 <Select
                   id="attendance-class"
                   value={selected.id}
-                  onChange={(event) => setClassId(event.target.value)}
+                  onChange={(event) => {
+                    setClassId(event.target.value);
+                    setPicked("");
+                  }}
                 >
                   {list.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -381,18 +581,50 @@ export default function TeacherAttendancePage() {
                   ))}
                 </Select>
               </div>
-              <div>
-                <Label htmlFor="attendance-date">Date</Label>
-                <Input
-                  id="attendance-date"
-                  type="date"
-                  value={date}
-                  onChange={(event) => setDate(event.target.value)}
-                />
-              </div>
+              {view === "day" && !notStarted ? (
+                <div>
+                  <Label htmlFor="attendance-date">Date</Label>
+                  <Input
+                    id="attendance-date"
+                    type="date"
+                    value={date}
+                    min={minDate || undefined}
+                    max={maxDate}
+                    onChange={(event) => setPicked(clamp(event.target.value))}
+                  />
+                </div>
+              ) : null}
             </CardBody>
           </Card>
-          {date ? (
+
+          <div className="flex gap-2" role="group" aria-label="Register view">
+            <Button
+              size="sm"
+              variant={view === "day" ? "primary" : "ghost"}
+              aria-pressed={view === "day"}
+              onClick={() => setView("day")}
+            >
+              Daily register
+            </Button>
+            <Button
+              size="sm"
+              variant={view === "month" ? "primary" : "ghost"}
+              aria-pressed={view === "month"}
+              onClick={() => setView("month")}
+              disabled={notStarted || !term}
+            >
+              Month view
+            </Button>
+          </div>
+
+          {notStarted ? (
+            <EmptyState
+              headline="Term hasn't started"
+              body={`${selected.term_name ?? "This term"} starts on ${prettyDate(minDate)}. The register opens then.`}
+            />
+          ) : view === "month" && term ? (
+            <MonthHistory key={selected.id} assignment={selected} term={term} lastDay={maxDate} />
+          ) : date ? (
             <RegisterGrid
               key={`${selected.id}:${date}`}
               assignment={selected}

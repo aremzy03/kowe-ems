@@ -93,6 +93,8 @@ class WebhookLog(models.Model):
         IGNORED_EVENT = 'ignored_event', 'Ignored event'
         UNKNOWN_SUBACCOUNT = 'unknown_subaccount', 'Unknown subaccount'
         MISSING_REFERENCE = 'missing_reference', 'Missing reference'
+        UNKNOWN_REFERENCE = 'unknown_reference', 'Unknown reference'
+        REJECTED = 'rejected', 'Rejected after verify'
         APPLIED = 'applied', 'Applied'
         ERROR = 'error', 'Error'
 
@@ -152,6 +154,13 @@ class PlatformTransactionLog(models.Model):
     gross_amount = models.DecimalField(max_digits=12, decimal_places=2)
     commission_amount = models.DecimalField(max_digits=12, decimal_places=2)
     net_to_school = models.DecimalField(max_digits=12, decimal_places=2)
+    is_estimated = models.BooleanField(
+        default=True,
+        help_text=(
+            'True when commission was computed from the stored percentage; '
+            'False when taken from Paystack\'s reported split (audit L-5).'
+        ),
+    )
     timestamp = models.DateTimeField(db_index=True)
 
     class Meta:
@@ -184,6 +193,7 @@ class PlatformTransactionLog(models.Model):
         commission_amount,
         net_to_school,
         timestamp,
+        is_estimated=True,
     ):
         """
         Insert-or-ignore in the public schema.
@@ -199,6 +209,7 @@ class PlatformTransactionLog(models.Model):
             'gross_amount': gross_amount,
             'commission_amount': commission_amount,
             'net_to_school': net_to_school,
+            'is_estimated': is_estimated,
             'timestamp': timestamp or dj_tz.now(),
         }
         with schema_context(get_public_schema_name()):
@@ -210,3 +221,63 @@ class PlatformTransactionLog(models.Model):
                 return obj
             except IntegrityError:
                 return cls.objects.get(payment_reference=payment_reference)
+
+
+class PlatformAuditLog(models.Model):
+    """
+    Public-schema record of operator actions on schools.
+
+    Keeps a snapshot of the school name and schema so entries survive the
+    school being deleted (``tenant`` is then null).
+    """
+
+    class Action(models.TextChoices):
+        PROVISIONED = 'provisioned', 'School created'
+        RENAMED = 'renamed', 'School renamed'
+        DEACTIVATED = 'deactivated', 'School deactivated'
+        REACTIVATED = 'reactivated', 'School reactivated'
+        ADMIN_INVITED = 'admin_invited', 'Admin invited'
+        ADDRESS_CHANGED = 'address_changed', 'Web address changed'
+        DELETED = 'deleted', 'School deleted'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    action = models.CharField(max_length=32, choices=Action.choices, db_index=True)
+    tenant = models.ForeignKey(
+        Tenant,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='audit_entries',
+    )
+    school_name = models.CharField(max_length=255)
+    schema_name = models.CharField(max_length=63)
+    actor = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='platform_audit_entries',
+    )
+    actor_email = models.EmailField(blank=True)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.action} {self.schema_name} by {self.actor_email or "-"}'
+
+    @classmethod
+    def record(cls, action, *, tenant, actor=None, **details):
+        """Insert in the public schema regardless of the current search_path."""
+        with schema_context(get_public_schema_name()):
+            return cls.objects.create(
+                action=action,
+                tenant_id=tenant.pk if tenant is not None else None,
+                school_name=getattr(tenant, 'school_name', '') or details.pop('school_name', ''),
+                schema_name=getattr(tenant, 'schema_name', '') or details.pop('schema_name', ''),
+                actor=actor,
+                actor_email=getattr(actor, 'email', '') or '',
+                details={k: (str(v) if v is not None else None) for k, v in details.items()},
+            )

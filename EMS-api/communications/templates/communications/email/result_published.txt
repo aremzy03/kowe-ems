@@ -4,3 +4,7 @@ Results for {{ student_name }} for {{ term_label }} at {{ school_name }} are now
 
 Sign in to the parent portal to view the full report:
 {{ portal_url }}
+
+{% if school_contact_line %}
+{{ school_name }} · {{ school_contact_line }}
+{% endif %}

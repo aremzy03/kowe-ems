@@ -19,6 +19,34 @@ export type ApiError = {
   detail?: string;
 };
 
+function capitalize(text: string): string {
+  return text ? text[0].toUpperCase() + text.slice(1) : text;
+}
+
+/**
+ * One readable sentence for a DRF field error. The field name is added in
+ * words ("Date of birth: …") unless the message already names it.
+ */
+export function describeFieldError(field: string, message: string): string {
+  const label = field.replace(/_/g, " ").trim();
+  if (!label || /^\d+$/.test(label) || label === "non field errors") return capitalize(message);
+  if (message.toLowerCase().includes(label.toLowerCase())) return capitalize(message);
+  return `${capitalize(label)}: ${message}`;
+}
+
+/** First readable message in a DRF error body: field errors included. */
+export function summarizeDrfBody(data: unknown): string | undefined {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
+  const obj = data as Record<string, unknown>;
+  if (typeof obj.detail === "string") return obj.detail;
+  const lines: string[] = [];
+  for (const [key, value] of Object.entries(obj)) {
+    const first = Array.isArray(value) ? value[0] : value;
+    if (typeof first === "string" && first) lines.push(describeFieldError(key, first));
+  }
+  return lines.length ? lines.join(" ") : undefined;
+}
+
 export class ApiRequestError extends Error {
   status: number;
   data: unknown;
@@ -32,7 +60,7 @@ export class ApiRequestError extends Error {
       typeof (error.data as { detail: unknown }).detail === "string"
         ? (error.data as { detail: string }).detail
         : error.detail;
-    super(detail ?? `API error ${error.status}`);
+    super(detail ?? summarizeDrfBody(error.data) ?? `API error ${error.status}`);
     this.name = "ApiRequestError";
     this.status = error.status;
     this.data = error.data;
@@ -191,7 +219,9 @@ export async function apiFetch<T = unknown>(
     method !== "GET" ||
     auth;
 
-  if (body !== undefined) {
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+  // FormData (file uploads): the browser sets multipart + boundary itself.
+  if (body !== undefined && !isFormData) {
     headers["Content-Type"] = headers["Content-Type"] ?? "application/json";
   }
 
@@ -216,9 +246,11 @@ export async function apiFetch<T = unknown>(
     body:
       body === undefined
         ? undefined
-        : typeof body === "string"
-          ? body
-          : JSON.stringify(body),
+        : isFormData
+          ? (body as FormData)
+          : typeof body === "string"
+            ? body
+            : JSON.stringify(body),
     signal,
   });
 

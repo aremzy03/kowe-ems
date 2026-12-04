@@ -3,9 +3,13 @@ from django.contrib import admin
 from assessment.models import (
     AssessmentComponent,
     AuditLog,
+    GradeBand,
+    IssuedTranscript,
+    MarksReady,
     Score,
     TermResult,
     TermResultSummary,
+    TranscriptRequest,
 )
 
 
@@ -117,3 +121,31 @@ class TermResultSummaryAdmin(admin.ModelAdmin):
     )
     readonly_fields = ('id', 'computed_at', 'is_published', 'published_at')
     raw_id_fields = ('student', 'term')
+
+
+@admin.register(MarksReady)
+class MarksReadyAdmin(admin.ModelAdmin):
+    list_display = ('subject', 'class_level', 'arm', 'term', 'marked_by', 'marked_at')
+    list_filter = ('term', 'class_level')
+    readonly_fields = ('id',)
+    raw_id_fields = ('subject', 'class_level', 'arm', 'term', 'marked_by')
+
+
+@admin.register(GradeBand)
+class GradeBandAdmin(admin.ModelAdmin):
+    list_display = ('grade', 'min_score', 'remark')
+    readonly_fields = ('id',)
+
+
+@admin.register(TranscriptRequest)
+class TranscriptRequestAdmin(admin.ModelAdmin):
+    list_display = ('student', 'purpose', 'status', 'created_at', 'decided_at')
+    list_filter = ('status',)
+    readonly_fields = ('id', 'created_at')
+
+
+@admin.register(IssuedTranscript)
+class IssuedTranscriptAdmin(admin.ModelAdmin):
+    list_display = ('code', 'student', 'sessions_covered', 'issued_at', 'revoked_at')
+    search_fields = ('code', 'student__admission_number', 'student__last_name')
+    readonly_fields = ('id', 'code', 'data', 'issued_at')

@@ -1,0 +1,38 @@
+meta {
+  name: 07 Class Preset Again Adds Nothing
+  type: http
+  seq: 7
+  tags: [
+    onboarding
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/academics/class-levels/preset/
+  body: json
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Content-Type: application/json
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "groups": ["jss", "ss"],
+    "arms": ["A"]
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.created_levels: length 0
+  res.body.created_arms: length 0
+}
+
+docs {
+  Running the preset twice is harmless.
+}

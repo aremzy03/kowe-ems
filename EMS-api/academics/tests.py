@@ -137,7 +137,7 @@ class GuardianLinkAndCodeTests(TenantTestCase):
 
         listed = self._as(self.admin).get(GUARDIANS_URL)
         self.assertEqual(listed.status_code, status.HTTP_200_OK, listed.data)
-        self.assertEqual(len(listed.data), 1)
+        self.assertEqual(len(listed.data['results']), 1)
 
         patched = self._as(self.admin).patch(
             f'{GUARDIANS_URL}{guardian_id}/',
@@ -200,10 +200,10 @@ class GuardianLinkAndCodeTests(TenantTestCase):
 
         filtered = self._as(self.admin).get(LINKS_URL, {'student': str(student_a.pk)})
         self.assertEqual(filtered.status_code, status.HTTP_200_OK, filtered.data)
-        self.assertEqual(len(filtered.data), 1)
-        self.assertEqual(filtered.data[0]['id'], str(link_a.pk))
-        self.assertEqual(filtered.data[0]['guardian_full_name'], 'Ifeanyi Okeke')
-        self.assertEqual(filtered.data[0]['guardian_phone_number'], '+2348022222222')
+        self.assertEqual(len(filtered.data['results']), 1)
+        self.assertEqual(filtered.data['results'][0]['id'], str(link_a.pk))
+        self.assertEqual(filtered.data['results'][0]['guardian_full_name'], 'Ifeanyi Okeke')
+        self.assertEqual(filtered.data['results'][0]['guardian_phone_number'], '+2348022222222')
 
         duplicate = self._as(self.admin).post(
             LINKS_URL,
@@ -277,13 +277,64 @@ class GuardianLinkAndCodeTests(TenantTestCase):
 
         listed = self._as(self.admin).get(STUDENTS_URL)
         self.assertEqual(listed.status_code, status.HTTP_200_OK, listed.data)
-        row = next(item for item in listed.data if item['id'] == created.data['id'])
+        row = next(item for item in listed.data['results'] if item['id'] == created.data['id'])
         self.assertEqual(row['linking_code'], created.data['linking_code'])
         self.assertNotIn('guardian_links', row)
 
         retrieved = self._as(self.admin).get(f'{STUDENTS_URL}{created.data["id"]}/')
         self.assertEqual(retrieved.status_code, status.HTTP_200_OK, retrieved.data)
         self.assertEqual(len(retrieved.data['guardian_links']), 1)
+
+    def test_student_create_rejects_future_dates(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
+        for field in ('date_of_birth', 'admission_date'):
+            payload = {
+                'first_name': 'Future',
+                'last_name': 'Kid',
+                'date_of_birth': '2014-01-01',
+                'gender': Student.Gender.FEMALE,
+                'admission_number': f'FUT-{field}',
+                'admission_date': '2026-09-01',
+            }
+            payload[field] = tomorrow
+            response = self._as(self.admin).post(STUDENTS_URL, payload, format='json')
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
+            self.assertIn('future', str(response.data[field][0]))
+        self.assertFalse(Student.objects.filter(first_name='Future').exists())
+
+    def test_duplicate_assignments_get_readable_messages(self):
+        from academics.models import Arm, ClassLevel, Session, Subject, Term
+
+        session = Session.objects.create(
+            name='2026/2027', start_date=date(2026, 9, 1), end_date=date(2027, 7, 31), is_active=True,
+        )
+        term = Term.objects.create(
+            session=session, name=Term.Name.FIRST, start_date=date(2026, 9, 1), end_date=date(2026, 12, 18),
+        )
+        level = ClassLevel.objects.create(name='JSS1')
+        arm = Arm.objects.create(class_level=level, name='A')
+        subject = Subject.objects.create(name='Mathematics', code='MTH')
+        base = {
+            'teacher': str(self.teacher.pk),
+            'class_level': str(level.pk),
+            'arm': str(arm.pk),
+            'term': str(term.pk),
+        }
+        cases = (
+            ('/api/academics/class-subject-assignments/', {**base, 'subject': str(subject.pk)}, 'already assigned'),
+            ('/api/academics/class-teacher-assignments/', base, 'already has a class teacher'),
+        )
+        for url, payload, expected in cases:
+            first = self._as(self.admin).post(url, payload, format='json')
+            self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.data)
+            again = self._as(self.admin).post(url, payload, format='json')
+            self.assertEqual(again.status_code, status.HTTP_400_BAD_REQUEST, again.data)
+            self.assertIn(expected, str(again.data))
+            self.assertNotIn('unique set', str(again.data))
 
     def test_regenerate_invalidates_unused_code_and_issues_new(self):
         student = self._student()
@@ -313,7 +364,7 @@ class GuardianLinkAndCodeTests(TenantTestCase):
         self.assertEqual(unused.get().code, new_code)
 
         listed = self._as(self.admin).get(STUDENTS_URL)
-        row = next(item for item in listed.data if item['id'] == str(student.pk))
+        row = next(item for item in listed.data['results'] if item['id'] == str(student.pk))
         self.assertEqual(row['linking_code'], new_code)
 
         rejected = self._as(self.parent).post(
@@ -344,7 +395,7 @@ class GuardianLinkAndCodeTests(TenantTestCase):
         self.assertIsNone(self._unused_code(student))
 
         listed = self._as(self.admin).get(STUDENTS_URL)
-        row = next(item for item in listed.data if item['id'] == str(student.pk))
+        row = next(item for item in listed.data['results'] if item['id'] == str(student.pk))
         self.assertIsNone(row['linking_code'])
 
         regenerated = self._as(self.admin).post(

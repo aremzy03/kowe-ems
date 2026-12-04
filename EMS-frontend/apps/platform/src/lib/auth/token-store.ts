@@ -25,9 +25,46 @@ export function getAccessToken(): string | null {
 
 export function setAccessToken(token: string | null): void {
   memoryAccess = token;
+  if (token) setSessionHint(true);
   if (!canUseStorage()) return;
   if (token) sessionStorage.setItem(ACCESS_KEY, token);
   else sessionStorage.removeItem(ACCESS_KEY);
+}
+
+/*
+ * Session hint: a non-secret "this browser has signed in before" flag in
+ * localStorage (shared by tabs, unlike the access token). Page loads only
+ * try the cookie refresh when it is set, so signed-out visitors do not
+ * spend the API's auth rate limit on a refresh that cannot succeed.
+ */
+const SESSION_HINT_KEY = "ems_platform_session_hint";
+
+function setSessionHint(on: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (on) localStorage.setItem(SESSION_HINT_KEY, "1");
+    else localStorage.removeItem(SESSION_HINT_KEY);
+  } catch {
+    // Storage blocked (private mode): fall back to always trying refresh.
+  }
+}
+
+export function hasSessionHint(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(SESSION_HINT_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+/** Sign-in, sign-up and 2FA pages: the visitor has no session to restore. */
+const PUBLIC_AUTH_PATHS = ["/login", "/forgot-password", "/reset-password", "/2fa/"];
+
+export function isPublicAuthPath(pathname: string): boolean {
+  return PUBLIC_AUTH_PATHS.some((p) =>
+    p.endsWith("/") ? pathname.startsWith(p) : pathname === p || pathname.startsWith(`${p}/`),
+  );
 }
 
 export function getRole(): string | null {
@@ -57,6 +94,7 @@ export function setPreAuthToken(token: string | null): void {
 }
 
 export function clearPlatformSession(): void {
+  setSessionHint(false);
   setAccessToken(null);
   setRole(null);
   setPreAuthToken(null);

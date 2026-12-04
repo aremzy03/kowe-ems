@@ -136,9 +136,17 @@ class SchoolPaymentAccountOnboardingTests(TenantTestCase):
 
         self.api = APIClient()
         set_tenant_slug(self.api, self.tenant)
+        # Step-up TOTP (audit C-2): accept the code unless a test says not.
+        self.totp_ok = mock.patch.object(TOTPDevice, 'verify_token', return_value=True)
+        self.totp_ok.start()
+        self.addCleanup(self.totp_ok.stop)
 
     def _post(self, **overrides):
-        payload = {'bank_code': '057', 'account_number': '0000000000'}
+        payload = {
+            'bank_code': '057',
+            'account_number': '0000000000',
+            'totp_code': '123456',
+        }
         payload.update(overrides)
         return self.api.post(URL, payload, format='json')
 
@@ -174,27 +182,30 @@ class SchoolPaymentAccountOnboardingTests(TenantTestCase):
         self.assertEqual(account.subaccount_code, 'ACCT_testsubacct123')
         self.assertEqual(account.bank_name, 'Zenith Bank')
         self.assertEqual(account.account_name, 'PAYSTACK TEST ACCOUNT')
-        self.assertEqual(account.account_number, '0000000000')
+        # Only the last four digits are stored (audit L-4).
+        self.assertEqual(account.account_number_last4, '0000')
         self.assertEqual(account.platform_commission_pct, Decimal('5.00'))
         self.assertTrue(account.is_verified)
-        self.assertTrue(account.is_active)
+        # Pending platform approval (audit C-2): online checkout stays off.
+        self.assertFalse(account.is_active)
+        self.assertEqual(response.data['approval_status'], 'pending_approval')
         self.assertEqual(account.created_by, self.admin)
 
         # Masked in the response; full number never leaves the API.
         self.assertEqual(response.data['account_number'], '****0000')
         self.assertNotIn('0000000000', str(response.data))
 
-        # Prompt 5: public-schema map written on the same success path.
+        # The webhook map is written only on approval, not on submit.
         from django.db import connection
         from django_tenants.utils import get_public_schema_name, schema_context
         from platform_admin.models import SubaccountTenantMap
 
-        tenant_id = self.tenant.id
         with schema_context(get_public_schema_name()):
-            mapping = SubaccountTenantMap.objects.get(
-                subaccount_code='ACCT_testsubacct123'
+            self.assertFalse(
+                SubaccountTenantMap.objects.filter(
+                    subaccount_code='ACCT_testsubacct123'
+                ).exists()
             )
-            self.assertEqual(mapping.tenant_id, tenant_id)
         connection.set_tenant(self.tenant)
 
     def test_resolved_name_stored_not_admin_typed_name(self):
@@ -267,16 +278,52 @@ class SchoolPaymentAccountOnboardingTests(TenantTestCase):
         self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
         self.assertEqual(SchoolPaymentAccount.objects.count(), 0)
 
-    def test_bursar_can_onboard(self):
+    def test_bursar_cannot_onboard(self):
+        # Settlement destination is admin-only (audit C-2).
         self.api.force_authenticate(user=self.bursar)
+        with mock.patch('finance.paystack.requests.request') as http:
+            response = self._post()
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        http.assert_not_called()
+
+    def test_bursar_can_read_onboarding_state(self):
+        self.api.force_authenticate(user=self.bursar)
+        response = self.api.get(URL)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_wrong_totp_code_blocks_before_gateway(self):
+        self.api.force_authenticate(user=self.admin)
+        with mock.patch.object(
+            TOTPDevice, 'verify_token', return_value=False,
+        ), mock.patch('finance.paystack.requests.request') as http:
+            response = self._post()
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('totp_code', response.data)
+        http.assert_not_called()
+
+    def test_admin_without_totp_device_is_refused(self):
+        TOTPDevice.objects.filter(user=self.admin).delete()
+        self.api.force_authenticate(user=self.admin)
+        with override_settings(REQUIRE_ADMIN_2FA=False), mock.patch(
+            'finance.paystack.requests.request'
+        ) as http:
+            response = self._post()
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        http.assert_not_called()
+
+    def test_submission_emails_school_admins(self):
+        from django.core import mail
+
+        self.api.force_authenticate(user=self.admin)
         with mock.patch(
             'finance.paystack.requests.request',
             side_effect=[_response(RESOLVE_OK), _response(SUBACCOUNT_OK, 201)],
-        ):
+        ), self.captureOnCommitCallbacks(execute=True):
             response = self._post()
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
-        self.assertEqual(SchoolPaymentAccount.objects.get().created_by, self.bursar)
-        self.assertEqual(response.data['account_number'], '****0000')
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('admin-fin@example.com', mail.outbox[0].to)
+        self.assertIn('PAYSTACK TEST ACCOUNT', mail.outbox[0].body)
 
     def test_teacher_cannot_onboard(self):
         teacher = User.objects.create_user(
@@ -475,7 +522,7 @@ class FeeStructureCrudTests(FinanceInvoicingTestCase):
 
         listed = self.api.get(FEES_URL)
         self.assertEqual(listed.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(listed.data), 1)
+        self.assertEqual(len(listed.data['results']), 1)
 
         updated = self.api.patch(
             f'{FEES_URL}{fee_id}/', {'amount': '160000.00'}, format='json'
@@ -617,6 +664,38 @@ class InvoiceGenerationTests(FinanceInvoicingTestCase):
         self.assertEqual(len(first['line_items']), 3)
         names = {li['name'] for li in first['line_items']}
         self.assertEqual(names, {'Tuition', 'PTA Levy', 'Sports Fee'})
+
+    def test_arm_bills_only_that_arm(self):
+        from academics.models import Arm, Enrollment
+        from finance.models import Invoice
+
+        self._make_fees()
+        arm_b = Arm.objects.create(class_level=self.class_level, name='B')
+        Enrollment.objects.filter(student=self.students[2]).update(arm=arm_b)
+
+        response = self._generate(self.bursar, arm=str(arm_b.id))
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.data['created_count'], 1)
+        self.assertEqual(
+            list(Invoice.objects.values_list('student_id', flat=True)),
+            [self.students[2].id],
+        )
+
+        # Arm A next: the other two; arm B is not billed twice.
+        rest = self._generate(self.bursar, arm=str(self.arm.id))
+        self.assertEqual(rest.data['created_count'], 2)
+        self.assertEqual(Invoice.objects.count(), 3)
+
+    def test_arm_must_belong_to_class_and_needs_a_class(self):
+        from academics.models import Arm
+        self._make_fees()
+        other_arm = Arm.objects.create(class_level=self.other_class_level, name='A')
+        wrong = self._generate(self.admin, arm=str(other_arm.id))
+        self.assertEqual(wrong.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('arm', wrong.data)
+        no_class = self._generate(self.admin, class_level=None, arm=str(self.arm.id))
+        self.assertEqual(no_class.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('arm', no_class.data)
 
     def test_rerun_skips_existing_invoices_no_duplicates(self):
         from finance.models import Invoice
@@ -950,7 +1029,9 @@ class ParentInvoiceAccessTests(FinanceInvoicingTestCase):
         self.assertIsNone(pending['paid_at'])
         success = next(p for p in row['payments'] if p['status'] == 'success')
         self.assertEqual(success['gateway'], 'manual')
-        self.assertEqual(success['recorded_by_email'], self.bursar.email)
+        # Parents never see staff emails / IDs or internal notes (audit M-6).
+        for key in ('recorded_by', 'recorded_by_email', 'initiated_by_email', 'notes'):
+            self.assertNotIn(key, success)
 
 
 class StaffInvoiceListTests(FinanceInvoicingTestCase):
@@ -1492,7 +1573,7 @@ class InitializePaymentTests(FinanceInvoicingTestCase):
             subaccount_code='ACCT_testsubacct123',
             bank_name='Zenith Bank',
             bank_code='057',
-            account_number='0000000000',
+            account_number_last4='0000',
             account_name='PAYSTACK TEST ACCOUNT',
             platform_commission_pct=Decimal('5.00'),
             is_verified=is_verified,
@@ -1865,7 +1946,9 @@ class InitializePaymentTests(FinanceInvoicingTestCase):
 # ---------------------------------------------------------------------------
 
 
-def _verify_payload(reference, amount_naira, txn_status='success'):
+def _verify_payload(
+    reference, amount_naira, txn_status='success', subaccount_code='ACCT_testsubacct123',
+):
     from finance.paystack import naira_to_kobo
 
     return {
@@ -1877,6 +1960,7 @@ def _verify_payload(reference, amount_naira, txn_status='success'):
             'reference': reference,
             'amount': naira_to_kobo(amount_naira),
             'currency': 'NGN',
+            'subaccount': {'subaccount_code': subaccount_code},
             'paid_at': '2026-08-26T12:00:00.000Z',
             'gateway_response': 'Successful' if txn_status == 'success' else 'Declined',
             'channel': 'card',
@@ -1942,6 +2026,21 @@ class VerifyAndApplyPaymentTests(FinanceInvoicingTestCase):
         self.assertEqual(payment.status, Payment.Status.SUCCESS)
         self.assertEqual(self.invoice.status, Invoice.Status.PAID)
         self.assertEqual(successful_paid_total(self.invoice), Decimal('157500.50'))
+
+    def test_verify_endpoint_returns_the_receipt(self):
+        payment = self._pending()
+        with mock.patch(
+            'finance.paystack.requests.request',
+            return_value=_response(_verify_payload(payment.reference, payment.amount)),
+        ):
+            response = self._verify(self.parent, payment.reference)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        payment.refresh_from_db()
+        self.assertTrue(payment.receipt_number.startswith('RCT-'))
+        self.assertEqual(
+            response.data['receipts'],
+            [{'payment_id': str(payment.id), 'receipt_number': payment.receipt_number, 'amount': str(payment.amount)}],
+        )
 
     def test_partial_success_marks_invoice_partially_paid(self):
         from finance.models import Invoice, Payment
@@ -2329,7 +2428,8 @@ class PaystackWebhookTests(FinanceInvoicingTestCase):
         ) as apply_fn:
             response = self._post_webhook(body, signature=_sign_body(body))
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        # Logged and acknowledged so Paystack stops retrying (audit M-5).
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         apply_fn.assert_not_called()
         http.assert_not_called()
         payment.refresh_from_db()
@@ -2428,7 +2528,10 @@ class PaystackWebhookTests(FinanceInvoicingTestCase):
         self.assertIn('verify_and_apply_payment', src)
         self.assertNotIn('recompute_invoice_payment_status', src)
         self.assertNotIn('verify_transaction', src)
-        self.assertNotIn('PaymentAmountMismatch', src)
+        # The webhook may catch the shared exception to choose a response
+        # code (audit M-5) but must never compare amounts itself.
+        self.assertNotIn('naira_to_kobo', src)
+        self.assertNotIn("data.get('amount')", src)
 
     def test_webhook_ignores_host_and_tenant_slug(self):
         """Single API host: tenant comes from subaccount map, not Host/header."""
@@ -2731,7 +2834,7 @@ class PlatformTransactionLogOnPaystackSuccessTests(FinanceInvoicingTestCase):
             subaccount_code='ACCT_logtest',
             bank_name='Zenith Bank',
             bank_code='057',
-            account_number='0000000000',
+            account_number_last4='0000',
             account_name='PAYSTACK TEST ACCOUNT',
             platform_commission_pct=Decimal('5.00'),
             is_verified=True,

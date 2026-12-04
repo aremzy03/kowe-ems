@@ -1,0 +1,51 @@
+meta {
+  name: 14 Parent Signup With Codes
+  type: http
+  seq: 14
+  tags: [
+    onboarding
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/memberships/parents/signup/
+  body: json
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "email": "{{codesParentEmail}}",
+    "first_name": "Bruno",
+    "last_name": "Invited",
+    "codes": ["zzzz-zzzz"]
+  }
+}
+
+script:pre-request {
+  bru.setEnvVar("codesParentEmail", `parent.codes.${Date.now().toString(36)}@example.com`);
+}
+
+script:post-response {
+  const url = (res.getBody() || {}).confirm_url || "";
+  const token = url.includes("token=") ? url.split("token=")[1] : "";
+  bru.setEnvVar("codesSignupToken", decodeURIComponent(token));
+}
+
+assert {
+  res.status: eq 202
+  res.body.confirm_url: isString
+}
+
+docs {
+  Codes from an invite link (?codes=A,B) ride in the signed token and are redeemed on confirm (D8).
+  They are not checked here, so the response says nothing about which codes exist. Dashes and
+  lower case are cleaned up; more than 10 codes, or one that isn't 8 letters/digits, is a 400.
+  ZZZZZZZZ is never issued (Z is valid, but this code is not bound to a student), so it lands in not_linked.
+}

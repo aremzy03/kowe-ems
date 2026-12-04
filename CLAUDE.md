@@ -27,12 +27,12 @@ Single git monorepo rooted at `ems-system/` (merged 2026-11-06 from the former s
 - Paystack: one platform key with per-school subaccounts; `SubaccountTenantMap` (shared schema) routes all webhooks to a single endpoint.
 - Open parent self-signup with school-issued student linking codes.
 
-## Current state (verified against code 2026-11-05)
+## Current state (verified against code 2026-12-04)
 
-- Phases 0–4 built: foundation/multi-tenancy, RBAC/academic structure, grading/report cards, attendance, fees/payments.
+- Phases 0–5 built: foundation/multi-tenancy, RBAC/academic structure, grading/report cards, attendance, fees/payments, notifications (Celery, email, WhatsApp). Phase 5 live checks (Meta template approval, live SMTP) are still open.
 - Phase 0.1 (Option B revision) is implemented: `HeaderTenantMiddleware` in the API; frontend API client injects `X-Tenant-Slug`.
 - Frontend apps scaffolded; `apps/tenant/src/components/ui` has Button, Card, Badge, Input, Label, KpiCard, EmptyState.
-- Phase 5 has a playbook (`EMS-api/EMS-Phase5-Init-Playbook.md`) but is **not built yet**.
+- Onboarding playbook (`EMS-api/EMS-Onboarding-Playbook.md`) built: `/admin/setup` checklist, guardian email + contact adoption on redeem, `ParentInvite` (WhatsApp/email/printed slips) with `/admin/setup/parents`, parent signup carrying `?codes=`, class-structure preset. `kowe_parent_invite` WhatsApp template still needs Meta approval.
 - All data is pre-launch and disposable — no migration paths needed for architectural changes.
 - Branding: name "Kowe"; logo concept C, the "Ọ Tile" (ring + subdot ọ on an indigo tile), full kit built on the Paper Brutalism palette.
 

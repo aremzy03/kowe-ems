@@ -1,12 +1,40 @@
 from django.urls import path
 
 from platform_admin.views import (
+    PlatformPaymentAccountApproveView,
+    PlatformPaymentAccountListView,
+    PlatformPaymentAccountRejectView,
+    PlatformPaymentAccountReleaseView,
     PlatformRevenueOverviewView,
+    PlatformTenantAdminInviteView,
+    PlatformTenantChangeAddressView,
+    PlatformTenantDeleteView,
+    PlatformTenantDetailView,
     PlatformTenantListView,
     PlatformWebhookLogListView,
 )
 
 urlpatterns = [
+    path(
+        'payment-accounts/',
+        PlatformPaymentAccountListView.as_view(),
+        name='platform-payment-account-list',
+    ),
+    path(
+        'payment-accounts/<str:schema_name>/approve/',
+        PlatformPaymentAccountApproveView.as_view(),
+        name='platform-payment-account-approve',
+    ),
+    path(
+        'payment-accounts/<str:schema_name>/reject/',
+        PlatformPaymentAccountRejectView.as_view(),
+        name='platform-payment-account-reject',
+    ),
+    path(
+        'payment-accounts/<str:schema_name>/release/',
+        PlatformPaymentAccountReleaseView.as_view(),
+        name='platform-payment-account-release',
+    ),
     path(
         'revenue/',
         PlatformRevenueOverviewView.as_view(),
@@ -16,6 +44,26 @@ urlpatterns = [
         'tenants/',
         PlatformTenantListView.as_view(),
         name='platform-tenant-list',
+    ),
+    path(
+        'tenants/<uuid:pk>/',
+        PlatformTenantDetailView.as_view(),
+        name='platform-tenant-detail',
+    ),
+    path(
+        'tenants/<uuid:pk>/admin-invites/',
+        PlatformTenantAdminInviteView.as_view(),
+        name='platform-tenant-admin-invite',
+    ),
+    path(
+        'tenants/<uuid:pk>/change-address/',
+        PlatformTenantChangeAddressView.as_view(),
+        name='platform-tenant-change-address',
+    ),
+    path(
+        'tenants/<uuid:pk>/delete/',
+        PlatformTenantDeleteView.as_view(),
+        name='platform-tenant-delete',
     ),
     path(
         'webhooks/',

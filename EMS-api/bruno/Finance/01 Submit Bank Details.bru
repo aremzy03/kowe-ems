@@ -26,8 +26,48 @@ headers {
 body:json {
   {
     "bank_code": "057",
-    "account_number": "0000000000"
+    "account_number": "0000000000",
+    "totp_code": "{{totpCode}}"
   }
+}
+
+script:pre-request {
+  // Step-up TOTP is required to set the settlement account (audit C-2).
+  function base32Decode(input) {
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let bits = "";
+    const cleaned = String(input).toUpperCase().replace(/=+$/, "").replace(/[^A-Z2-7]/g, "");
+    for (const c of cleaned) {
+      const val = alphabet.indexOf(c);
+      if (val < 0) continue;
+      bits += val.toString(2).padStart(5, "0");
+    }
+    const bytes = [];
+    for (let i = 0; i + 8 <= bits.length; i += 8) {
+      bytes.push(parseInt(bits.slice(i, i + 8), 2));
+    }
+    return Buffer.from(bytes);
+  }
+
+  function generateTOTP(secret, step = 30, digits = 6) {
+    const crypto = require("crypto");
+    const key = base32Decode(secret);
+    const counter = Math.floor(Date.now() / 1000 / step);
+    const buf = Buffer.alloc(8);
+    buf.writeUInt32BE(Math.floor(counter / 0x100000000), 0);
+    buf.writeUInt32BE(counter >>> 0, 4);
+    const hmac = crypto.createHmac("sha1", key).update(buf).digest();
+    const offset = hmac[hmac.length - 1] & 0xf;
+    const code =
+      ((hmac[offset] & 0x7f) << 24) |
+      ((hmac[offset + 1] & 0xff) << 16) |
+      ((hmac[offset + 2] & 0xff) << 8) |
+      (hmac[offset + 3] & 0xff);
+    return String(code % 10 ** digits).padStart(digits, "0");
+  }
+
+  const secret = process.env.ADMIN_TOTP_SECRET || bru.getEnvVar("totpSecret");
+  bru.setVar("totpCode", secret ? generateTOTP(secret) : "000000");
 }
 
 script:post-response {
@@ -49,7 +89,9 @@ tests {
     if (status === 201) {
       const body = res.getBody();
       expect(body.is_verified).to.equal(true);
-      expect(body.is_active).to.equal(true);
+      // Pending until a platform admin approves (approve_payment_account).
+      expect(body.is_active).to.equal(false);
+      expect(body.approval_status).to.equal("pending_approval");
       expect(body.account_number).to.equal("****0000");
       expect(String(body.account_number)).to.not.contain("0000000000");
       expect(body.account_name).to.be.a("string");

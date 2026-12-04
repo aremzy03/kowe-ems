@@ -21,6 +21,7 @@ echo "Running EMS Phase 1 prerequisites against Local…"
 bru run \
   "Auth" \
   "Parents/01 Parent Signup.bru" \
+  "Parents/01b Confirm Parent Signup.bru" \
   "Parents/02 Parent Login.bru" \
   "Parents/03 My Students Before Redeem.bru" \
   "Academics" \

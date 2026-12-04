@@ -58,10 +58,10 @@ export function ParentShell({ children }: ParentShellProps) {
             <p className="truncate text-sm font-medium text-ink/80">{schoolName}</p>
           </div>
           <Link
-            href="/parent/more"
+            href="/parent/account"
             className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-ink/25 bg-paper-card text-sm font-bold"
             style={{ fontFamily: "var(--font-heading)" }}
-            aria-label="Profile and more"
+            aria-label="Your account"
           >
             {(displayName ?? "P").charAt(0)}
           </Link>
@@ -101,10 +101,10 @@ export function ParentShell({ children }: ParentShellProps) {
         </nav>
       </header>
 
-      <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-6 md:py-8">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-6 md:py-8">
         <ChildSwitcher className="mb-6" />
         {children}
-      </div>
+      </main>
 
       <nav
         className="sticky bottom-0 z-30 border-t border-ink/15 bg-paper lg:hidden"

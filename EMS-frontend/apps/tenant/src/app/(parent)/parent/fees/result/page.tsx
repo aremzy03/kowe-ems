@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Button, Card, CardBody, PageHeader } from "@/components/ui";
-import { financeApi } from "@/lib/api/finance";
+import { financeApi, type VerifyReceipt } from "@/lib/api/finance";
+import { ReceiptButton } from "@/components/finance/ReceiptButton";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
 
@@ -12,10 +13,13 @@ function ResultPanel() {
   const searchParams = useSearchParams();
   const reference =
     searchParams.get("reference") ?? searchParams.get("trxref") ?? "";
-  const [status, setStatus] = useState<"loading" | "success" | "failed">(
-    reference ? "loading" : searchParams.get("status") === "failed" ? "failed" : "failed",
+  // "unknown": we couldn't tell either way (reference not found, or the
+  // gateway didn't answer), so we must not tell a parent the payment failed.
+  const [status, setStatus] = useState<"loading" | "success" | "failed" | "unknown">(
+    reference ? "loading" : "failed",
   );
   const [message, setMessage] = useState<string>("");
+  const [receipts, setReceipts] = useState<VerifyReceipt[]>([]);
 
   useEffect(() => {
     if (!reference) {
@@ -26,18 +30,27 @@ function ResultPanel() {
     let cancelled = false;
     (async () => {
       try {
-        await financeApi.verifyPayment({ reference });
+        const result = await financeApi.verifyPayment({ reference });
         if (!cancelled) {
+          setReceipts(result?.receipts ?? []);
           setStatus("success");
           setMessage("Payment verified with the school ledger.");
         }
       } catch (err) {
         if (cancelled) return;
-        setStatus("failed");
-        if (err instanceof ApiRequestError) {
+        if (err instanceof ApiRequestError && err.status === 404) {
+          setStatus("unknown");
+          setMessage(
+            `We couldn't find a payment with reference ${reference} on your account. If money left your account, don't pay again: give this reference to the school's bursar.`,
+          );
+        } else if (err instanceof ApiRequestError && err.status >= 400 && err.status < 500) {
+          setStatus("failed");
           setMessage(mapDrfErrors(err.data).form ?? err.message);
         } else {
-          setMessage(err instanceof Error ? err.message : "Verify failed");
+          setStatus("unknown");
+          setMessage(
+            "We couldn't reach Paystack to confirm this payment. If money left your account, don't pay again. Check its status on the Fees page in a few minutes.",
+          );
         }
       }
     })();
@@ -59,9 +72,27 @@ function ResultPanel() {
             ? "Verifying payment…"
             : ok
               ? "Payment successful"
-              : "Payment failed"}
+              : status === "unknown"
+                ? "We couldn't confirm this payment"
+                : "Payment failed"}
         </p>
         <p className="text-ink/75">{message}</p>
+        {ok && receipts.length ? (
+          <ul className="space-y-2 text-sm">
+            {receipts.map((r) => (
+              <li key={r.payment_id} className="flex items-center justify-center gap-3">
+                <span style={{ fontFamily: "var(--font-mono)" }}>{r.receipt_number}</span>
+                <ReceiptButton
+                  paymentId={r.payment_id}
+                  receiptNumber={r.receipt_number}
+                  mine
+                  label="Download receipt"
+                  variant="secondary"
+                />
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {status !== "loading" ? (
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
             <Link href="/parent/fees">
@@ -79,7 +110,7 @@ export default function ParentFeesResultPage() {
     <div className="mx-auto w-full max-w-md">
       <PageHeader
         title="Payment result"
-        description="Verifies the Paystack reference with EMS-api"
+        description="Confirming your payment with Paystack"
       />
       <Suspense
         fallback={

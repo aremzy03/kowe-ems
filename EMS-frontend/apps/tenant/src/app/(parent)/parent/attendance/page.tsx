@@ -20,9 +20,10 @@ import {
   TR,
   weekdayAttendanceRates,
 } from "@/components/ui";
-import { academicsApi, currentTerm } from "@/lib/api/academics";
 import { attendanceApi } from "@/lib/api/attendance";
+import { formatDay } from "@/lib/format-date";
 import { useParentChildren } from "@/lib/parent/children";
+import { ChildTermPicker, useChildTerm } from "@/lib/parent/use-child-term";
 
 type AttendanceSummary = {
   days_present?: number;
@@ -30,6 +31,7 @@ type AttendanceSummary = {
   days_late?: number;
   days_excused?: number;
   days_marked?: number;
+  days_attended?: number;
   total_school_days?: number | null;
   attendance_percentage?: string | null;
   available?: boolean;
@@ -52,11 +54,7 @@ type DailyPayload = {
 
 export default function ParentAttendancePage() {
   const { selected } = useParentChildren();
-  const terms = useQuery({
-    queryKey: ["academics", "terms"],
-    queryFn: () => academicsApi.terms.list(),
-  });
-  const termId = currentTerm(terms.data)?.id;
+  const { termId, terms, setTermId } = useChildTerm();
   const summary = useQuery({
     queryKey: ["attendance", "summary", selected?.id, termId],
     queryFn: () => attendanceApi.studentSummary(selected!.id, termId!),
@@ -77,8 +75,7 @@ export default function ParentAttendancePage() {
     );
   }
 
-  if (terms.isSuccess && !termId) {
-    const hasTerms = (terms.data?.length ?? 0) > 0;
+  if (!termId) {
     return (
       <div className="mx-auto w-full max-w-5xl space-y-4">
         <PageHeader
@@ -86,12 +83,8 @@ export default function ParentAttendancePage() {
           description={`${selected.name} · term summary and daily log`}
         />
         <EmptyState
-          headline={hasTerms ? "No current term" : "No terms yet"}
-          body={
-            hasTerms
-              ? "Attendance follows the term the school marks as current."
-              : "The school has not added a term yet."
-          }
+          headline="Not in a class yet"
+          body="Attendance shows once the school places your child in a class for a term."
         />
       </div>
     );
@@ -115,10 +108,11 @@ export default function ParentAttendancePage() {
         title="Attendance"
         description={`${selected.name} · term summary and daily log`}
       />
+      <ChildTermPicker terms={terms} value={termId} onChange={setTermId} />
 
       {absentNote ? <PencilAside>{absentNote}</PencilAside> : null}
 
-      {summary.isLoading || terms.isLoading ? (
+      {summary.isLoading ? (
         <p className="text-sm text-ink/70">Loading summary…</p>
       ) : summary.error ? (
         <p className="text-sm text-danger">
@@ -135,7 +129,7 @@ export default function ParentAttendancePage() {
           }
         />
       ) : summaryData ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <KpiCard
             label="Present"
             value={String(summaryData.days_present ?? 0)}
@@ -151,6 +145,7 @@ export default function ParentAttendancePage() {
             value={String(summaryData.days_excused ?? 0)}
           />
           <KpiCard
+            className="col-span-2 lg:col-span-1"
             label="Rate"
             value={
               summaryData.attendance_percentage != null
@@ -163,11 +158,10 @@ export default function ParentAttendancePage() {
                 : undefined
             }
             rateTone="green"
-            delta={
-              summaryData.total_school_days != null
-                ? `${summaryData.days_marked ?? 0} of ${summaryData.total_school_days} school days`
-                : undefined
-            }
+            delta={`In school ${
+              summaryData.days_attended ??
+              (summaryData.days_present ?? 0) + (summaryData.days_late ?? 0)
+            } of ${summaryData.days_marked ?? 0} days recorded`}
           />
         </div>
       ) : null}
@@ -220,8 +214,8 @@ export default function ParentAttendancePage() {
                   ) : (
                     days.map((row, i) => (
                       <TR key={row.id ?? `${row.date}-${i}`}>
-                        <TD style={{ fontFamily: "var(--font-mono)" }}>
-                          {row.date ?? "—"}
+                        <TD className="whitespace-nowrap">
+                          {formatDay(row.date)}
                         </TD>
                         <TD>
                           <AttendanceStatusBadge status={row.status} />

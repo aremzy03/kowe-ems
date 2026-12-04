@@ -29,7 +29,7 @@ export default function TwoFaSetupPage() {
   useEffect(() => {
     const preAuth = getPreAuthToken();
     if (!preAuth) {
-      setError("No pending enrollment. Sign in again.");
+      setError("Your setup session has ended. Sign in again to continue.");
       return;
     }
     let cancelled = false;
@@ -63,7 +63,7 @@ export default function TwoFaSetupPage() {
     }
     const preAuth = getPreAuthToken();
     if (!preAuth) {
-      setError("No pending enrollment. Sign in again.");
+      setError("Your setup session has ended. Sign in again to continue.");
       return;
     }
     setBusy(true);

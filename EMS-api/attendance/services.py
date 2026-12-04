@@ -31,6 +31,8 @@ from attendance.models import DailyAttendance
 from memberships.models import SchoolMembership
 from memberships.permissions import resolve_request_membership
 
+STUDENT_NOT_FOUND = 'Student not found.'
+
 
 def enrollment_for_attendance_scope(*, student, class_level_id, arm_id, term_id):
     """
@@ -93,6 +95,31 @@ def assert_actor_may_mark_attendance(
                 'date': (
                     f'Date {attendance_date} is outside term window '
                     f'{term.start_date}–{term.end_date}.'
+                )
+            }
+        )
+
+    from django.utils import timezone
+
+    if attendance_date > timezone.localdate():
+        raise ValidationError(
+            {
+                'date': (
+                    f'{attendance_date:%a %d %b %Y} is in the future. '
+                    'Take the register on the day.'
+                )
+            }
+        )
+
+    from academics.calendar import closing_event_on
+
+    closure = closing_event_on(attendance_date)
+    if closure is not None:
+        raise ValidationError(
+            {
+                'date': (
+                    f'School is closed on {attendance_date:%a %d %b %Y} '
+                    f'({closure.title}). Attendance can\'t be marked on a closed day.'
                 )
             }
         )
@@ -237,6 +264,7 @@ class TermAttendanceSummaryData:
     days_late: int
     days_excused: int
     days_marked: int
+    days_attended: int
     total_school_days: int | None
     attendance_percentage: Decimal | None
     available: bool
@@ -251,18 +279,20 @@ class TermAttendanceSummaryData:
         return payload
 
 
-def _percentage(days_present: int, total_school_days: int | None) -> Decimal | None:
+def _percentage(days_attended: int, days_marked: int) -> Decimal | None:
     """
-    present / total_school_days × 100, half-up to 2 dp.
+    attended / marked × 100, half-up to 2 dp.
 
-    Only ``present`` counts in the numerator (late / excused / absent are
-    reported separately). Returns None when the admin has not set a positive
-    ``Term.total_school_days``.
+    ``days_attended`` is present + late (a late child was in school).
+    The denominator is the days the register was actually taken for the
+    student, not ``Term.total_school_days``: mid-term, or when a register
+    was skipped, the admin-set total would count unmarked days as absences
+    (a child marked present on the only marked day showed 10%).
     """
-    if total_school_days is None or total_school_days <= 0:
+    if days_marked <= 0:
         return None
     return (
-        Decimal(days_present) * Decimal(100) / Decimal(total_school_days)
+        Decimal(days_attended) * Decimal(100) / Decimal(days_marked)
     ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
 
@@ -274,7 +304,9 @@ def compute_term_attendance_summary(
     """
     Aggregate DailyAttendance for one student+term on the fly.
 
-    Denominator is ``Term.total_school_days`` (admin-set). If the student has
+    Percentage is attended (present + late) over days marked.
+    ``total_school_days`` (calendar count, or the admin's override) is
+    passed through for display. Marks on closed calendar days are ignored. If the student has
     no attendance rows for the term, ``available=False`` so UI/PDF can show
     "not available" instead of zeros.
     """
@@ -288,10 +320,15 @@ def compute_term_attendance_summary(
         if term_obj is None:
             raise ValidationError({'term': 'Term not found.'})
 
-    total_school_days = term_obj.total_school_days
+    from academics.calendar import closed_dates, school_days_for_term
+
+    total_school_days = school_days_for_term(term_obj)['effective']
+    # Marks on a day the calendar now says was closed don't count.
+    closed = list(closed_dates(term_obj.start_date, term_obj.end_date))
 
     counts = (
         DailyAttendance.objects.filter(student_id=student_id, term_id=term_id)
+        .exclude(date__in=closed)
         .aggregate(
             days_present=Count(
                 'id', filter=Q(status=DailyAttendance.Status.PRESENT)
@@ -323,6 +360,7 @@ def compute_term_attendance_summary(
             days_late=0,
             days_excused=0,
             days_marked=0,
+            days_attended=0,
             total_school_days=total_school_days,
             attendance_percentage=None,
             available=False,
@@ -340,8 +378,9 @@ def compute_term_attendance_summary(
         days_late=days_late,
         days_excused=days_excused,
         days_marked=days_marked,
+        days_attended=days_present + days_late,
         total_school_days=total_school_days,
-        attendance_percentage=_percentage(days_present, total_school_days),
+        attendance_percentage=_percentage(days_present + days_late, days_marked),
         available=True,
         message='',
     )
@@ -380,9 +419,9 @@ def assert_actor_may_view_attendance(
             )
         student_id = student.pk if hasattr(student, 'pk') else student
         if not parent_has_link_to_student(request.user, student_id):
-            raise ValidationError(
-                'No verified link to this student. Redeem a school-issued linking code.'
-            )
+            # Same answer as a student that does not exist, so a parent
+            # cannot probe which student IDs are real (audit L-8).
+            raise ValidationError({'student': STUDENT_NOT_FOUND})
         return membership
 
     if membership.role != SchoolMembership.Role.TEACHER:
@@ -671,7 +710,7 @@ def build_admin_attendance_overview(*, overview_date: date | None = None, term=N
         'term_id': str(term_obj.pk),
         'term_name': term_obj.name,
         'session_name': term_obj.session.name if term_obj.session_id else '',
-        'total_school_days': term_obj.total_school_days,
+        'total_school_days': _effective_school_days(term_obj),
         'classes': classes_out,
         'summary': {
             'total_classes': len(classes_out),
@@ -731,6 +770,12 @@ def _resolve_register_date_window(*, term: Term, month: str | None, date_from, d
     return start, end
 
 
+def _effective_school_days(term):
+    from academics.calendar import school_days_for_term
+
+    return school_days_for_term(term)['effective']
+
+
 def _iter_weekdays(start: date, end: date):
     """Mon–Fri dates in [start, end]. Weekends omitted (MVP simplification)."""
     current = start
@@ -767,7 +812,10 @@ def build_class_register(
         date_from=date_from,
         date_to=date_to,
     )
-    dates = list(_iter_weekdays(start, end))
+    from academics.calendar import closed_dates
+
+    closed = closed_dates(start, end)
+    dates = [d for d in _iter_weekdays(start, end) if d not in closed]
 
     enrollments = list(
         Enrollment.objects.filter(
@@ -827,12 +875,16 @@ def build_class_register(
         'session_name': term.session.name if term.session_id else '',
         'date_from': start.isoformat(),
         'date_to': end.isoformat(),
-        'total_school_days': term.total_school_days,
-        'dates': [d.isoformat() for d in dates],
+        'total_school_days': _effective_school_days(term),
+        'dates': [d.isoformat() for d in dates if d not in closed],
+        'closed_days': [
+            {'date': d.isoformat(), 'title': event.title}
+            for d, event in sorted(closed.items())
+        ],
         'students': students,
         'grid': grid,
         'note': (
-            'Register columns are Mon–Fri in the window (weekends omitted). '
-            'Attendance % uses Term.total_school_days, not this weekday count.'
+            'Register columns are school days in the window: weekends and '
+            'closed calendar days are left out.'
         ),
     }

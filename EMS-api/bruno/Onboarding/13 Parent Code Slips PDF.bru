@@ -1,0 +1,32 @@
+meta {
+  name: 13 Parent Code Slips PDF
+  type: http
+  seq: 13
+  tags: [
+    onboarding
+  ]
+}
+
+get {
+  url: {{baseUrl}}/api/communications/parent-invites/slips.pdf?only_without_contact=true
+  body: none
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Accept: */*
+  Authorization: Bearer {{accessToken}}
+}
+
+tests {
+  test("a PDF, or 400 when everyone can be messaged", function () {
+    expect([200, 400]).to.include(res.status);
+    if (res.status === 200) expect(res.getHeader("content-type")).to.equal("application/pdf");
+  });
+}
+
+docs {
+  8 slips per A4 page with a QR code to /parents/signup?codes=… Each slip is recorded as a printed invite.
+  Optional class_arm_ids=a,b.
+}

@@ -12,6 +12,8 @@ import {
   collectionsPencilNote,
   type CollectionsDashboardData,
 } from "@/components/finance/CollectionsDashboard";
+import { AdminTodos } from "@/components/dashboard/AdminTodos";
+import { SetupCard } from "@/components/setup/SetupCard";
 import { Button, EmptyState, PageHeader, PencilAside } from "@/components/ui";
 import { academicsApi, currentTerm } from "@/lib/api/academics";
 import { financeApi } from "@/lib/api/finance";
@@ -57,6 +59,10 @@ export default function AdminHomePage() {
           </Link>
         }
       />
+
+      <SetupCard />
+
+      <AdminTodos />
 
       {!termId && !terms.isLoading ? (
         <EmptyState

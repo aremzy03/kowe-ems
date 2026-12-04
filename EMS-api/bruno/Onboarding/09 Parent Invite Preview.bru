@@ -1,0 +1,45 @@
+meta {
+  name: 09 Parent Invite Preview
+  type: http
+  seq: 9
+  tags: [
+    onboarding
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/communications/parent-invites/preview/
+  body: json
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Content-Type: application/json
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "channels": ["whatsapp", "email"]
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.groups: isArray
+  res.body.totals.messages: isNumber
+}
+
+tests {
+  test("one message per parent", function () {
+    const groups = res.getBody().groups;
+    const keys = groups.map((g) => `${g.channel}:${g.to}`);
+    expect(new Set(keys).size).to.equal(keys.length);
+  });
+}
+
+docs {
+  What Send would do. Writes nothing.
+}

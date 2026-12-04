@@ -13,6 +13,7 @@ calls ``send_result_published``. This module does not listen for
 signals and does not send WhatsApp.
 """
 
+import logging
 import smtplib
 from decimal import Decimal
 
@@ -33,21 +34,32 @@ from communications.exceptions import (
 from communications.models import NotificationLog
 from communications.tasks import enqueue_notification, register_channel_sender
 
+logger = logging.getLogger(__name__)
+
 PARENT_FEES_PATH = '/parent/fees'
 PARENT_RESULTS_PATH = '/parent/results'
 
 _INVOICE = NotificationLog.TriggerType.INVOICE_GENERATED
 _PAYMENT = NotificationLog.TriggerType.PAYMENT_CONFIRMED
 _RESULT = NotificationLog.TriggerType.RESULT_PUBLISHED
+_REMINDER = NotificationLog.TriggerType.FEE_REMINDER
+PARENT_PAY_PATH = '/parent/fees/pay?invoice='
+PARENT_ANNOUNCEMENTS_PATH = '/parent/announcements'
+_ANNOUNCEMENT = NotificationLog.TriggerType.ANNOUNCEMENT
+_TRANSCRIPT_ISSUED = NotificationLog.TriggerType.TRANSCRIPT_ISSUED
+_TRANSCRIPT_DECLINED = NotificationLog.TriggerType.TRANSCRIPT_DECLINED
+PARENT_TRANSCRIPTS_PATH = '/parent/results#transcripts'
 
 
 class RenderedEmail:
     """Subject, plain text, and HTML for one message."""
 
-    def __init__(self, subject, text_body, html_body):
+    def __init__(self, subject, text_body, html_body, attachments=None):
         self.subject = subject
         self.text_body = text_body
         self.html_body = html_body
+        # (filename, bytes, mimetype) tuples, e.g. the payment receipt PDF.
+        self.attachments = list(attachments or [])
 
 
 class EmailNotificationService:
@@ -83,6 +95,119 @@ class EmailNotificationService:
             related_object_id=summary.pk,
         )
 
+    def send_fee_reminder(self, invoice, recipient):
+        """Queue a balance reminder email. The balance is read at delivery."""
+        _require_saved(invoice, 'invoice')
+        _require_recipient(recipient)
+        return self._queue(
+            recipient=recipient,
+            trigger_type=_REMINDER,
+            related_object_id=invoice.pk,
+        )
+
+    def send_announcement(self, announcement, recipient):
+        """Queue an announcement email to one guardian."""
+        _require_saved(announcement, 'announcement')
+        _require_recipient(recipient)
+        return self._queue(
+            recipient=recipient,
+            trigger_type=_ANNOUNCEMENT,
+            related_object_id=announcement.pk,
+        )
+
+    def send_transcript_issued(self, transcript_request, recipient):
+        """Tell the parent who asked that the transcript is ready (item 13)."""
+        _require_saved(transcript_request, 'transcript request')
+        _require_recipient(recipient)
+        return self._queue(
+            recipient=recipient,
+            trigger_type=_TRANSCRIPT_ISSUED,
+            related_object_id=transcript_request.pk,
+        )
+
+    def send_transcript_declined(self, transcript_request, recipient):
+        """Tell the parent who asked that the request was declined, and why."""
+        _require_saved(transcript_request, 'transcript request')
+        _require_recipient(recipient)
+        return self._queue(
+            recipient=recipient,
+            trigger_type=_TRANSCRIPT_DECLINED,
+            related_object_id=transcript_request.pk,
+        )
+
+    def render_transcript(self, transcript_request, recipient, *, school_name=None, portal_url=None):
+        if school_name is None or portal_url is None:
+            resolved_name, origin = school_link_context()
+            school_name = resolved_name if school_name is None else school_name
+            if portal_url is None:
+                portal_url = f'{origin.rstrip("/")}{PARENT_TRANSCRIPTS_PATH}'
+        issued = transcript_request.status == 'issued'
+        student_name = student_display_name(transcript_request.student)
+        context = {
+            'school_name': school_name,
+            **school_contact_context(),
+            'greeting_name': greeting_name(recipient),
+            'student_name': student_name,
+            'purpose': transcript_request.purpose,
+            'issued': issued,
+            'decline_reason': transcript_request.decline_reason,
+            'portal_url': portal_url,
+        }
+        subject = (
+            f'Transcript ready for {student_name}' if issued
+            else f'Transcript request for {student_name} declined'
+        )
+        return self._render(
+            subject,
+            'communications/email/transcript.txt',
+            'communications/email/transcript.html',
+            context,
+        )
+
+    def render_announcement(self, announcement, recipient, *, school_name=None, portal_url=None):
+        if school_name is None or portal_url is None:
+            resolved_name, origin = school_link_context()
+            school_name = resolved_name if school_name is None else school_name
+            if portal_url is None:
+                portal_url = f'{origin.rstrip("/")}{PARENT_ANNOUNCEMENTS_PATH}'
+        context = {
+            'school_name': school_name,
+            **school_contact_context(),
+            'greeting_name': greeting_name(recipient),
+            'title': announcement.title,
+            'body': announcement.body,
+            'audience_label': announcement.audience_label,
+            'portal_url': portal_url,
+        }
+        return self._render(
+            f'{announcement.title} — {school_name}',
+            'communications/email/announcement.txt',
+            'communications/email/announcement.html',
+            context,
+        )
+
+    def render_fee_reminder(self, invoice, recipient, *, school_name=None, portal_url=None):
+        balance = reminder_balance(invoice)
+        context = self._base_context(
+            recipient=recipient,
+            student=invoice.student,
+            term=invoice.term,
+            portal_path=f'{PARENT_PAY_PATH}{invoice.pk}',
+            school_name=school_name,
+            portal_url=portal_url,
+        )
+        context['balance_due'] = format_naira(balance)
+        context['invoice_total'] = format_naira(invoice.total_amount)
+        subject = (
+            f'Fee reminder for {context["student_name"]} ({context["term_label"]})'
+        )
+        return self._render(
+            subject,
+            'communications/email/fee_reminder.txt',
+            'communications/email/fee_reminder.html',
+            context,
+        )
+
     def render_invoice_generated(self, invoice, recipient, *, school_name=None, portal_url=None):
         context = self._base_context(
             recipient=recipient,
@@ -95,10 +220,11 @@ class EmailNotificationService:
         context['amount_due'] = format_naira(invoice.total_amount)
         context['line_items'] = [
             {
-                'name': line.fee_structure.name,
+                'name': line.name,
                 'amount': format_naira(line.amount),
             }
             for line in invoice.line_items.all()
+            if line.removed_at is None
         ]
         subject = (
             f'Invoice for {context["student_name"]} ({context["term_label"]})'
@@ -110,7 +236,12 @@ class EmailNotificationService:
             context,
         )
 
-    def render_payment_confirmed(self, payment, recipient, *, school_name=None, portal_url=None):
+    def render_payment_confirmed(
+        self, payment, recipient, *, school_name=None, portal_url=None, attach_receipt=True,
+    ):
+        from finance.models import Payment
+        from finance.services import invoice_outstanding
+
         invoice = payment.invoice
         context = self._base_context(
             recipient=recipient,
@@ -122,16 +253,29 @@ class EmailNotificationService:
         )
         context['amount_paid'] = format_naira(payment.amount)
         context['invoice_total'] = format_naira(invoice.total_amount)
+        context['receipt_number'] = payment.receipt_number or ''
+        context['balance'] = format_naira(invoice_outstanding(invoice))
+        context['is_credit'] = payment.gateway == Payment.Gateway.CREDIT
+        attachments = []
+        if attach_receipt and payment.receipt_number:
+            attachment = _receipt_attachment(payment)
+            if attachment is not None:
+                attachments.append(attachment)
+        context['receipt_attached'] = bool(attachments)
         subject = (
             f'Payment received for {context["student_name"]} '
             f'({context["term_label"]})'
         )
-        return self._render(
+        if payment.receipt_number:
+            subject = f'{subject} — receipt {payment.receipt_number}'
+        rendered = self._render(
             subject,
             'communications/email/payment_confirmed.txt',
             'communications/email/payment_confirmed.html',
             context,
         )
+        rendered.attachments = attachments
+        return rendered
 
     def render_result_published(self, summary, recipient, *, school_name=None, portal_url=None):
         # Scores, position, and remarks stay in the portal. Email is not
@@ -180,6 +324,11 @@ class EmailNotificationService:
             ) from exc
 
     def _queue(self, *, recipient, trigger_type, related_object_id):
+        from communications.preferences import channel_allowed
+
+        # The parent turned this channel off on their account page.
+        if not channel_allowed(recipient, NotificationLog.Channel.EMAIL):
+            return None
         log = NotificationLog.objects.create(
             recipient=recipient,
             channel=NotificationLog.Channel.EMAIL,
@@ -198,6 +347,12 @@ class EmailNotificationService:
             return self.render_payment_confirmed(obj, log.recipient)
         if log.trigger_type == _RESULT:
             return self.render_result_published(obj, log.recipient)
+        if log.trigger_type == _REMINDER:
+            return self.render_fee_reminder(obj, log.recipient)
+        if log.trigger_type == _ANNOUNCEMENT:
+            return self.render_announcement(obj, log.recipient)
+        if log.trigger_type in (_TRANSCRIPT_ISSUED, _TRANSCRIPT_DECLINED):
+            return self.render_transcript(obj, log.recipient)
         raise PermanentNotificationError(
             f'No email template for trigger {log.trigger_type!r}.'
         )
@@ -213,6 +368,7 @@ class EmailNotificationService:
                 portal_url = f'{origin.rstrip("/")}{portal_path}'
         return {
             'school_name': school_name,
+            **school_contact_context(),
             'greeting_name': greeting_name(recipient),
             'student_name': student_display_name(student),
             'term_label': str(term),
@@ -230,6 +386,18 @@ class EmailNotificationService:
                 f'Email template is missing: {exc}'
             ) from exc
         return RenderedEmail(subject, text_body, html_body)
+
+
+def _receipt_attachment(payment):
+    """The receipt PDF, or None if it can't be built (the email still goes)."""
+    try:
+        from finance.receipts import receipt_filename, receipt_payment_queryset, render_receipt_pdf
+
+        full = receipt_payment_queryset().get(pk=payment.pk)
+        return (receipt_filename(full), render_receipt_pdf(full), 'application/pdf')
+    except Exception:
+        logger.exception('Could not attach receipt for payment %s', payment.pk)
+        return None
 
 
 def deliver_email_notification(log):
@@ -274,6 +442,20 @@ def school_link_context():
     return name, origin
 
 
+def school_contact_context():
+    """Motto and contact line for the email footer (from the school profile)."""
+    from academics.models import SchoolProfile
+
+    profile = SchoolProfile.objects.filter(pk=SchoolProfile.SINGLETON_KEY).first()
+    if profile is None:
+        return {'school_motto': '', 'school_contact_line': ''}
+    parts = [profile.address.replace('\n', ', ').strip(), profile.phone, profile.email]
+    return {
+        'school_motto': profile.motto,
+        'school_contact_line': ' · '.join(p for p in parts if p),
+    }
+
+
 def greeting_name(user):
     first = (getattr(user, 'first_name', '') or '').strip()
     if first:
@@ -312,9 +494,48 @@ def _validated_recipient_email(recipient):
     return email
 
 
+def reminder_balance(invoice):
+    """
+    Balance for a fee reminder, read when the message is built. A reminder
+    for an invoice that was paid off after it was queued is not sent.
+    """
+    from finance.services import invoice_outstanding
+
+    balance = invoice_outstanding(invoice)
+    if balance <= 0:
+        raise PermanentNotificationError(
+            'Not sent: the invoice was paid in full before the reminder went out.'
+        )
+    return balance
+
+
+def load_announcement(related_id):
+    from communications.models import Announcement
+
+    try:
+        return Announcement.objects.select_related(
+            'arm__class_level', 'class_level', 'term__session',
+        ).get(pk=related_id)
+    except Announcement.DoesNotExist as exc:
+        raise PermanentNotificationError(
+            'Announcement for this notification no longer exists.'
+        ) from exc
+
+
 def _load_related(log):
     related_id = log.related_object_id
-    if log.trigger_type == _INVOICE:
+    if log.trigger_type == _ANNOUNCEMENT:
+        return load_announcement(related_id)
+    if log.trigger_type in (_TRANSCRIPT_ISSUED, _TRANSCRIPT_DECLINED):
+        from assessment.models import TranscriptRequest
+
+        try:
+            return TranscriptRequest.objects.select_related('student').get(pk=related_id)
+        except TranscriptRequest.DoesNotExist as exc:
+            raise PermanentNotificationError(
+                'Transcript request for this notification no longer exists.'
+            ) from exc
+    if log.trigger_type in (_INVOICE, _REMINDER):
         from finance.models import Invoice
 
         try:
@@ -365,6 +586,8 @@ def _send_rendered(rendered, recipient_email):
         to=[recipient_email],
     )
     message.attach_alternative(rendered.html_body, 'text/html')
+    for filename, content, mimetype in getattr(rendered, 'attachments', []):
+        message.attach(filename, content, mimetype)
     try:
         accepted = message.send(fail_silently=False)
     except BadHeaderError as exc:

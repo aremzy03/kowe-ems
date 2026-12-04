@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ClassPresetButton, ClassPresetPanel } from "@/components/academics/ClassPreset";
 import {
   Badge,
   Button,
@@ -150,6 +151,64 @@ function upsertCached<T extends { id: string }>(
   return position === "start" ? [created, ...list] : [...list, created];
 }
 
+type AcademicsTab = "session" | "terms" | "classes" | "subjects";
+
+/** One step of setup per tab, so the page isn't one long scroll on a phone. */
+function AcademicsTabs({
+  tab,
+  onChange,
+  counts,
+}: {
+  tab: AcademicsTab;
+  onChange: (tab: AcademicsTab) => void;
+  counts: Record<AcademicsTab, number | undefined>;
+}) {
+  const items: { key: AcademicsTab; label: string }[] = [
+    { key: "session", label: "Sessions" },
+    { key: "terms", label: "Terms" },
+    { key: "classes", label: "Classes & arms" },
+    { key: "subjects", label: "Subjects" },
+  ];
+  return (
+    <div
+      role="tablist"
+      aria-label="Academics setup"
+      className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1"
+    >
+      {items.map((item, i) => {
+        const active = item.key === tab;
+        const count = counts[item.key];
+        return (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            id={`tab-${item.key}`}
+            aria-selected={active}
+            aria-controls={`tab-panel-${item.key}`}
+            onClick={() => onChange(item.key)}
+            className={cn(
+              "shrink-0 whitespace-nowrap rounded-[var(--radius-nb-sm)] border px-3 py-1.5 text-sm",
+              active
+                ? "border-ink bg-paper-card font-semibold text-ink shadow-nb-sm"
+                : "border-transparent font-medium text-ink/65 hover:bg-paper-tint/70 hover:text-ink",
+            )}
+            style={{ fontFamily: "var(--font-heading)" }}
+          >
+            <span className="mr-1 text-ink/45">{i + 1}.</span>
+            {item.label}
+            {count !== undefined ? (
+              <span className="ml-1.5 text-xs text-ink/55" style={{ fontFamily: "var(--font-mono)" }}>
+                {count}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function ActionRow({ children }: { children: ReactNode }) {
   return <span className="inline-flex flex-wrap items-center gap-2">{children}</span>;
 }
@@ -167,7 +226,7 @@ const addActionClass = "min-h-11 w-full sm:w-auto";
 const saveActionClass = "min-h-11";
 
 const SCHOOL_DAYS_HELP =
-  "Instructional days in this term. Attendance percentage uses this number as the denominator. There is no holiday calendar in this version.";
+  "Leave blank to count school days from the calendar (weekdays minus holidays and breaks). Type a number only to override it.";
 
 const editGridClass = "grid min-w-0 gap-3 sm:grid-cols-2 [&>*]:min-w-0";
 
@@ -441,6 +500,7 @@ export default function AdminAcademicsPage() {
   const sessionList = sessions.data ?? [];
   const termList = terms.data ?? [];
   const levelList = levels.data ?? [];
+  const [tab, setTab] = useState<AcademicsTab>("session");
   const armList = arms.data ?? [];
   const subjectList = subjects.data ?? [];
 
@@ -484,7 +544,10 @@ export default function AdminAcademicsPage() {
     setTermStart("");
     setTermEnd("");
     setSchoolDays("");
-    if (moveFocus) pendingTermFocus.current = true;
+    if (moveFocus) {
+      pendingTermFocus.current = true;
+      setTab("terms");
+    }
   }
 
   useEffect(() => {
@@ -1050,10 +1113,23 @@ export default function AdminAcademicsPage() {
         {statusText}
       </p>
 
+      <AcademicsTabs
+        tab={tab}
+        onChange={setTab}
+        counts={{
+          session: sessions.data?.length,
+          terms: terms.data?.length,
+          classes: levels.data?.length,
+          subjects: subjects.data?.length,
+        }}
+      />
+
       <Card>
         <CardBody className="space-y-10">
           <section
-            className="space-y-4"
+            id="tab-panel-session"
+            role="tabpanel"
+            className={cn("space-y-4", tab !== "session" && "hidden")}
             aria-labelledby="academics-session"
             aria-busy={sessions.isPending}
           >
@@ -1159,7 +1235,7 @@ export default function AdminAcademicsPage() {
               />
             ) : null}
             {sessionList.length > 0 ? (
-              <Table>
+              <Table stack>
                 <THead>
                   <TR>
                     <TH>Name</TH>
@@ -1388,7 +1464,9 @@ export default function AdminAcademicsPage() {
           </section>
 
           <section
-            className="space-y-4 border-t border-dashed border-rule pt-10"
+            id="tab-panel-terms"
+            role="tabpanel"
+            className={cn("space-y-4", tab !== "terms" && "hidden")}
             aria-labelledby="academics-terms"
             aria-busy={terms.isPending}
           >
@@ -1593,7 +1671,7 @@ export default function AdminAcademicsPage() {
               />
             ) : null}
             {selectedTerms.length > 0 ? (
-              <Table>
+              <Table stack>
                 <THead>
                   <TR>
                     <TH>Term</TH>
@@ -1618,12 +1696,13 @@ export default function AdminAcademicsPage() {
                           <TD>
                             <div>
                               <div>{term.name}</div>
-                              {term.total_school_days != null ? (
+                              {term.school_days != null || term.total_school_days != null ? (
                                 <div
                                   className="text-xs text-ink/70"
                                   style={{ fontFamily: "var(--font-mono)" }}
                                 >
-                                  {term.total_school_days} school days
+                                  {term.school_days ?? term.total_school_days} school days
+                                  {term.total_school_days != null ? " (typed)" : " (calendar)"}
                                 </div>
                               ) : null}
                             </div>
@@ -1706,9 +1785,10 @@ export default function AdminAcademicsPage() {
                                     name: editTermName,
                                     start_date: editTermStart,
                                     end_date: editTermEnd,
-                                    ...(editSchoolDays.trim()
-                                      ? { total_school_days: Number(editSchoolDays) }
-                                      : {}),
+                                    // Blank clears the override: the calendar count is used.
+                                    total_school_days: editSchoolDays.trim()
+                                      ? Number(editSchoolDays)
+                                      : null,
                                   },
                                 });
                               }}
@@ -1881,17 +1961,22 @@ export default function AdminAcademicsPage() {
           </section>
 
           <section
-            className="space-y-4 border-t border-dashed border-rule pt-10"
+            id="tab-panel-classes"
+            role="tabpanel"
+            className={cn("space-y-4", tab !== "classes" && "hidden")}
             aria-labelledby="academics-classes"
             aria-busy={classesPending}
           >
-            <div className="space-y-1">
-              <h2 id="academics-classes" className="text-lg font-bold">
-                Classes
-              </h2>
-              <p className="max-w-2xl text-sm leading-relaxed text-ink/70">
-                A class is the level plus its arms. JSS1 with arm A is JSS1A. Adding a level selects it so you can add the arm next.
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2 id="academics-classes" className="text-lg font-bold">
+                  Classes
+                </h2>
+                <p className="max-w-2xl text-sm leading-relaxed text-ink/70">
+                  A class is the level plus its arms. JSS1 with arm A is JSS1A. Adding a level selects it so you can add the arm next.
+                </p>
+              </div>
+              {!classesPending && levelList.length > 0 ? <ClassPresetButton onDone={announce} /> : null}
             </div>
             {levels.isError ? <FormAlert>{LOAD_COPY.classes}</FormAlert> : null}
             {arms.isError ? <FormAlert>{LOAD_COPY.arms}</FormAlert> : null}
@@ -1933,11 +2018,7 @@ export default function AdminAcademicsPage() {
             </form>
             {classesPending ? <p className="text-sm text-ink/70">Loading…</p> : null}
             {levels.isSuccess && !arms.isPending && levelList.length === 0 ? (
-              <EmptyState
-                headline="No class exists yet"
-                body="Add a level such as JSS1, then its arms (A, B) on that class."
-                aside="Enrollment places each student on an arm."
-              />
+              <ClassPresetPanel onDone={announce} />
             ) : null}
             {!classesPending && levelList.length > 0 ? (
               <ul className="space-y-3">
@@ -2285,7 +2366,9 @@ export default function AdminAcademicsPage() {
           </section>
 
           <section
-            className="space-y-4 border-t border-dashed border-rule pt-10"
+            id="tab-panel-subjects"
+            role="tabpanel"
+            className={cn("space-y-4", tab !== "subjects" && "hidden")}
             aria-labelledby="academics-subjects"
             aria-busy={subjects.isPending}
           >
@@ -2369,7 +2452,7 @@ export default function AdminAcademicsPage() {
               />
             ) : null}
             {subjectList.length > 0 ? (
-              <Table>
+              <Table stack>
                 <THead>
                   <TR>
                     <TH>Code</TH>
