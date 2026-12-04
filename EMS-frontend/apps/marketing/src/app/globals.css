@@ -1,0 +1,273 @@
+@import "tailwindcss";
+
+@theme {
+  /* Paper Brutalism — flat paper field, neo-brutalist punctuation */
+
+  --color-ink: #211f26;
+  --color-paper: #fbf6ec;
+  --color-paper-tint: #f3ebda;
+  --color-paper-card: #f7f1e4;
+  --color-kraft: #eae3d2;
+  --color-paper-field: #fffdf9;
+
+  --color-accent-1: #5b3de8;
+  --color-accent-2: #ff7a45;
+  --color-accent-2-ink: #9a4030;
+  --color-success: #1c9c7c;
+  --color-success-ink: #0e6e54;
+  --color-wash-success: color-mix(in srgb, var(--color-success) 18%, var(--color-paper-card));
+  --color-wash-warning: color-mix(in srgb, var(--color-warning) 32%, var(--color-paper-card));
+  --color-wash-danger: color-mix(in srgb, var(--color-danger) 16%, var(--color-paper-card));
+  --color-wash-info: color-mix(in srgb, var(--color-accent-1) 14%, var(--color-paper-card));
+  --color-warning: #f5a623;
+  --color-danger: #e14b4b;
+  --color-rule: #d8d2c5;
+
+  --shadow-nb-sm: 2px 2px 0 0 var(--color-ink);
+  --shadow-nb: 4px 4px 0 0 var(--color-ink);
+  --shadow-nb-lg: 7px 7px 0 0 var(--color-ink);
+  --shadow-nb-xl: 10px 10px 0 0 var(--color-ink);
+
+  --radius-nb-sm: 4px;
+  --radius-nb: 6px;
+  --radius-nb-lg: 8px;
+
+  --font-heading: "Space Grotesk", sans-serif;
+  --font-body: "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+  --font-accent: "Kalam", cursive;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    line-height: 1.55;
+    background-image:
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent 23px,
+        color-mix(in srgb, var(--color-rule) 80%, var(--color-paper)) 23px,
+        color-mix(in srgb, var(--color-rule) 80%, var(--color-paper)) 24px
+      ),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.16'/%3E%3C/svg%3E");
+    background-size: auto, 160px 160px;
+    background-attachment: fixed;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.02em;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent-1) 28%, var(--color-paper));
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-accent-1);
+    outline-offset: 3px;
+  }
+}
+
+@layer utilities {
+  /* Only for neo-brutalist controls — never chrome or cards */
+  .nb-interactive {
+    transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .nb-interactive:hover {
+    transform: translate(-2px, -2px);
+  }
+  .nb-interactive:active {
+    transform: translate(2px, 2px);
+    box-shadow: none !important;
+  }
+  .nb-interactive:focus-visible {
+    outline: 3px solid var(--color-accent-1);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nb-interactive {
+      transition: none;
+    }
+    .nb-interactive:hover,
+    .nb-interactive:active {
+      transform: none;
+    }
+    /* Press still drops the offset shadow so the control feels engaged */
+    .nb-interactive:active {
+      box-shadow: none !important;
+    }
+  }
+}
+
+/* ── Marketing surface: Paper Brutalism at full intensity ───────────── */
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 88px;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    caret-color: var(--color-accent-1);
+    font-variant-numeric: tabular-nums;
+  }
+  a {
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1.5px;
+  }
+  ::-webkit-scrollbar {
+    width: 12px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--color-paper);
+    border-left: 1px solid var(--color-ink);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-ink);
+    border: 3px solid var(--color-paper);
+    border-radius: 6px;
+  }
+  html {
+    scrollbar-color: var(--color-ink) var(--color-paper);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}
+
+@layer utilities {
+  .stamp {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .text-balance {
+    text-wrap: balance;
+  }
+  .text-pretty {
+    text-wrap: pretty;
+  }
+}
+
+/* Relay motion: one authored moment, finished state is the default */
+@keyframes relay-caret {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes relay-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+    filter: blur(3px);
+  }
+}
+@keyframes relay-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.9) rotate(-2deg);
+  }
+}
+.relay-caret {
+  display: inline-block;
+  animation: relay-caret 1s steps(1) infinite;
+}
+.relay-in {
+  animation: relay-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+/* The role panel swaps on its own every few seconds, so it only fades. */
+@keyframes role-swap {
+  from {
+    opacity: 0;
+  }
+}
+.role-swap {
+  animation: role-swap 260ms ease-out both;
+}
+.relay-pop {
+  animation: relay-pop 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .relay-caret,
+  .relay-in,
+  .role-swap,
+  .relay-pop {
+    animation: none;
+  }
+}
+
+@keyframes role-dwell {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* ── Scroll entrances ───────────────────────────────────────────────
+   Content is visible by default. The "before" states below apply only
+   once JS has run (html.js) and motion is allowed; ScrollReveal adds
+   data-in as each element arrives. */
+[data-reveal="ink"] {
+  transition: clip-path 650ms cubic-bezier(0.16, 1, 0.3, 1);
+  clip-path: inset(-10% -4% -25% 0);
+}
+[data-reveal="sheet"] {
+  transition:
+    transform 500ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 400ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1) 220ms;
+}
+[data-reveal="rows"] > *,
+[data-reveal="ticks"] > * {
+  transition:
+    transform 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 360ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--i, 0) * 45ms + 60ms);
+}
+[data-reveal="ticks"] .tick-box {
+  transition:
+    background-color 220ms ease-out,
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--i, 0) * 110ms + 250ms);
+}
+[data-reveal="ticks"] .tick-path {
+  stroke-dasharray: 1;
+  transition: stroke-dashoffset 300ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--i, 0) * 110ms + 330ms);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html.js [data-reveal="ink"]:not([data-in]) {
+    clip-path: inset(-10% 100% -25% 0);
+  }
+  html.js [data-reveal="sheet"]:not([data-in]) {
+    opacity: 0;
+    transform: translateY(14px);
+    box-shadow: 0 0 0 0 var(--color-ink) !important;
+  }
+  html.js [data-reveal="rows"]:not([data-in]) > *,
+  html.js [data-reveal="ticks"]:not([data-in]) > * {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  html.js [data-reveal="ticks"]:not([data-in]) .tick-box.is-done {
+    background-color: var(--color-paper-field);
+    transform: scale(0.85);
+  }
+  html.js [data-reveal="ticks"]:not([data-in]) .tick-path {
+    stroke-dashoffset: 1;
+  }
+}

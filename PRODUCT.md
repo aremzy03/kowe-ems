@@ -46,7 +46,9 @@ Schema-per-tenant multi-tenancy (`django-tenants`) with **Option B** tenant reso
 
 **Out of MVP (do not build or claim):** AI OCR grading, offline-first CRDT sync, USSD payments, NEMIS/JAMB/NYSC live connectors, CBT engine, multi-campus within one tenant; HTTP school provisioning / webhook replay from the platform UI.
 
-**Undecided:** final production domain branding; whether student self-serve enters MVP.
+**Production domain:** `kowe.app` — marketing site at the root, schools at `{slug}.kowe.app`.
+
+**Undecided:** whether student self-serve enters MVP.
 
 ## Brand Commitments
 
