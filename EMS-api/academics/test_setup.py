@@ -47,8 +47,8 @@ class SchoolSetupTests(FinanceInvoicingTestCase):
         from academics.models import SchoolProfile
 
         profile = SchoolProfile.load()
-        profile.logo = b'png'
-        profile.signature = b'png'
+        profile.logo_key = 'test/branding/logo.png'
+        profile.signature_key = 'test/branding/signature.png'
         profile.address = '1 School Road'
         profile.phone = '08030000000'
         profile.save()

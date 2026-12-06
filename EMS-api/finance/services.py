@@ -42,6 +42,7 @@ from finance.models import (
     Payment,
     PaymentCheckout,
     SchoolPaymentAccount,
+    queue_receipt_storage,
 )
 from finance.paystack import (
     create_subaccount,
@@ -1448,6 +1449,8 @@ def reverse_manual_payment(*, payment, reversed_by, reason):
     locked.reversed_at = timezone.now()
     locked.reversal_reason = reason
     locked.save(update_fields=['status', 'reversed_by', 'reversed_at', 'reversal_reason'])
+    # A new receipt version stamped REVERSED; the original stays on record.
+    queue_receipt_storage(locked.pk)
     recompute_invoice_payment_status(invoice)
     audit(
         FinanceAuditLog.Action.PAYMENT_REVERSED,

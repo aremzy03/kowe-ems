@@ -1,0 +1,52 @@
+meta {
+  name: 15 Admin Regenerates Report Cards
+  type: http
+  seq: 15
+  tags: [
+    communications
+    report-card
+    deploy
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/assessment/report-cards/regenerate/
+  body: json
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Content-Type: application/json
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "class_level": "{{classLevelId}}",
+    "arm": "{{armId}}",
+    "term": "{{termId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.detail: eq Report cards are being regenerated.
+}
+
+tests {
+  test("queues the published class's report cards", function () {
+    const body = res.getBody();
+    expect(body.queued).to.be.at.least(1);
+    expect(body.class_level).to.equal(bru.getEnvVar("classLevelId"));
+    expect(body.arm).to.equal(bru.getEnvVar("armId"));
+    expect(body.term).to.equal(bru.getEnvVar("termId"));
+  });
+}
+
+docs {
+  Runs after 08 publishes the class. The rebuild happens in the Celery
+  `pdf` queue; without a worker the response is still 200 and parents keep
+  the current stored copy. Throttled per user (default 5/hour).
+}

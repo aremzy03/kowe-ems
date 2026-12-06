@@ -84,6 +84,12 @@ class ReportCardThrottle(_ScopedUserThrottle):
     scope = 'report_card'
 
 
+class ReportCardRegenerateThrottle(_ScopedUserThrottle):
+    """Each call re-renders a whole class of report cards on the pdf worker."""
+
+    scope = 'report_card_regenerate'
+
+
 class GatewayCheckThrottle(_ScopedUserThrottle):
     """Each staff "Check with Paystack" calls Paystack's API."""
 

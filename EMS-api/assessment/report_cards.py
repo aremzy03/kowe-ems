@@ -14,6 +14,7 @@ holidays and closures), or the admin's ``Term.total_school_days`` override.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -278,7 +279,12 @@ def build_report_card_context(*, student: Student, term: Term) -> dict[str, Any]
     return {
         **branding_context(),
         'form_teacher_name': form_teacher_name,
-        'generated_at': timezone.now(),
+        # Published cards are stored records: stamp them with the release
+        # time, not "now", so the same data always renders the same bytes
+        # (lets storage skip identical regenerations). Previews show now.
+        'generated_at': (
+            summary.published_at if summary.is_published and summary.published_at else timezone.now()
+        ),
         'student': student,
         'student_name': f'{student.last_name}, {student.first_name}',
         'admission_number': student.admission_number,
@@ -310,6 +316,22 @@ def build_report_card_context(*, student: Student, term: Term) -> dict[str, Any]
             'They are not recalculated when this PDF is generated.'
         ),
     }
+
+
+# Bump when report_card.html or its context changes what a printed card
+# shows. Stored cards made with an older version are treated as missing and
+# re-rendered on next download (documents.services.current_document).
+REPORT_CARD_TEMPLATE_VERSION = '1'
+
+
+def report_card_filename(student: Student, term: Term) -> str:
+    """Download filename. Header-safe: no quotes / separators from user data (L-9)."""
+    return re.sub(
+        r'[^A-Za-z0-9._-]',
+        '',
+        f'report-card-{student.admission_number}-'
+        f'{term.session.name if term.session_id else ""}-{term.name}.pdf'.replace('/', '-'),
+    ) or 'report-card.pdf'
 
 
 def render_report_card_html(*, student: Student, term: Term) -> str:
@@ -432,6 +454,11 @@ def update_term_result_remarks(
         update_fields.append('admin_remark')
     if update_fields:
         summary.save(update_fields=update_fields)
+        if summary.is_published:
+            # Remarks are printed on the card: rebuild the stored copy.
+            from documents.services import queue_report_cards
+
+            queue_report_cards([summary.pk])
     return summary
 
 

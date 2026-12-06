@@ -41,6 +41,11 @@ _PUBLIC_PATH_PREFIXES = (
 # refresh cookie (path /api/auth/) or Bearer token from another school or
 # the platform app must not decide which school a login, signup, or invite
 # accept runs against (audit M-12).
+# Health checks skip tenant resolution entirely: no query, no header or JWT
+# lookup. Liveness must answer while the database is down, and Docker,
+# Dokploy and UptimeRobot send no tenant signal.
+_HEALTH_PATH_PREFIX = '/api/health/'
+
 _HEADER_ONLY_PATH_PREFIXES = (
     '/api/auth/login/',
     '/api/auth/csrf/',
@@ -125,6 +130,9 @@ class HeaderTenantMiddleware:
         # ``is_public_schema`` tag reads it, and ``None`` crashes the admin index.
         connection.set_schema_to_public()
         request.tenant = connection.tenant
+
+        if request.path.startswith(_HEALTH_PATH_PREFIX):
+            return self.get_response(request)
 
         if request.method == 'OPTIONS':
             self._bind_public_tenant(request)

@@ -273,10 +273,10 @@ def _school_checks():
     profile = SchoolProfile.load()
     missing = [
         label for label, filled in (
-            ('logo', bool(profile.logo)),
+            ('logo', bool(profile.logo_key)),
             ('address', bool(profile.address.strip())),
             ('phone number', bool(profile.phone.strip())),
-            ("principal's signature", bool(profile.signature)),
+            ("principal's signature", bool(profile.signature_key)),
         ) if not filled
     ]
     if missing:

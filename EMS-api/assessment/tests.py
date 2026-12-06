@@ -455,8 +455,9 @@ class ResultPublicationGateTests(TenantTestCase):
                 self.summary_a.refresh_from_db()
                 self.assertTrue(self.summary_a.is_published)
             self.assertEqual(response.status_code, status.HTTP_200_OK)
-            self.assertEqual(len(callbacks), 1)
-            callbacks[0]()
+            # Report-card generation is registered first, notifications second.
+            self.assertEqual(len(callbacks), 2)
+            callbacks[1]()
 
         self.assertEqual(len(calls), 4)
         self.assertEqual(

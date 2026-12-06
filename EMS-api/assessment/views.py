@@ -1,11 +1,10 @@
 """Assessment API: CA components, scores, term results, broadsheet, report cards."""
 
-import re
+import logging
 import uuid
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
-from django.http import HttpResponse
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
@@ -13,6 +12,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from academics.models import Enrollment
+from documents.models import StoredDocument
+from documents.services import (
+    current_document,
+    pdf_response,
+    store_report_card,
+    stored_pdf_response,
+)
 from academics.teacher_assignments import (
     IsAssignedTeacherOrAdmin,
     assignments_for_teacher,
@@ -26,7 +32,11 @@ from assessment.models import (
     TermResultSummary,
     scheme_weight_sum,
 )
-from assessment.report_cards import render_report_card_pdf
+from assessment.report_cards import (
+    REPORT_CARD_TEMPLATE_VERSION,
+    render_report_card_pdf,
+    report_card_filename,
+)
 from assessment.serializers import (
     AssessmentComponentSerializer,
     AuditLogSerializer,
@@ -40,13 +50,14 @@ from assessment.serializers import (
     SetSchemeSerializer,
     StudentTermResultsQuerySerializer,
     TermResultRemarksSerializer,
+    RegenerateReportCardsSerializer,
     UnpublishClassResultsSerializer,
     TermResultSerializer,
     TermResultSummarySerializer,
 )
 from assessment.services import assignment_scope_for_score
 from memberships.models import SchoolMembership
-from accounts.throttles import ReportCardThrottle
+from accounts.throttles import ReportCardRegenerateThrottle, ReportCardThrottle
 from memberships.permissions import (
     IsAdminOrTeacher,
     IsAdminOrTeacherOrParent,
@@ -54,6 +65,8 @@ from memberships.permissions import (
     IsTeacher,
     resolve_request_membership,
 )
+
+logger = logging.getLogger(__name__)
 
 RESULTS_NOT_PUBLISHED_DETAIL = (
     'Results for this term have not been published yet.'
@@ -518,6 +531,38 @@ class UnpublishClassResultsView(APIView):
         )
 
 
+class RegenerateReportCardsView(APIView):
+    """
+    POST /api/assessment/report-cards/regenerate/  {class_level, arm, term}
+
+    Admin-only. Rebuilds the stored report cards of a published class in
+    the background (attendance corrections after publish don't do this by
+    themselves). Parents keep the current copy until the new one is ready.
+    400 if the class isn't published. Returns ``{"queued": n}``.
+    """
+
+    permission_classes = [IsSchoolAdmin]
+    throttle_classes = [ReportCardRegenerateThrottle]
+
+    def post(self, request, *args, **kwargs):
+        serializer = RegenerateReportCardsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = serializer.save()
+        _log_results_activity(
+            request, 'report_cards_regenerated', result, count=result['queued'],
+        )
+        return Response(
+            {
+                'detail': 'Report cards are being regenerated.',
+                'class_level': str(result['class_level_id']),
+                'arm': str(result['arm_id']),
+                'term': str(result['term_id']),
+                'queued': result['queued'],
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 class StudentTermResultsView(APIView):
     """
     GET /api/assessment/results/student/?student=<uuid>&term=<uuid>
@@ -773,14 +818,26 @@ class ReportCardPDFView(APIView):
         student = query.validated_data['student']
         term = query.validated_data['term']
 
-        if membership.role == SchoolMembership.Role.PARENT:
-            released = TermResultSummary.objects.filter(
-                student=student,
-                term=term,
-                is_published=True,
-            ).exists()
-            if not released:
-                raise NotFound(detail=RESULTS_NOT_PUBLISHED_DETAIL)
+        published = (
+            TermResultSummary.objects.filter(student=student, term=term, is_published=True)
+            .only('pk', 'student_id', 'term_id')
+            .first()
+        )
+        if membership.role == SchoolMembership.Role.PARENT and published is None:
+            raise NotFound(detail=RESULTS_NOT_PUBLISHED_DETAIL)
+
+        filename = report_card_filename(student, term)
+        # Published: the stored card is the record (generated at publish).
+        # Permission checks above have already run.
+        if published is not None:
+            doc = current_document(
+                StoredDocument.Kind.REPORT_CARD, published.pk, REPORT_CARD_TEMPLATE_VERSION,
+            )
+            if doc is not None:
+                try:
+                    return stored_pdf_response(doc, filename)
+                except Exception:
+                    logger.exception('Could not read stored report card %s; rendering live', doc.pk)
 
         try:
             pdf_bytes = render_report_card_pdf(student=student, term=term)
@@ -788,17 +845,16 @@ class ReportCardPDFView(APIView):
             messages = getattr(exc, 'messages', None) or [str(exc)]
             raise NotFound(detail=messages[0] if len(messages) == 1 else messages)
 
-        # Header-safe filename: no quotes / separators from user data (L-9).
-        filename = re.sub(
-            r'[^A-Za-z0-9._-]',
-            '',
-            f'report-card-{student.admission_number}-'
-            f'{term.session.name if term.session_id else ""}-{term.name}.pdf'.replace('/', '-'),
-        ) or 'report-card.pdf'
-        response = HttpResponse(pdf_bytes, content_type='application/pdf')
-        response['Content-Disposition'] = f'attachment; filename="{filename}"'
-        response['Content-Length'] = str(len(pdf_bytes))
-        return response
+        # Missing (task not run yet, or older template): store what was just
+        # rendered so the next download is served from storage. A storage
+        # failure is logged and never fails the download. Unpublished
+        # previews are never stored.
+        if published is not None:
+            try:
+                store_report_card(published, pdf_bytes, created_by=request.user)
+            except Exception:
+                logger.exception('Could not store report card for summary %s', published.pk)
+        return pdf_response(pdf_bytes, filename)
 
 
 class ClassResultsStatusView(APIView):

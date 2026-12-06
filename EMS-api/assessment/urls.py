@@ -17,6 +17,7 @@ from assessment.views import (
     ScoreViewSet,
     StudentTermResultsView,
     TermResultRemarksView,
+    RegenerateReportCardsView,
     UnpublishClassResultsView,
 )
 
@@ -87,6 +88,11 @@ urlpatterns = [
         'broadsheet/',
         BroadsheetView.as_view(),
         name='assessment-broadsheet',
+    ),
+    path(
+        'report-cards/regenerate/',
+        RegenerateReportCardsView.as_view(),
+        name='assessment-report-cards-regenerate',
     ),
     path(
         'report-cards/',

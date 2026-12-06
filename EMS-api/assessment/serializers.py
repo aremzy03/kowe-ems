@@ -577,6 +577,24 @@ class UnpublishClassResultsSerializer(PublishClassResultsSerializer):
         )
 
 
+class RegenerateReportCardsSerializer(PublishClassResultsSerializer):
+    """Rebuild the stored report cards of a published class arm + term."""
+
+    allow_missing_marks = None  # not an input here
+
+    def create(self, validated_data):
+        from assessment.services import regenerate_class_report_cards
+
+        try:
+            return regenerate_class_report_cards(
+                class_level=validated_data['class_level'],
+                arm=validated_data['arm'],
+                term=validated_data['term'],
+            )
+        except DjangoValidationError as exc:
+            raise _drf_validation_error(exc) from exc
+
+
 _STUDENT_NOT_FOUND = {'does_not_exist': 'Student not found.', 'incorrect_type': 'Student not found.'}
 
 

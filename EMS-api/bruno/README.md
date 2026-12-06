@@ -1,4 +1,4 @@
-# EMS API — Bruno collection (Phase 0–5, Onboarding)
+# EMS API — Bruno collection (Phase 0–5, Onboarding, Health)
 
 Open this folder in Bruno (`File → Open Collection`) and select the **Local** environment.
 
@@ -25,6 +25,17 @@ python manage.py runserver 127.0.0.1:8000
 Put the same `PAYSTACK_SECRET_KEY` in `bruno/.env`. Webhooks POST to the **same API host** with **no** `X-Tenant-Slug` (tenant is the Paystack subaccount code).
 
 This proves resolve → subaccount → initialize → verify → signed webhook ×2 → unsigned/invalid HMAC locally. A live test-card checkout is still required before production (see Notes).
+
+## Health (no login)
+
+```bash
+cd bruno
+bru run Health --env Local
+```
+
+`Health/01` checks `GET /api/health/` (liveness, reports `release`) and `Health/02` checks `GET /api/health/ready/` (database, cache, storage). No `X-Tenant-Slug`, no token, no `.env` secrets. Against a deployed API, point `baseUrl` at it (e.g. the Staging environment).
+
+`POST /api/assessment/report-cards/regenerate/` is covered by `Assessment/29` (400 before publish, run by `run-phase2.sh`/`run-phase3.sh`) and `Communications/15` (200 after publish, run by `run-phase5.sh`). It is throttled to 5 per admin per hour and the 400 counts, so for repeated local runs set `REPORT_CARD_REGENERATE_THROTTLE_RATE=100/hour` in the API `.env`.
 
 ## Chained variables
 

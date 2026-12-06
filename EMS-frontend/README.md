@@ -61,22 +61,28 @@ Each app has a Dockerfile that builds a standalone Next.js server. Build from th
 
 ```bash
 docker build -f apps/tenant/Dockerfile \
-  --build-arg NEXT_PUBLIC_TENANT_API_URL=https://api.example.com \
-  --build-arg NEXT_PUBLIC_ROOT_DOMAIN=example.com \
-  --build-arg NEXT_PUBLIC_PLATFORM_HOST=platform.example.com \
-  --build-arg NEXT_PUBLIC_PLATFORM_ORIGIN=https://platform.example.com \
+  --build-arg NEXT_PUBLIC_TENANT_API_URL=https://api.kowe.app \
+  --build-arg NEXT_PUBLIC_ROOT_DOMAIN=kowe.app \
+  --build-arg NEXT_PUBLIC_PLATFORM_HOST=platform.kowe.app \
+  --build-arg NEXT_PUBLIC_PLATFORM_ORIGIN=https://platform.kowe.app \
   -t kowe-tenant .
 ```
 
 ```bash
 docker build -f apps/platform/Dockerfile \
-  --build-arg NEXT_PUBLIC_PLATFORM_API_URL=https://api.example.com \
-  --build-arg NEXT_PUBLIC_ROOT_DOMAIN=example.com \
+  --build-arg NEXT_PUBLIC_PLATFORM_API_URL=https://api.kowe.app \
+  --build-arg NEXT_PUBLIC_ROOT_DOMAIN=kowe.app \
   -t kowe-platform .
 ```
 
 `NEXT_PUBLIC_*` values are compiled into the bundle, so they are build args and a change needs a rebuild. The build fails if a required one is missing. Values are listed in `.env.production.example`.
 
-The tenant image listens on 3000 and the platform image on 3001 (`PORT` overrides either). Set the CapRover "Container HTTP Port" to match. The tenant app needs a wildcard domain (`*.example.com`) so every school subdomain reaches it.
+The tenant image listens on 3000 and the platform image on 3001 (`PORT` overrides either). Set the Dokploy app's container port to match. The tenant app needs the wildcard domain (`*.kowe.app`) so every school subdomain reaches it. Both images have a `HEALTHCHECK` that calls `GET /api/health` (a route handler with no tenant or auth logic).
+
+In production GitHub Actions builds these images with the build args from `.env.production.example` (production and staging blocks) and Dokploy deploys them; see `EMS-api/EMS-Deployment-Playbook.md`.
+
+### Marketing site
+
+`apps/marketing` is a static export (`npm run build:marketing` writes `apps/marketing/out`) deployed to Cloudflare Workers with `cd apps/marketing && npx wrangler deploy` (`wrangler.jsonc`). `kowe.app` and `www.kowe.app` are attached to the `kowe-marketing` Worker as **custom domains in the Cloudflare dashboard** (Workers & Pages → kowe-marketing → Settings → Domains & Routes), not as routes in `wrangler.jsonc`. Its `NEXT_PUBLIC_*` values are listed in `.env.production.example`.
 
 `npm run start:platform` binds all interfaces on `$PORT` (default 3001); it no longer pins the host to `platform.localhost`, which failed anywhere that name does not resolve. `npm run dev:platform` still uses `platform.localhost`.

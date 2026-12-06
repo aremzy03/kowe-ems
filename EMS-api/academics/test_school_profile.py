@@ -1,6 +1,7 @@
 """School profile: edit rights, image upload checks, use on PDFs and emails."""
 
 import io
+from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.template.loader import render_to_string
@@ -9,6 +10,7 @@ from rest_framework import status
 
 from academics.models import SchoolProfile
 from academics.school_profile import branding_context
+from documents import storage
 from finance.tests import FinanceInvoicingTestCase
 
 URL = '/api/academics/school-profile/'
@@ -59,7 +61,7 @@ class SchoolProfileTests(FinanceInvoicingTestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
         self.assertTrue(response.data['has_logo'])
 
-        stored = Image.open(io.BytesIO(bytes(SchoolProfile.load().logo)))
+        stored = Image.open(io.BytesIO(storage.read_bytes(SchoolProfile.load().logo_key)))
         self.assertLessEqual(max(stored.size), 600)
 
         self.api.force_authenticate(user=self.parent)
@@ -81,7 +83,7 @@ class SchoolProfileTests(FinanceInvoicingTestCase):
             f'{URL}logo/', {'file': _upload(b'\x89PNG' + b'0' * (1024 * 1024 + 1))}, format='multipart',
         )
         self.assertEqual(big.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertFalse(SchoolProfile.load().logo)
+        self.assertFalse(SchoolProfile.load().logo_key)
 
     def test_signature_image_is_admin_only_and_removable(self):
         self.api.force_authenticate(user=self.admin)
@@ -134,3 +136,86 @@ class SchoolProfileTests(FinanceInvoicingTestCase):
         receipt = build_receipt_context(payment)
         self.assertEqual(receipt['logo_data_uri'], context['logo_data_uri'])
         self.assertEqual(receipt['school_motto'], 'Light and truth')
+
+
+class SchoolImageStorageTests(FinanceInvoicingTestCase):
+    """Logo and signature bytes live in object storage, keyed per school."""
+
+    def setUp(self):
+        super().setUp()
+        self.api.force_authenticate(user=self.admin)
+
+    def _put(self, kind='logo', data=None, **upload):
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.api.put(
+                f'{URL}{kind}/', {'file': _upload(data or _image(), **upload)}, format='multipart',
+            )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, getattr(response, 'data', None))
+        return SchoolProfile.load()
+
+    def test_upload_writes_under_the_schools_branding_prefix(self):
+        profile = self._put()
+        prefix = f'{self.tenant.schema_name}/branding/logo-'
+        self.assertTrue(profile.logo_key.startswith(prefix), profile.logo_key)
+        self.assertTrue(profile.logo_key.endswith('.png'))
+        self.assertTrue(storage.exists(profile.logo_key))
+
+        profile = self._put('signature', _image('JPEG'), name='s.jpg', content_type='image/jpeg')
+        self.assertTrue(profile.signature_key.startswith(f'{self.tenant.schema_name}/branding/signature-'))
+        self.assertTrue(profile.signature_key.endswith('.jpg'))
+
+    def test_replacing_an_image_deletes_the_old_object(self):
+        old = self._put().logo_key
+        new = self._put(data=_image(color=(255, 122, 69))).logo_key
+        self.assertNotEqual(old, new)
+        self.assertFalse(storage.exists(old))
+        self.assertTrue(storage.exists(new))
+
+    def test_removing_an_image_deletes_the_object(self):
+        key = self._put().logo_key
+        with self.captureOnCommitCallbacks(execute=True):
+            removed = self.api.delete(f'{URL}logo/')
+        self.assertFalse(removed.data['has_logo'])
+        self.assertFalse(storage.exists(key))
+        self.assertEqual(self.api.get(f'{URL}logo/').status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_branding_context_reads_storage_once_then_uses_the_cache(self):
+        self._put()
+        with mock.patch('academics.school_profile.storage.read_bytes', wraps=storage.read_bytes) as read:
+            first = branding_context()
+            second = branding_context()
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(first['logo_data_uri'], second['logo_data_uri'])
+        self.assertTrue(first['logo_data_uri'].startswith('data:image/png;base64,'))
+
+    def test_a_new_upload_is_not_served_from_the_old_cache_entry(self):
+        self._put()
+        before = branding_context()['logo_data_uri']
+        self._put(data=_image(color=(255, 122, 69)))
+        self.assertNotEqual(branding_context()['logo_data_uri'], before)
+
+    def test_a_missing_object_gives_no_image_and_no_error(self):
+        profile = self._put()
+        storage.delete(profile.logo_key)  # gone from storage, key still on the row
+        with self.assertLogs('academics.school_profile', level='ERROR'):
+            context = branding_context()
+        self.assertIsNone(context['logo_data_uri'])
+        with self.assertLogs('academics.school_profile', level='ERROR'):
+            self.assertEqual(self.api.get(f'{URL}logo/').status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_printed_changes_queue_report_card_regeneration(self):
+        target = 'academics.school_profile.regenerate_current_term_report_cards'
+        with mock.patch(target) as regenerate:
+            self._put()
+        regenerate.assert_called_once_with()
+
+        with mock.patch(target) as regenerate:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.api.patch(URL, {'principal_name': 'Mrs A. Bello'}, format='json')
+        regenerate.assert_called_once_with()
+
+        with mock.patch(target) as regenerate:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.api.patch(URL, {'principal_name': 'Mrs A. Bello'}, format='json')  # unchanged
+                self.api.delete(f'{URL}signature/')  # nothing to remove
+        regenerate.assert_not_called()

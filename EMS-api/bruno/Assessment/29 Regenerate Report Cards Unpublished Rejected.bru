@@ -1,0 +1,47 @@
+meta {
+  name: 29 Regenerate Report Cards Unpublished Rejected
+  type: http
+  seq: 29
+  tags: [
+    assessment
+    report-card
+    deploy
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/assessment/report-cards/regenerate/
+  body: json
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Content-Type: application/json
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "class_level": "{{classLevelId}}",
+    "arm": "{{armId}}",
+    "term": "{{termId}}"
+  }
+}
+
+assert {
+  res.status: eq 400
+}
+
+tests {
+  test("a class with no published results has no report cards to regenerate", function () {
+    expect(JSON.stringify(res.getBody())).to.match(/aren't published/);
+  });
+}
+
+docs {
+  Admin only, throttled per user (REPORT_CARD_REGENERATE_THROTTLE_RATE,
+  default 5/hour; the 400 counts). Results are still unpublished in this
+  folder; Communications/15 covers the 200 after publish.
+}

@@ -147,6 +147,8 @@ RESERVED_SLUGS = frozenset(
         'www', 'api', 'app', 'admin', 'platform', 'mail', 'static', 'media',
         'help', 'support', 'status', 'docs', 'blog', 'public', 'postgres',
         'information-schema', 'information_schema', 'test',
+        # Infrastructure hosts under the root domain (deployment).
+        'staging', 'ops', 'dokploy', 'cdn', 'files', 'assets', 'traefik', 'www2',
     }
 )
 

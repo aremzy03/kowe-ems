@@ -7,8 +7,9 @@
 # do not start the `db` service (or stop that container first):
 #   docker compose up web redis worker
 # Host-run Django (.venv + manage.py) should keep DB_HOST=localhost.
-# `worker` consumes Celery tasks (communications.send_notification). It
-# does not send inside the web request.
+# `worker` consumes Celery tasks (notifications on `default`, PDFs on `pdf`).
+# It does not send inside the web request. It must keep -Q: the default
+# queue is named `default`, so a worker without -Q would ignore `pdf`.
 
 services:
   db:
@@ -47,6 +48,9 @@ services:
       REDIS_URL: redis://redis:6379/0
     ports:
       - "8000:8000"
+    # The image runs as uid 10001; with the source bind-mounted, run as your
+    # host user so local media uploads can write. Override if your uid differs.
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
     volumes:
       - .:/app
     command: python manage.py runserver 0.0.0.0:8000
@@ -66,9 +70,12 @@ services:
       DB_HOST: db
       DB_PORT: '5432'
       REDIS_URL: redis://redis:6379/0
+      # No HTTP port: makes the image HEALTHCHECK a no-op success.
+      SERVICE_ROLE: worker
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
     volumes:
       - .:/app
-    command: celery -A config worker --beat --schedule /tmp/celerybeat-schedule --loglevel=info
+    command: celery -A config worker -Q default,pdf --beat --schedule /tmp/celerybeat-schedule --loglevel=info
     depends_on:
       db:
         condition: service_healthy

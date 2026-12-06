@@ -13,6 +13,7 @@ made after it, and reversals made after it, don't change an old receipt.
 
 from __future__ import annotations
 
+import logging
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Q, Sum
@@ -21,6 +22,8 @@ from django.utils import timezone
 
 from academics.models import Enrollment
 from finance.models import Payment
+
+logger = logging.getLogger(__name__)
 
 _ONES = (
     'zero one two three four five six seven eight nine ten eleven twelve '
@@ -158,8 +161,17 @@ def build_receipt_context(payment: Payment) -> dict:
             if reversed_ and payment.reversed_at else ''
         ),
         'reversal_reason': payment.reversal_reason if reversed_ else '',
-        'issued_at': timezone.localtime().strftime('%d %B %Y, %H:%M'),
+        # Never "now": the same payment must render the same receipt.
+        'issued_at': timezone.localtime(
+            payment.receipt_issued_at or payment.paid_at or payment.created_at
+        ).strftime('%d %B %Y, %H:%M'),
     }
+
+
+# Bump when receipt.html or its context changes what a printed receipt
+# shows. Stored receipts made with an older version are re-rendered on next
+# download (documents.services.current_document).
+RECEIPT_TEMPLATE_VERSION = '1'
 
 
 def receipt_payment_queryset():
@@ -176,6 +188,39 @@ def render_receipt_pdf(payment: Payment) -> bytes:
 
     html = render_to_string('finance/receipt.html', build_receipt_context(payment))
     return HTML(string=html, base_url=None).write_pdf()
+
+
+def receipt_pdf_bytes(payment: Payment, *, created_by=None) -> bytes:
+    """The receipt as issued: the stored copy, or a live render that is then stored.
+
+    ``payment`` must come from ``receipt_payment_queryset`` and the caller
+    must already have checked permissions. A stored copy made before the
+    payment was reversed is treated as missing, so the REVERSED stamp
+    shows even if the reversal's store task hasn't run yet. Storage errors
+    are logged and never stop the PDF from being returned.
+    """
+    from documents import storage
+    from documents.models import StoredDocument
+    from documents.services import current_document, store_receipt_pdf
+
+    doc = current_document(StoredDocument.Kind.RECEIPT, payment.pk, RECEIPT_TEMPLATE_VERSION)
+    stale = (
+        doc is not None
+        and payment.status == Payment.Status.REVERSED
+        and payment.reversed_at is not None
+        and doc.created_at < payment.reversed_at
+    )
+    if doc is not None and not stale:
+        try:
+            return storage.read_bytes(doc.storage_key)
+        except Exception:
+            logger.exception('Could not read stored receipt %s; rendering live', doc.pk)
+    pdf = render_receipt_pdf(payment)
+    try:
+        store_receipt_pdf(payment, pdf, created_by=created_by)
+    except Exception:
+        logger.exception('Could not store receipt for payment %s', payment.pk)
+    return pdf
 
 
 def receipt_filename(payment: Payment) -> str:

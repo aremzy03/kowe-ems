@@ -14,6 +14,7 @@ The PDF is always rendered from that frozen copy.
 
 from __future__ import annotations
 
+import logging
 import secrets
 from collections import OrderedDict
 from decimal import ROUND_HALF_UP, Decimal
@@ -26,6 +27,13 @@ from django.utils import timezone
 from academics.models import ActivityLog, Enrollment, Student
 from assessment.grading import grade_for, grading_scale, ordinal, scale_rows
 from assessment.models import IssuedTranscript, TermResult, TermResultSummary, TranscriptRequest
+
+logger = logging.getLogger(__name__)
+
+# Bump when transcript.html or its context changes what an issued transcript
+# shows. Stored copies made with an older version are re-rendered from the
+# frozen data on next download (documents.services.current_document).
+TRANSCRIPT_TEMPLATE_VERSION = '1'
 
 TERM_ORDER = ('1st', '2nd', '3rd')
 # No 0/O, 1/I/L, so a code read off paper is typed back correctly.
@@ -256,6 +264,52 @@ def render_transcript_pdf(
     return HTML(string=html, base_url=None).write_pdf()
 
 
+def issued_transcript_pdf_bytes(issued: IssuedTranscript, *, created_by=None) -> bytes:
+    """An issued transcript: the stored copy, or a render that is then stored.
+
+    The caller must already have checked permissions. A revoked transcript
+    is always rendered live with its REVOKED stamp and never stored; the
+    stored copy stays as the record of what was issued. Storage errors are
+    logged and never stop the PDF from being returned.
+    """
+    from documents import storage
+    from documents.models import StoredDocument
+    from documents.services import current_document, store_transcript_pdf
+
+    if issued.revoked_at is not None:
+        return render_transcript_pdf(
+            data=issued.data, code=issued.code, issued_at=issued.issued_at, revoked=True,
+        )
+    doc = current_document(StoredDocument.Kind.TRANSCRIPT, issued.pk, TRANSCRIPT_TEMPLATE_VERSION)
+    if doc is not None:
+        try:
+            return storage.read_bytes(doc.storage_key)
+        except Exception:
+            logger.exception('Could not read stored transcript %s; rendering live', doc.pk)
+    pdf = render_transcript_pdf(data=issued.data, code=issued.code, issued_at=issued.issued_at)
+    try:
+        store_transcript_pdf(issued, pdf, created_by=created_by)
+    except Exception:
+        logger.exception('Could not store transcript %s', issued.pk)
+    return pdf
+
+
+def queue_transcript_storage(issued_id) -> None:
+    """Store the issued transcript's PDF after commit, on the pdf queue."""
+    from django.db import connection
+
+    schema_name = connection.schema_name
+
+    def _enqueue():
+        from documents.tasks import store_transcript
+
+        store_transcript.delay(str(issued_id), schema_name)
+
+    # robust: a broker error never fails issuing; downloads fall back to a
+    # render from the frozen data and store it.
+    transaction.on_commit(_enqueue, robust=True)
+
+
 def transcript_filename(data: dict[str, Any], code: str | None) -> str:
     adm = (data.get('student', {}).get('admission_number') or 'student').replace('/', '-')
     return f'transcript-{adm}-{display_code(code) if code else "preview"}.pdf'
@@ -299,6 +353,7 @@ def issue_transcript(*, student: Student, actor, request_obj: TranscriptRequest 
             request_obj.decided_by = actor
             request_obj.decided_at = timezone.now()
             request_obj.save(update_fields=['status', 'decided_by', 'decided_at'])
+        queue_transcript_storage(issued.pk)
         _log(
             ActivityLog.Action.TRANSCRIPT_ISSUED, actor, issued,
             code=display_code(issued.code), sessions=issued.sessions_covered,

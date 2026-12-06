@@ -391,10 +391,11 @@ class EmailNotificationService:
 def _receipt_attachment(payment):
     """The receipt PDF, or None if it can't be built (the email still goes)."""
     try:
-        from finance.receipts import receipt_filename, receipt_payment_queryset, render_receipt_pdf
+        from finance.receipts import receipt_filename, receipt_payment_queryset, receipt_pdf_bytes
 
         full = receipt_payment_queryset().get(pk=payment.pk)
-        return (receipt_filename(full), render_receipt_pdf(full), 'application/pdf')
+        # The stored receipt, so the email matches the download exactly.
+        return (receipt_filename(full), receipt_pdf_bytes(full), 'application/pdf')
     except Exception:
         logger.exception('Could not attach receipt for payment %s', payment.pk)
         return None

@@ -12,6 +12,15 @@ from pathlib import Path
 # Lets tests import config.settings.production, which refuses to load
 # without a dedicated JWT signing key.
 os.environ.setdefault('JWT_SIGNING_KEY', 'test-only-jwt-signing-key-0123456789abcdef')
+# base.py requires these; CI has no .env. The suite runs on SQLite, so the DB
+# values are placeholders that are never used.
+for _name, _value in (
+    ('SECRET_KEY', 'test-only-secret-key'),
+    ('DB_NAME', 'unused'),
+    ('DB_USER', 'unused'),
+    ('DB_PASSWORD', 'unused'),
+):
+    os.environ.setdefault(_name, _value)
 
 from .base import *  # noqa: F401, F403, E402
 
@@ -40,9 +49,18 @@ PASSWORD_HASHERS = [
 # test that doesn't mock .delay() hands its job (naming the "test" schema)
 # to a dev worker, which then fails against the dev database.
 CELERY_BROKER_URL = 'memory://'
+
+# Stored documents go to a per-process temp dir, never to R2 or ./media.
+STORAGE_BACKEND = 'filesystem'
+MEDIA_ROOT = Path(tempfile.gettempdir()) / f'kowe-ems-pytest-media-{os.getpid()}'
 CELERY_RESULT_BACKEND = 'cache+memory://'
 
 EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
+# Link-building tests expect the local frontend origin. Pinned so the suite
+# gives the same result with or without a developer .env (CI has none).
+TENANT_FRONTEND_ORIGIN_TEMPLATE = 'http://{slug}.localhost:3000'
+TENANT_FRONTEND_SCHEME = 'http'
+TENANT_FRONTEND_PORT = '3000'
 WHATSAPP_BACKEND = 'console'
 PAYSTACK_STUB_GATEWAY = False
 

@@ -42,11 +42,13 @@ from assessment.transcripts import (
     decline_request,
     display_code,
     issue_transcript,
+    issued_transcript_pdf_bytes,
     normalize_code,
     render_transcript_pdf,
     revoke_transcript,
     transcript_filename,
 )
+from documents.services import pdf_response
 from memberships.models import SchoolMembership
 from memberships.permissions import IsSchoolAdmin, IsSchoolMember, resolve_request_membership
 
@@ -314,7 +316,9 @@ class IssuedTranscriptPDFView(APIView):
                 return Response({'detail': 'Not found.'}, status=404)
         elif role != SchoolMembership.Role.ADMIN:
             return Response({'detail': NOT_ALLOWED}, status=403)
-        return _pdf(issued.data, issued.code, issued_at=issued.issued_at, revoked=issued.revoked_at is not None)
+        # Permission checks above run before any storage read.
+        pdf = issued_transcript_pdf_bytes(issued, created_by=request.user)
+        return pdf_response(pdf, transcript_filename(issued.data, issued.code), no_store=True)
 
 
 class IssuedTranscriptRevokeView(APIView):

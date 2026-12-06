@@ -81,18 +81,24 @@ docker compose up --build web redis
 
 Compose is for local development only: `web` runs `runserver` and `worker` runs Celery with `config.settings.local`.
 
-### Production (CapRover)
+### Production (Dokploy)
 
-One image (root `Dockerfile`, Python 3.12-slim) runs as two CapRover apps. Its entrypoint, `scripts/start.sh`, picks the process from `SERVICE_ROLE`:
+Production runs on a VPS with Dokploy (Traefik) behind Cloudflare; stored documents go to Cloudflare R2. GitHub Actions builds the images, pushes them to GHCR and asks Dokploy to deploy them.
+
+- **Runbook** (pipeline, GitHub Environment variables and secrets, rollback): [`DEPLOYMENT.md`](DEPLOYMENT.md)
+- **Playbook** (code prompts, then the manual infrastructure steps): [`EMS-Deployment-Playbook.md`](EMS-Deployment-Playbook.md)
+- **Spec and reasoning**: [`../DEPLOYMENT_CHANGES.md`](../DEPLOYMENT_CHANGES.md)
+
+One image (root `Dockerfile`, Python 3.12-slim, non-root, port 8000) runs as three Dokploy apps per environment. Its entrypoint, `scripts/start.sh`, picks the process from `SERVICE_ROLE`:
 
 | App | `SERVICE_ROLE` | What runs |
 |---|---|---|
-| `kowe-api` (HTTP, container port 80) | `web` (default) | `migrate_schemas` (public + every school), `collectstatic`, then gunicorn on `$PORT` |
-| `kowe-worker` (no HTTP) | `worker` | Celery worker |
+| `api` (HTTP, port 8000) | `web` (default) | `migrate_schemas` (unless `RUN_MIGRATIONS=false`), then gunicorn on `$PORT` |
+| `worker` | `worker`, `CELERY_QUEUES=default`, `CELERY_BEAT=true` | Celery (notifications, periodic jobs) |
+| `pdf-worker` | `worker`, `CELERY_QUEUES=pdf`, `CELERY_MAX_TASKS_PER_CHILD=50` | Celery (report cards, receipts, transcripts) |
+| one-off | `migrate` | `migrate_schemas`, then exit |
 
-Both default to `config.settings.production`. Give both apps the same environment; the full list with comments is `.env.production.example`. With more than one web replica, set `RUN_MIGRATIONS=false` on all but one.
-
-Static files (Django admin) are served by WhiteNoise from gunicorn with hashed names and long cache headers; no separate static server is needed.
+All default to `config.settings.production`; the full variable list with comments is `.env.production.example`. Static files are collected at build time and served by WhiteNoise. Health: `GET /api/health/` (liveness, reports the release) and `/api/health/ready/` (database, cache, storage).
 
 One-off commands run through the same entrypoint, e.g. `./scripts/start.sh python manage.py createsuperuser`.
 
@@ -102,7 +108,7 @@ The frontends have their own Dockerfiles: `EMS-frontend/apps/tenant/Dockerfile` 
 
 Report cards use [WeasyPrint](https://weasyprint.org/). Pip alone is not enough — Pango (and related libs) must be on the system.
 
-**Docker / CapRover:** the root `Dockerfile` installs the Debian packages WeasyPrint documents for wheels (`libpango-1.0-0`, `libpangoft2-1.0-0`, `libharfbuzz-subset0`, plus `fonts-dejavu-core` and GDK Pixbuf). Rebuild the image after pulling those changes.
+**Docker:** the root `Dockerfile` installs the Debian packages WeasyPrint documents for wheels (`libpango-1.0-0`, `libpangoft2-1.0-0`, `libharfbuzz-subset0`, plus `fonts-dejavu-core` and GDK Pixbuf). Rebuild the image after pulling those changes.
 
 **Local (WSL / Debian / Ubuntu) inside the project venv:**
 

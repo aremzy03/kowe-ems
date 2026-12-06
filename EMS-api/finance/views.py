@@ -883,16 +883,14 @@ def filtered_staff_payments(request):
     return qs, None
 
 
-def _receipt_response(payment):
-    from django.http import HttpResponse
+def _receipt_response(payment, user=None):
+    """Stream the stored receipt (or render, store and return it).
 
-    from finance.receipts import receipt_filename, render_receipt_pdf
+    Callers have already checked permissions."""
+    from documents.services import pdf_response
+    from finance.receipts import receipt_filename, receipt_pdf_bytes
 
-    pdf_bytes = render_receipt_pdf(payment)
-    response = HttpResponse(pdf_bytes, content_type='application/pdf')
-    response['Content-Disposition'] = f'attachment; filename="{receipt_filename(payment)}"'
-    response['Content-Length'] = str(len(pdf_bytes))
-    return response
+    return pdf_response(receipt_pdf_bytes(payment, created_by=user), receipt_filename(payment))
 
 
 class CheckGatewayPaymentView(APIView):
@@ -990,7 +988,7 @@ class StaffPaymentReceiptView(APIView):
                 {'detail': 'No receipt: this payment has not succeeded.'},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        return _receipt_response(payment)
+        return _receipt_response(payment, request.user)
 
 
 class MyPaymentReceiptView(APIView):
@@ -1016,7 +1014,7 @@ class MyPaymentReceiptView(APIView):
             payment = qs.get(pk=pk)
         except (Payment.DoesNotExist, ValueError, DjangoValidationError):
             return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
-        return _receipt_response(payment)
+        return _receipt_response(payment, request.user)
 
 
 class StaffPaymentDetailView(APIView):
