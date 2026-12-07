@@ -32,7 +32,7 @@ from academics.models import (
     Subject,
     Term,
 )
-from assessment.models import TermResult, TermResultSummary
+from assessment.models import AssessmentComponent, Score, TermResult, TermResultSummary
 from assessment.report_cards import build_report_card_context
 from assessment.services import recompute_class_term_summaries
 from assessment.views import RESULTS_NOT_PUBLISHED_DETAIL
@@ -332,6 +332,58 @@ class ResultPublicationGateTests(TenantTestCase):
         self.assertEqual(context['class_position'], 17)
         self.assertEqual(context['teacher_remark'], REMARK_A)
         self.assertEqual(context['subjects'][0]['computed_score'], SCORE_A)
+
+    def test_report_card_subject_row_has_class_stats_and_score_columns(self):
+        # Another arm's result must not count in this class's figures.
+        TermResult.objects.create(
+            student=self.student_c,
+            subject=self.subject,
+            term=self.term,
+            computed_score=Decimal('99.00'),
+        )
+        exam = AssessmentComponent.objects.create(
+            subject=self.subject,
+            class_level=self.class_level,
+            term=self.term,
+            name='Exam',
+            weight_percentage=Decimal('60'),
+            max_score=Decimal('60'),
+        )
+        AssessmentComponent.objects.create(
+            subject=self.subject,
+            class_level=self.class_level,
+            term=self.term,
+            name='1st CA',
+            weight_percentage=Decimal('40'),
+            max_score=Decimal('40'),
+        )
+        Score.objects.create(
+            student=self.student_a,
+            assessment_component=exam,
+            score=Decimal('50.00'),
+            entered_by=self.teacher,
+        )
+
+        context = build_report_card_context(student=self.student_a, term=self.term)
+
+        # CA columns first, then the exam, each with its max mark.
+        self.assertEqual(
+            [(c['name'], c['max_display']) for c in context['score_columns']],
+            [('1st CA', '40'), ('Exam', '60')],
+        )
+        row = context['subjects'][0]
+        self.assertEqual(row['score_cells'], ['', '50'])
+        self.assertEqual(row['total_display'], '91.25')
+        self.assertEqual(
+            row['stats'],
+            {
+                'lowest': '70.1',
+                'highest': '91.25',
+                'class_average': '80.68',
+                'position': '1st',
+                'out_of': 2,
+            },
+        )
 
     def test_parent_cannot_list_scores_or_broadsheet(self):
         self.api.force_authenticate(user=self.parent)

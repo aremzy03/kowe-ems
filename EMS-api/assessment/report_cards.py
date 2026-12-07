@@ -151,6 +151,70 @@ def _ordinal(n: int | None) -> str:
     return f'{n}{suffix}'
 
 
+def _plain_number(value: Decimal | None) -> str:
+    """Score for the printed card: 16.00 -> 16, 16.50 -> 16.5, None -> ''."""
+    if value is None:
+        return ''
+    text = format(Decimal(value).normalize(), 'f')
+    return text
+
+
+def _column_order_key(name: str) -> tuple[int, str]:
+    """Continuous assessments first, then the exam, as Nigerian cards print them."""
+    return (1 if 'exam' in name.lower() else 0, name.lower())
+
+
+def subject_class_stats(
+    *, student_id, term, class_level_id, arm_id, subject_ids
+) -> dict[Any, dict[str, Any]]:
+    """
+    Per-subject class figures for the report card: lowest, highest, class
+    average, this student's position and how many were ranked.
+
+    Read from the stored ``TermResult`` totals of students actively enrolled
+    in the same class, arm and term, so they match the last recompute like
+    the overall position does. Only assessed results count. Ties share a
+    position (competition ranking, as for the overall class position).
+    """
+    from assessment.services import _competition_ranks
+
+    if not subject_ids:
+        return {}
+    classmates = Enrollment.objects.filter(
+        class_level_id=class_level_id,
+        arm_id=arm_id,
+        term=term,
+        status=Enrollment.Status.ACTIVE,
+    ).values_list('student_id', flat=True)
+    scores_by_subject: dict[Any, list[tuple[Decimal, Any]]] = {}
+    for subject_id, sid, score in TermResult.objects.filter(
+        term=term,
+        subject_id__in=subject_ids,
+        student_id__in=classmates,
+        is_assessed=True,
+    ).values_list('subject_id', 'student_id', 'computed_score'):
+        scores_by_subject.setdefault(subject_id, []).append((score, sid))
+
+    stats: dict[Any, dict[str, Any]] = {}
+    for subject_id, rows in scores_by_subject.items():
+        rows.sort(key=lambda row: -row[0])
+        ordered = [score for score, _ in rows]
+        ranks = _competition_ranks(ordered)
+        position = next(
+            (rank for (_, sid), rank in zip(rows, ranks, strict=True) if sid == student_id),
+            None,
+        )
+        average = (sum(ordered, Decimal('0')) / Decimal(len(ordered))).quantize(Decimal('0.01'))
+        stats[subject_id] = {
+            'lowest': _plain_number(ordered[-1]),
+            'highest': _plain_number(ordered[0]),
+            'class_average': f'{average}',
+            'position': _ordinal(position) if position is not None else '',
+            'out_of': len(ordered),
+        }
+    return stats
+
+
 def build_report_card_context(*, student: Student, term: Term) -> dict[str, Any]:
     """
     Assemble template context from TermResult + TermResultSummary + Scores.
@@ -213,6 +277,42 @@ def build_report_card_context(*, student: Student, term: Term) -> dict[str, Any]
     from assessment.grading import grade_for, grading_scale, scale_rows
 
     scale = grading_scale()
+
+    # One shared set of score columns for the whole card (1st CA, 2nd CA,
+    # Exam...). A header shows the max mark when every subject agrees on it.
+    column_names: list[str] = []
+    column_maxes: dict[str, set[Decimal]] = {}
+    for comps in components_by_subject.values():
+        for comp in comps:
+            if comp.name not in column_maxes:
+                column_names.append(comp.name)
+                column_maxes[comp.name] = set()
+            column_maxes[comp.name].add(comp.max_score)
+    column_names.sort(key=_column_order_key)
+    score_columns = [
+        {
+            'name': name,
+            'max_display': (
+                _plain_number(next(iter(column_maxes[name])))
+                if len(column_maxes[name]) == 1
+                else ''
+            ),
+        }
+        for name in column_names
+    ]
+
+    stats_by_subject = (
+        subject_class_stats(
+            student_id=student.pk,
+            term=term,
+            class_level_id=enrollment.class_level_id,
+            arm_id=enrollment.arm_id,
+            subject_ids=[r.subject_id for r in subject_results],
+        )
+        if enrollment is not None
+        else {}
+    )
+
     subjects_payload = []
     for result in subject_results:
         grade, grade_remark = (
@@ -233,9 +333,18 @@ def build_report_card_context(*, student: Student, term: Term) -> dict[str, Any]
                     ),
                 }
             )
+        by_name = {c['name']: c for c in breakdown}
+        cells = [
+            _plain_number(by_name[name]['score']) if name in by_name else ''
+            for name in column_names
+        ]
+        stats = stats_by_subject.get(result.subject_id, {}) if result.is_assessed else {}
         subjects_payload.append(
             {
                 'subject_name': result.subject.name,
+                'score_cells': cells,
+                'total_display': _plain_number(result.computed_score) if result.is_assessed else '',
+                'stats': stats,
                 'subject_code': result.subject.code,
                 'computed_score': result.computed_score,
                 'is_assessed': result.is_assessed,
@@ -309,6 +418,7 @@ def build_report_card_context(*, student: Student, term: Term) -> dict[str, Any]
         'teacher_remark': summary.teacher_remark or '',
         'admin_remark': summary.admin_remark or '',
         'subjects': subjects_payload,
+        'score_columns': score_columns,
         'attendance': attendance.as_dict(),
         'recompute_note': (
             'Averages and class position reflect the last explicit recompute '
@@ -321,7 +431,7 @@ def build_report_card_context(*, student: Student, term: Term) -> dict[str, Any]
 # Bump when report_card.html or its context changes what a printed card
 # shows. Stored cards made with an older version are treated as missing and
 # re-rendered on next download (documents.services.current_document).
-REPORT_CARD_TEMPLATE_VERSION = '1'
+REPORT_CARD_TEMPLATE_VERSION = '2'
 
 
 def report_card_filename(student: Student, term: Term) -> str:

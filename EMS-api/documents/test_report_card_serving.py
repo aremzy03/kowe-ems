@@ -87,11 +87,12 @@ class ReportCardServingTests(ReportCardFixture):
     def test_a_template_version_bump_renders_again_and_stores_a_new_version(self):
         self._publish_without_tasks()
         self._generate()
-        with mock.patch('assessment.views.REPORT_CARD_TEMPLATE_VERSION', '2'), \
-                mock.patch('assessment.report_cards.REPORT_CARD_TEMPLATE_VERSION', '2'):
+        bumped = str(int(REPORT_CARD_TEMPLATE_VERSION) + 1)
+        with mock.patch('assessment.views.REPORT_CARD_TEMPLATE_VERSION', bumped), \
+                mock.patch('assessment.report_cards.REPORT_CARD_TEMPLATE_VERSION', bumped):
             self.assertEqual(self._download(self.parent).status_code, status.HTTP_200_OK)
-        doc = self._current(version='2')
-        self.assertEqual((doc.version, doc.template_version), (2, '2'))
+        doc = self._current(version=bumped)
+        self.assertEqual((doc.version, doc.template_version), (2, bumped))
 
     def test_a_storage_read_failure_falls_back_to_a_live_render(self):
         self._publish_without_tasks()
