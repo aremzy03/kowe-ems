@@ -282,6 +282,9 @@ def _school(f):
             else:
                 summary = f"{who}: {d.get('reason', '')}"
             link = {'href': '/admin/transcripts', 'label': 'Transcripts'}
+        elif row.action == ActivityLog.Action.REPORT_CARDS_REGENERATED:
+            summary = f"{d.get('class_label', '')}, {d.get('term_label', '')} ({_n(d.get('students'), 'student')})"
+            link = {'href': '/admin/results', 'label': 'Results'}
         else:
             summary = f"{d.get('class_label', '')}, {d.get('term_label', '')} ({_n(d.get('students'), 'student')})"
             published = row.action == ActivityLog.Action.RESULTS_PUBLISHED

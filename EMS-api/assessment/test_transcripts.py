@@ -30,7 +30,9 @@ User = get_user_model()
 BASE = '/api/assessment/transcripts'
 
 
-class TranscriptTests(TenantTestCase):
+class TranscriptFixture(TenantTestCase):
+    """Tobi Ade with published results over two sessions; a linked parent."""
+
     def setUp(self):
         super().setUp()
         connection.set_tenant(self.tenant)
@@ -105,7 +107,10 @@ class TranscriptTests(TenantTestCase):
         set_tenant_slug(client, self.tenant)
         return client
 
+
+class TranscriptTests(TranscriptFixture):
     # 13a ----------------------------------------------------------------------
+
     def test_built_from_published_terms_only(self):
         data = build_transcript_data(self.child)
         self.assertEqual([s['name'] for s in data['sessions']], ['2025/2026', '2026/2027'])

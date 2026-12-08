@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Kowe — term calendar sketch</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;700&family=Kalam&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1440px;height:900px;overflow:hidden}
+body{background:#FBF6EC repeating-linear-gradient(#FBF6EC 0 23px,#D8D2C5 23px 24px);font:400 16px/1.5 Inter,sans-serif;color:#211F26;display:grid;grid-template-columns:184px 1fr;grid-template-rows:72px 1fr}
+.mono{font:700 11px 'JetBrains Mono';letter-spacing:.06em;text-transform:uppercase}
+nav{grid-column:1/3;display:flex;align-items:center;justify-content:space-between;padding:0 48px 0 32px;background:#FBF6EC;border-bottom:1px solid #211F26}
+.brand{display:flex;align-items:center;gap:10px;font:700 22px 'Space Grotesk'}
+.tile{width:32px;height:32px;border-radius:6px;background:#5B3DE8;display:grid;place-items:center;position:relative}
+.tile i{width:16px;height:16px;border:3px solid #FBF6EC;border-radius:50%}
+.tile b{position:absolute;bottom:4px;width:4px;height:4px;background:#FBF6EC;border-radius:50%}
+.links{display:flex;gap:28px;align-items:center;font-weight:500}
+.btn{font:700 15px 'Space Grotesk';background:#5B3DE8;color:#fff;border:2px solid #211F26;border-radius:6px;padding:10px 18px;box-shadow:4px 4px 0 #211F26}
+.ghost{border:2px solid #211F26;border-radius:6px;padding:8px 14px;background:#FFFDF9}
+.spine{background:#F7F1E4;border-right:1px solid #211F26;padding:20px 0;display:flex;flex-direction:column}
+.spine .head{padding:0 20px 12px;border-bottom:1.5px dashed #D8D2C5}
+.wk{display:flex;justify-content:space-between;padding:7px 20px;font:400 13px 'JetBrains Mono';border-bottom:1px solid #D8D2C5}
+.wk span{font-family:Inter;font-size:13px}
+.wk.done{color:#5E5966}
+.wk.now{background:#5B3DE8;color:#FBF6EC;border:2px solid #211F26;margin:0 -2px;font-weight:700}
+.wk.now span{font-weight:700}
+main{position:relative;padding:40px 48px 0 56px}
+main:before{content:"";position:absolute;left:28px;top:0;bottom:0;border-left:1.5px solid rgba(255,122,69,.45)}
+.kick{display:inline-block;background:#FF7A45;border:2px solid #211F26;border-radius:4px;box-shadow:2px 2px 0 #211F26;padding:3px 10px;margin-bottom:18px}
+h1{font:700 84px/0.96 'Space Grotesk';letter-spacing:-.03em;max-width:1000px}
+h1 em{font-style:normal;color:#5B3DE8}
+.row{display:flex;gap:28px;align-items:center;margin-top:22px}
+.row p{font-size:19px;max-width:560px}
+.cta{font-size:19px;padding:16px 28px}
+.sheet{position:absolute;left:56px;right:360px;bottom:0;height:340px;background:#F7F1E4;border:1px solid #211F26;border-bottom:0;border-radius:4px 4px 0 0}
+.sheet header{display:flex;justify-content:space-between;padding:12px 18px;border-bottom:1.5px dashed #D8D2C5}
+.sheet h3{font:700 18px 'Space Grotesk'}
+table{width:100%;border-collapse:collapse}
+th{background:#EAE3D2;text-align:left;font:700 11px 'JetBrains Mono';letter-spacing:.06em;text-transform:uppercase;padding:8px 14px;border-bottom:1.5px solid #211F26}
+td{padding:9px 14px;border-bottom:1px solid #D8D2C5;font:400 14px 'JetBrains Mono'}
+td:first-child{font-family:Inter;font-weight:500}
+tr.hot td{background:#FFFDF9;box-shadow:inset 0 2px 0 #5B3DE8,inset 0 -2px 0 #5B3DE8}
+tr.hot td.sum{color:#0E6E54;font-weight:700}
+.rc{position:absolute;right:48px;bottom:40px;width:340px;background:#FFFDF9;border:3px solid #211F26;border-radius:8px;box-shadow:7px 7px 0 #211F26;padding:18px}
+.rc h4{font:700 20px 'Space Grotesk';margin:4px 0 10px}
+.line{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #D8D2C5;font-size:14px}
+.line b{font-family:'JetBrains Mono'}
+.big{display:flex;justify-content:space-between;align-items:end;margin-top:12px}
+.big strong{font:700 40px/1 'Space Grotesk'}
+.sign{font:400 20px Kalam;border-top:1px solid #211F26;padding-top:2px}
+.arrow{position:absolute;right:388px;bottom:200px;font:400 18px Kalam;transform:rotate(-4deg)}
+</style></head><body>
+<nav><div class="brand"><div class="tile"><i></i><b></b></div>Kowe</div>
+<div class="links"><span>A term in Kowe</span><span>Fees</span><span>Trust</span><span class="ghost">Log in to your school</span><span class="btn">Join the pilot</span></div></nav>
+<aside class="spine"><div class="head mono">First term<br>2025/2026</div>
+<div class="wk done"><span>Resumption</span>W1</div>
+<div class="wk done"><span>Fees billed</span>W2</div>
+<div class="wk done"><span>Register daily</span>W3</div>
+<div class="wk done"><span>1st CA</span>W5</div>
+<div class="wk done"><span>Mid-term</span>W6</div>
+<div class="wk done"><span>2nd CA</span>W8</div>
+<div class="wk done"><span>Fees owed</span>W9</div>
+<div class="wk done"><span>Exams</span>W11</div>
+<div class="wk now"><span>Results day</span>W12</div>
+<div class="wk"><span>Vacation</span>W13</div>
+</aside>
+<main>
+ <span class="kick mono">Week 12 · Results day</span>
+ <h1>The broadsheet that used to take a weekend, <em>done before assembly.</em></h1>
+ <div class="row"><span class="btn cta">Join the pilot, free in beta</span><p>Kowe runs results, attendance and fees for Nigerian primary and secondary schools, one school term at a time.</p></div>
+ <div class="sheet"><header><h3>Broadsheet · JSS 2A · Mathematics</h3><span class="mono">CA 40% · Exam 60%</span></header>
+ <table><tr><th>Student</th><th>CA 1</th><th>CA 2</th><th>Exam</th><th>Total</th><th>Pos.</th></tr>
+ <tr><td>Adaeze Nwosu</td><td>17</td><td>18</td><td>55</td><td>90</td><td>1st</td></tr>
+ <tr><td>Ibrahim Musa</td><td>16</td><td>17</td><td>53</td><td>86</td><td>2nd</td></tr>
+ <tr class="hot"><td>Tobi Adeyemi</td><td>14</td><td>16</td><td>52</td><td class="sum">82</td><td class="sum">3rd</td></tr>
+ <tr><td>Chiamaka Eze</td><td>13</td><td>15</td><td>49</td><td>77</td><td>4th</td></tr>
+ <tr><td>Femi Ogunleye</td><td>12</td><td>14</td><td>··</td><td>··</td><td>··</td></tr></table></div>
+ <span class="arrow">→ straight onto the report card</span>
+ <div class="rc"><span class="mono">Report card · demo</span><h4>Tobi Adeyemi · JSS 2A</h4>
+ <div class="line">Mathematics <b>82 A1</b></div><div class="line">English Language <b>75 A1</b></div>
+ <div class="line">Basic Science <b>73 B2</b></div><div class="line">Attendance <b>58 of 60 days</b></div>
+ <div class="big"><div><span class="mono">Position</span><br><strong>3rd</strong> of 34</div><span class="sign">Mrs. Okafor</span></div></div>
+</main>
+</body></html>

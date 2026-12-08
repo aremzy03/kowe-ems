@@ -365,7 +365,7 @@ class FinanceNotificationSignalTests(FinanceInvoicingTestCase):
             'communications.tasks.send_notification.delay',
         ) as delay, mock.patch(
             'communications.tasks.send_notification.apply_async',
-        ):
+        ), mock.patch('documents.tasks.store_receipt.delay') as store_receipt:
             with self.captureOnCommitCallbacks(execute=False) as callbacks:
                 response = post()
                 self.assertEqual(
@@ -373,8 +373,11 @@ class FinanceNotificationSignalTests(FinanceInvoicingTestCase):
                 )
                 self.assertEqual(self._logs(_PAYMENT).count(), 0)
                 delay.assert_not_called()
-            self.assertEqual(len(callbacks), 1)
-            callbacks[0]()
+            # Receipt storage (registered by Payment.save) and the notification.
+            self.assertEqual(len(callbacks), 2)
+            for callback in callbacks:
+                callback()
+            store_receipt.assert_called_once()
         self.assertEqual(self._logs(_PAYMENT).count(), 1)
         self.assertEqual(self._logs(_PAYMENT).get().channel, _EMAIL)
         self.assertEqual(self._logs(_PAYMENT).get().recipient_id, self.parent.pk)

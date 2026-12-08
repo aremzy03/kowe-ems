@@ -155,7 +155,7 @@ No `/me` endpoint for MVP — role comes from login/2FA JSON (and optional clien
 | `/parent/students` | GET | `/api/academics/my-students/` | List |
 | | GET | `/api/academics/my-students/<uuid>/` | Detail placeholder |
 | `/parent/results` | GET | `/api/assessment/results/student/?student=&term=` | Term results; `subject_results[].is_assessed` false → "Not assessed" (left out of the average) |
-| | GET | `/api/assessment/report-cards/?student=&term=` | PDF |
+| | GET | `/api/assessment/report-cards/?student=&term=` | PDF (published: stored copy, rendered and stored if missing; unpublished: live preview) |
 | `/parent/attendance` | GET | `/api/attendance/summaries/student/?student=&term=` | Summary |
 | | GET | `/api/attendance/parents/daily/?student=&term=` | Daily log |
 | `/parent/fees` | GET | `/api/finance/my-invoices/` | Invoices |
@@ -199,6 +199,14 @@ Paystack webhooks: `POST /api/webhooks/paystack/` on Django only — never in Ne
 | `/403` | Forbidden — no API |
 | `/dev/ui` | Design kitchen sink — no API |
 | `/dev/api-ping` | Tenant-scoped verify ping (prompt 01) |
+| `/api/health` (route handler, tenant and platform apps) | None. Next.js liveness for the Docker `HEALTHCHECK` and smoke tests: `{"status":"ok"}` |
+
+API health (no `X-Tenant-Slug`, no auth; used by Docker, the deploy workflow and UptimeRobot, not by the UI):
+
+| API | Response |
+|---|---|
+| `GET /api/health/` | `{"status":"ok","release":"<sha7>"}`. No database query |
+| `GET /api/health/ready/` | `{"status","checks":{"database","cache","storage"}}`, 200 or 503 |
 
 ---
 
@@ -214,6 +222,7 @@ Paystack webhooks: `POST /api/webhooks/paystack/` on Django only — never in Ne
 | Finance | `EMS-api/bruno/Finance/` |
 | Communications | `EMS-api/bruno/Communications/` |
 | Setup checklist, class preset, parent invites | `EMS-api/bruno/Onboarding/` |
+| API health and readiness | `EMS-api/bruno/Health/` |
 
 ---
 
@@ -235,6 +244,7 @@ Paystack webhooks: `POST /api/webhooks/paystack/` on Django only — never in Ne
 | `/admin/results` | GET | `/api/assessment/results/class/` | Per-student status; `missing_marks` summary + `rows[].missing_marks` |
 | `/admin/results` | POST | `/api/assessment/results/publish/` | 400 `code: missing_marks` (with breakdown) unless `allow_missing_marks: true` |
 | `/admin/results` | POST | `/api/assessment/results/recompute/`, `/publish/`, `/unpublish/` | |
+| `/admin/results` | POST | `/api/assessment/report-cards/regenerate/` | "Regenerate report cards" (published classes). `{class_level, arm, term}` → `{queued}`; 400 if the class isn't published. Throttle 5/hour |
 | `/admin/finance/invoices`, `/payments`, `/payments/manual` | — | same as bursar | shared screens |
 | `/admin/finance/payments` | POST | `/api/finance/payments/{id}/reverse/` | admin only, `{reason}` |
 | `/admin/finance/audit` | GET | `/api/finance/audit-logs/` | read-only |

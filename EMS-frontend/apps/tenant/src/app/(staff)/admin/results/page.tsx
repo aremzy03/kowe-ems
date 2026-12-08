@@ -122,6 +122,7 @@ export default function AdminPublishResultsPage() {
   const [result, setResult] = useState<PublishResult | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [confirmMissing, setConfirmMissing] = useState(false);
   const [showBroadsheet, setShowBroadsheet] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
@@ -228,6 +229,21 @@ export default function AdminPublishResultsPage() {
     },
   });
 
+  const regenerate = useMutation({
+    mutationFn: () => assessmentApi.regenerateReportCards(scope),
+    onMutate: () => setError(null),
+    onSuccess: (data) => {
+      setConfirmRegenerate(false);
+      setToast(
+        `Rebuilding ${plural(data.queued, "report card")}. Parents keep the current copy until the new one is ready.`,
+      );
+    },
+    onError: (err) => {
+      setConfirmRegenerate(false);
+      setError(publishErrorMessage(err));
+    },
+  });
+
   async function downloadReportCard(studentId: string, label: string) {
     setDownloading(studentId);
     setError(null);
@@ -249,7 +265,8 @@ export default function AdminPublishResultsPage() {
 
   const data = status.data;
   const anyPublished = (data?.published_count ?? 0) > 0;
-  const busy = publish.isPending || recompute.isPending || unpublish.isPending;
+  const busy =
+    publish.isPending || recompute.isPending || unpublish.isPending || regenerate.isPending;
 
   return (
     <div className="space-y-6">
@@ -427,6 +444,16 @@ export default function AdminPublishResultsPage() {
               >
                 Unpublish
               </Button>
+              {anyPublished ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setConfirmRegenerate(true)}
+                >
+                  {regenerate.isPending ? "Regenerating…" : "Regenerate report cards"}
+                </Button>
+              ) : null}
               <Button variant="ghost" size="sm" onClick={() => setShowBroadsheet((v) => !v)}>
                 {showBroadsheet ? "Hide broadsheet" : "Show broadsheet"}
               </Button>
@@ -601,6 +628,39 @@ export default function AdminPublishResultsPage() {
           <p className="text-ink/70">
             Teachers can then correct scores; recompute before publishing again. Publishing again
             notifies parents again.
+          </p>
+        </div>
+      </Modal>
+
+      <Modal
+        open={confirmRegenerate}
+        onClose={() => !regenerate.isPending && setConfirmRegenerate(false)}
+        title="Regenerate report cards"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setConfirmRegenerate(false)}
+              disabled={regenerate.isPending}
+            >
+              Cancel
+            </Button>
+            <Button size="sm" onClick={() => regenerate.mutate()} disabled={regenerate.isPending}>
+              {regenerate.isPending ? "Regenerating…" : "Regenerate"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-2 text-sm">
+          <p>
+            Report cards for {data?.class_level_name} {data?.arm_name} will be rebuilt with the
+            latest attendance and school details. Parents keep seeing the old copy until the new
+            one is ready.
+          </p>
+          <p className="text-ink/70">
+            Use this after correcting attendance. Remark and school profile changes rebuild cards
+            on their own.
           </p>
         </div>
       </Modal>

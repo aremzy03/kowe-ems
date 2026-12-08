@@ -591,6 +591,11 @@ class Payment(models.Model):
         blank=True,
         help_text='Sequential per school and year (RCT-2026-00001), set when the payment succeeds.',
     )
+    receipt_issued_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text='When the receipt number was assigned. Printed on the receipt, so every render matches.',
+    )
     paid_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -635,12 +640,35 @@ class Payment(models.Model):
         # Every path to success (manual receipt, Paystack verify, webhook)
         # saves the row, so numbering here covers them all. A number is
         # never reused: a reversed payment keeps its number.
-        if self.status == self.Status.SUCCESS and not self.receipt_number:
+        issuing = self.status == self.Status.SUCCESS and not self.receipt_number
+        if issuing:
             self.receipt_number = next_receipt_number(self.paid_at or timezone.now())
+            self.receipt_issued_at = timezone.now()
             update_fields = kwargs.get('update_fields')
             if update_fields is not None:
-                kwargs['update_fields'] = {*update_fields, 'receipt_number'}
+                kwargs['update_fields'] = {*update_fields, 'receipt_number', 'receipt_issued_at'}
         super().save(*args, **kwargs)
+        if issuing:
+            queue_receipt_storage(self.pk)
+
+
+def queue_receipt_storage(payment_id):
+    """Store the receipt PDF (a new version) after commit, on the pdf queue.
+
+    Called when a receipt is issued and when it is reversed. robust: a
+    broker error never fails the payment; downloads fall back to a live
+    render and store it.
+    """
+    from django.db import connection
+
+    schema_name = connection.schema_name
+
+    def _enqueue():
+        from documents.tasks import store_receipt
+
+        store_receipt.delay(str(payment_id), schema_name)
+
+    transaction.on_commit(_enqueue, robust=True)
 
 
 class OverpaymentResolution(models.Model):

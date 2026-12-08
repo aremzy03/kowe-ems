@@ -58,6 +58,8 @@ TENANT_APPS = [
     'attendance',
     'finance',
     'communications',
+    # Stored PDFs (report cards, receipts, transcripts) in object storage.
+    'documents',
 ]
 
 INSTALLED_APPS = SHARED_APPS + [app for app in TENANT_APPS if app not in SHARED_APPS]
@@ -155,6 +157,12 @@ STORAGES = {
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+# Where stored documents (report cards, receipts, transcripts, branding)
+# live: 'filesystem' (MEDIA_ROOT; local dev and tests) or 'r2' (Cloudflare
+# R2, configured in production.py). All reads and writes go through
+# documents.storage, never default_storage directly.
+STORAGE_BACKEND = env('STORAGE_BACKEND', default='filesystem')
+
 # UUID PKs will be used on custom models; Django contrib still uses BigAutoField.
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
@@ -233,6 +241,7 @@ REST_FRAMEWORK = {
         'payment_init': env('PAYMENT_INIT_THROTTLE_RATE', default='10/min'),
         'linking_code': env('LINKING_CODE_THROTTLE_RATE', default='10/hour'),
         'report_card': env('REPORT_CARD_THROTTLE_RATE', default='30/min'),
+        'report_card_regenerate': env('REPORT_CARD_REGENERATE_THROTTLE_RATE', default='5/hour'),
         'receipt': env('RECEIPT_THROTTLE_RATE', default='60/min'),
         'gateway_check': env('GATEWAY_CHECK_THROTTLE_RATE', default='20/min'),
         'transcript_verify': env('TRANSCRIPT_VERIFY_THROTTLE_RATE', default='30/min'),
@@ -289,6 +298,13 @@ CELERY_ENABLE_UTC = True
 CELERY_TASK_TRACK_STARTED = True
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 
+# Two queues: PDF rendering (documents.*) goes to 'pdf' so a report-card
+# release never delays WhatsApp/email on 'default'. Renaming the default
+# queue away from 'celery' means every worker command must pass -Q
+# (scripts/start.sh, docker-compose.yml) or it ignores 'pdf'.
+CELERY_TASK_DEFAULT_QUEUE = 'default'
+CELERY_TASK_ROUTES = {'documents.*': {'queue': 'pdf'}}
+
 # Periodic jobs. Run beat with the worker (``CELERY_BEAT=true`` in
 # scripts/start.sh, ``--beat`` in docker-compose); one beat per deployment.
 CELERY_BEAT_SCHEDULE = {
@@ -305,6 +321,9 @@ PAYSTACK_SECRET_KEY = env('PAYSTACK_SECRET_KEY', default='')
 # percentage_charge). Deliberately NOT settable by school admins.
 PLATFORM_COMMISSION_PCT = Decimal(env('PLATFORM_COMMISSION_PCT', default='5.00'))
 SENTRY_DSN = env('SENTRY_DSN', default='')
+# Short git sha baked into the image (Dockerfile ARG GIT_SHA). /api/health/
+# reports it so the deploy pipeline can tell the new container is serving.
+KOWE_RELEASE = env('KOWE_RELEASE', default='dev')
 
 # --- Email / staff invites ---
 # Local (config.settings.local) forces the console backend so messages

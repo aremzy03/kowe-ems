@@ -1,16 +1,17 @@
-# Kowe platform operator app — platform.example.com
+# Kowe platform operator app — platform.kowe.app
 #
 # Build context is EMS-frontend/ (the npm workspace root), not this folder:
 #
 #   cd EMS-frontend
 #   docker build -f apps/platform/Dockerfile \
-#     --build-arg NEXT_PUBLIC_PLATFORM_API_URL=https://api.example.com \
-#     --build-arg NEXT_PUBLIC_ROOT_DOMAIN=example.com \
+#     --build-arg NEXT_PUBLIC_PLATFORM_API_URL=https://api.kowe.app \
+#     --build-arg NEXT_PUBLIC_ROOT_DOMAIN=kowe.app \
 #     -t kowe-platform .
 #
 # NEXT_PUBLIC_* values are compiled into the JavaScript at build time, so
 # they are build arguments, not runtime env vars. Rebuild to change them.
-# Values for production are listed in EMS-frontend/.env.production.example.
+# Production and staging values: EMS-frontend/.env.production.example
+# (GitHub Actions passes them as build args).
 
 FROM node:22-bookworm-slim AS deps
 WORKDIR /repo
@@ -18,6 +19,8 @@ WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY apps/tenant/package.json apps/tenant/
 COPY apps/platform/package.json apps/platform/
+# All three workspaces, or npm ci no longer matches the lockfile.
+COPY apps/marketing/package.json apps/marketing/
 RUN npm ci --no-audit --no-fund
 
 FROM deps AS builder
@@ -52,4 +55,7 @@ COPY --from=builder --chown=node:node /repo/apps/platform/public ./apps/platform
 
 USER node
 EXPOSE 3001
+# GET /api/health (route handler, no tenant or auth). PORT is read at check time.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3001)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 CMD ["node", "apps/platform/server.js"]

@@ -19,6 +19,7 @@ from django.contrib import admin
 from django.urls import include, path
 
 from academics.activity import ActivityFeedView
+from config import health
 from finance.webhooks import paystack_webhook
 
 if getattr(settings, 'ADMIN_REQUIRE_OTP', False):
@@ -28,6 +29,9 @@ if getattr(settings, 'ADMIN_REQUIRE_OTP', False):
     admin.site.__class__ = OTPAdminSite
 
 urlpatterns = [
+    # Health first: no tenant, auth or throttling (see config/health.py).
+    path('api/health/', health.health, name='health'),
+    path('api/health/ready/', health.ready, name='health-ready'),
     path(settings.DJANGO_ADMIN_PATH, admin.site.urls),
     path('api/auth/', include('accounts.urls')),
     path('api/memberships/', include('memberships.urls')),

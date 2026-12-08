@@ -4,6 +4,17 @@ Status snapshot as of **2026-11-06** (evening: staff directory, guardians/linkin
 
 Apps: `apps/tenant` (`http://{slug}.localhost:3000`) and `apps/platform` (`http://platform.localhost:3001`). API host is `http://localhost:8000`. School calls send `X-Tenant-Slug`. The platform app omits it. Contract: `docs/API_MAPPING.md`, `docs/INTEGRATION.md`.
 
+## Deployment readiness (2026-12-05 to 2026-12-06)
+
+Playbook: `EMS-api/EMS-Deployment-Playbook.md` (Prompts 4 and 9); CI/CD: repo root `.github/workflows/`.
+
+- **Admin Results:** "Regenerate report cards" for a published class (confirm modal, toast with the number queued). `lib/api/assessment.ts` `regenerateReportCards`.
+- **Health routes:** `GET /api/health` in the tenant and platform apps (`{"status":"ok"}`, `no-store`, no tenant or auth logic). Both Dockerfiles have a `HEALTHCHECK` that calls it on `$PORT`.
+- **Dockerfiles:** also copy `apps/marketing/package.json`, so `npm ci` matches the lockfile's three workspaces.
+- **Tenant host parsing:** `getTenantSlug` returns null for `api.`, `ops.` and `www.` under the root domain.
+- **Build args:** `.env.production.example` now has production (`kowe.app`) and staging (`kowe-staging.app`) values, including the marketing site's `NEXT_PUBLIC_*`. GitHub Actions passes them from the GitHub Environment. README documents the marketing site's Cloudflare custom domains.
+- Verified: both images build with `--no-cache` and report healthy; typecheck clean; lint 0 errors.
+
 ## School app: parent results, payments and attendance; missing marks on Results (2026-12-02)
 
 - **Parent Results:** a subject with no marks shows "Not assessed" (with a note that it isn't in the average) instead of 0.00.

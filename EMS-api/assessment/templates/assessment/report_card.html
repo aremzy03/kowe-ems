@@ -4,142 +4,120 @@
   <meta charset="utf-8">
   <title>Report Card — {{ student_name }}</title>
   <style>
+    /* One page for a typical class. Nothing is scaled to force it: a card
+       with many subjects flows onto a second page, the subject table repeats
+       its header there, and rows never split. */
     @page {
       size: A4;
-      margin: 18mm 16mm 18mm 16mm;
+      margin: 11mm 11mm 12mm 11mm;
+      @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: DejaVu Sans, Helvetica, Arial, sans-serif;
+        font-size: 7pt;
+        color: #777;
+      }
     }
+    * { box-sizing: border-box; }
     body {
       font-family: DejaVu Sans, Helvetica, Arial, sans-serif;
-      font-size: 11pt;
+      font-size: 8.5pt;
       color: #1a1a1a;
-      line-height: 1.35;
+      line-height: 1.3;
+      margin: 0;
     }
-    .header {
-      display: table;
+    p { margin: 0; }
+
+    /* Header */
+    .header { display: table; width: 100%; border-bottom: 2px solid #1f3a68; padding-bottom: 6px; }
+    .header > div { display: table-cell; vertical-align: middle; }
+    .header-logo { width: 70px; padding-right: 10px; }
+    .header-logo img { max-width: 62px; max-height: 62px; }
+    .school-name { font-size: 15pt; font-weight: bold; color: #1f3a68; }
+    .motto { font-style: italic; font-size: 8pt; color: #333; margin-top: 1px; }
+    .school-contact { font-size: 7.5pt; color: #444; margin-top: 1px; }
+    .header-right { text-align: right; width: 200px; white-space: nowrap; }
+    .doc-title { font-size: 10.5pt; font-weight: bold; letter-spacing: 0.05em; text-transform: uppercase; color: #1f3a68; }
+    .doc-term { font-size: 8pt; color: #444; margin-top: 2px; }
+
+    /* Student strip */
+    table.info { width: 100%; border-collapse: collapse; margin-top: 7px; }
+    table.info td { border: 1px solid #b8c6dd; padding: 3px 6px; vertical-align: top; }
+    table.info .label { display: block; font-size: 6.5pt; text-transform: uppercase; letter-spacing: 0.04em; color: #5b6475; }
+    table.info .value { font-size: 9pt; font-weight: bold; }
+
+    /* Subject table */
+    table.results {
       width: 100%;
-      border-bottom: 2px solid #222;
-      padding-bottom: 10px;
-      margin-bottom: 14px;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 8pt;
     }
-    .header-left, .header-right {
-      display: table-cell;
+    table.results thead { display: table-header-group; }
+    table.results tr { page-break-inside: avoid; break-inside: avoid; }
+    table.results th {
+      background: #cfe0fb;
+      color: #14213d;
+      font-weight: bold;
+      font-size: 7.5pt;
+      line-height: 1.2;
+      padding: 5px 3px;
+      border: 1px solid #fff;
+      text-align: center;
       vertical-align: middle;
     }
-    .header-logo { width: 96px; padding-right: 14px; }
-    .header-logo img { max-width: 84px; max-height: 84px; }
-    .header-right { text-align: right; width: 210px; font-size: 8.5pt; color: #444; }
-    .school-contact { margin: 2px 0 0 0; font-size: 8.5pt; color: #444; }
-    .motto { margin: 2px 0 6px 0; font-style: italic; font-size: 9.5pt; color: #333; }
-    .signatures { display: table; width: 100%; margin-top: 26px; }
+    table.results th.subject { text-align: left; padding-left: 6px; }
+    table.results th .max { display: block; font-weight: normal; }
+    table.results td {
+      padding: 3.5px 3px;
+      border: 1px solid #fff;
+      text-align: center;
+      vertical-align: middle;
+    }
+    table.results tbody tr:nth-child(even) td { background: #e8f0fd; }
+    table.results tbody tr:nth-child(odd) td { background: #f7f9fe; }
+    table.results td.subject { text-align: left; padding-left: 6px; }
+    table.results td.total { font-weight: bold; }
+    table.results td.grade { font-weight: bold; }
+    table.results td.remark { text-align: left; padding-left: 5px; }
+    table.results td.muted { color: #777; font-style: italic; }
+
+    /* Overall figures */
+    table.overall { width: 100%; border-collapse: collapse; margin-top: 7px; }
+    table.overall td { border: 1px solid #b8c6dd; padding: 4px 6px; text-align: center; width: 25%; }
+    table.overall .label { display: block; font-size: 6.5pt; text-transform: uppercase; letter-spacing: 0.04em; color: #5b6475; }
+    table.overall .value { font-size: 11pt; font-weight: bold; color: #1f3a68; }
+
+    /* Bottom: remarks, attendance, grade key, signatures (kept together) */
+    .bottom { page-break-inside: avoid; break-inside: avoid; margin-top: 8px; }
+    .cols { display: table; width: 100%; }
+    .cols > div { display: table-cell; vertical-align: top; }
+    .cols .left { width: 60%; padding-right: 8px; }
+    .box { border: 1px solid #b8c6dd; padding: 5px 7px; margin-bottom: 6px; }
+    .box-title { font-size: 7pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em; color: #1f3a68; margin-bottom: 2px; }
+    .remark-text { white-space: pre-wrap; min-height: 2.6em; }
+    .empty { color: #888; font-style: italic; }
+    table.att { width: 100%; border-collapse: collapse; }
+    table.att td { padding: 1.5px 0; }
+    table.att td.n { text-align: right; font-weight: bold; }
+    .note { font-size: 6.5pt; color: #666; margin-top: 3px; }
+    .grade-key { font-size: 7.5pt; line-height: 1.45; }
+
+    .signatures { display: table; width: 100%; margin-top: 6px; }
     .signatures > div { display: table-cell; width: 50%; vertical-align: bottom; }
-    .sign-img { max-height: 42px; max-width: 170px; display: block; margin-bottom: 2px; }
-    .sign-space { height: 44px; }
-    .sign-line { border-top: 1px solid #222; width: 190px; padding-top: 3px; font-size: 9pt; }
-    .sign-line .who { color: #555; }
-    .school-name {
-      font-size: 18pt;
-      font-weight: bold;
-      margin: 0 0 4px 0;
-    }
-    .doc-title {
-      font-size: 12pt;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      color: #333;
-      margin: 0;
-    }
-    h2 {
-      font-size: 11pt;
-      margin: 16px 0 6px 0;
-      border-bottom: 1px solid #ccc;
-      padding-bottom: 3px;
-    }
-    .meta {
-      width: 100%;
-      border-collapse: collapse;
-      margin-bottom: 4px;
-    }
-    .meta td {
-      padding: 3px 6px 3px 0;
-      vertical-align: top;
-    }
-    .meta .label {
-      color: #555;
-      width: 28%;
-      font-size: 9.5pt;
-      white-space: nowrap;
-      hyphens: none;
-    }
-    table.scores {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 6px;
-      font-size: 9.5pt;
-    }
-    table.scores th, table.scores td {
-      border: 1px solid #bbb;
-      padding: 4px 6px;
-      text-align: left;
-    }
-    table.scores th {
-      background: #f0f0f0;
-      font-weight: bold;
-    }
-    table.scores td.num, table.scores th.num {
-      text-align: right;
-      white-space: nowrap;
-    }
-    .subject-block { margin-bottom: 10px; }
-    .subject-title {
-      font-weight: bold;
-      margin-bottom: 3px;
-    }
-    .summary-box {
-      margin-top: 8px;
-      padding: 8px 10px;
-      border: 1px solid #888;
-      background: #fafafa;
-    }
-    .remarks p {
-      margin: 4px 0 10px 0;
-      min-height: 1.4em;
-      white-space: pre-wrap;
-    }
-    .remarks .empty {
-      color: #888;
-      font-style: italic;
-    }
-    .attendance {
-      margin-top: 4px;
-      padding: 8px 10px;
-      border: 1px solid #888;
-      background: #fafafa;
-    }
-    .attendance .na {
-      color: #666;
-      font-style: italic;
-      margin: 0;
-    }
-    .not-assessed { font-weight: normal; color: #666; font-size: 9pt; }
-    .attendance .pct-note {
-      margin: 6px 0 0 0;
-      font-size: 9pt;
-      color: #555;
-    }
-    .footnote {
-      margin-top: 18px;
-      font-size: 8pt;
-      color: #666;
-    }
-    .grade-key { font-size: 9pt; color: #555; margin: 6px 0 0; }
-</style>
+    .sign-img { max-height: 34px; max-width: 150px; display: block; margin-bottom: 2px; }
+    .sign-space { height: 30px; }
+    .sign-line { border-top: 1px solid #222; width: 180px; padding-top: 2px; font-size: 8pt; }
+    .sign-line .who { color: #555; font-size: 7pt; }
+
+    .footnote { margin-top: 6px; font-size: 6.5pt; color: #777; }
+  </style>
 </head>
 <body>
   <div class="header">
     {% if logo_data_uri %}
-    <div class="header-left header-logo"><img src="{{ logo_data_uri }}" alt=""></div>
+    <div class="header-logo"><img src="{{ logo_data_uri }}" alt=""></div>
     {% endif %}
-    <div class="header-left">
+    <div>
       <p class="school-name">{{ school_name }}</p>
       {% if school_motto %}<p class="motto">“{{ school_motto }}”</p>{% endif %}
       {% if school_address %}<p class="school-contact">{{ school_address|linebreaksbr }}</p>{% endif %}
@@ -149,144 +127,126 @@
     </div>
     <div class="header-right">
       <p class="doc-title">Student Report Card</p>
-      <p class="school-contact">{{ session_name }} — {{ term_name }}</p>
+      <p class="doc-term">{{ session_name }} · {{ term_name }} term</p>
     </div>
   </div>
 
-  <h2>Student information</h2>
-  <table class="meta">
+  <table class="info">
     <tr>
-      <td class="label">Name</td>
-      <td>{{ student_name }}</td>
-      <td class="label">Admission no.</td>
-      <td>{{ admission_number }}</td>
-    </tr>
-    <tr>
-      <td class="label">Class</td>
-      <td>{{ class_label }}</td>
-      <td class="label">Session/Term</td>
-      <td>{{ session_name }} — {{ term_name }}</td>
+      <td style="width:38%"><span class="label">Name</span><span class="value">{{ student_name }}</span></td>
+      <td><span class="label">Admission no.</span><span class="value">{{ admission_number }}</span></td>
+      <td><span class="label">Class</span><span class="value">{{ class_label }}</span></td>
+      <td><span class="label">Session / term</span><span class="value">{{ session_name }} · {{ term_name }}</span></td>
     </tr>
   </table>
 
-  <h2>Subject results</h2>
   {% if subjects %}
-    {% for subj in subjects %}
-    <div class="subject-block">
-      <div class="subject-title">
-        {{ subj.subject_name }}
-        {% if subj.subject_code %}({{ subj.subject_code }}){% endif %}
+  <table class="results">
+    <thead>
+      <tr>
+        <th class="subject">Subjects</th>
+        {% for col in score_columns %}
+        <th>{{ col.name }}{% if col.max_display %}<span class="max">({{ col.max_display }})</span>{% endif %}</th>
+        {% endfor %}
+        <th>Total<span class="max">(100)</span></th>
+        <th>Low. in class</th>
+        <th>High. in class</th>
+        <th>Pos.</th>
+        <th>Out of</th>
+        <th>Class average</th>
+        <th>Grade</th>
+        <th>Remark</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for subj in subjects %}
+      <tr>
+        <td class="subject">{{ subj.subject_name }}</td>
+        {% for cell in subj.score_cells %}<td>{{ cell }}</td>{% endfor %}
         {% if subj.is_assessed %}
-        — Term total: <strong>{{ subj.computed_score }}</strong>
-        {% if subj.grade %}· Grade: <strong>{{ subj.grade }}</strong>{% if subj.grade_remark %} ({{ subj.grade_remark }}){% endif %}{% endif %}
+        <td class="total">{{ subj.total_display }}</td>
+        <td>{{ subj.stats.lowest }}</td>
+        <td>{{ subj.stats.highest }}</td>
+        <td>{{ subj.stats.position }}</td>
+        <td>{{ subj.stats.out_of }}</td>
+        <td>{{ subj.stats.class_average }}</td>
+        <td class="grade">{{ subj.grade|default:"" }}</td>
+        <td class="remark">{{ subj.grade_remark|default:"" }}</td>
         {% else %}
-        — <strong>Not assessed</strong> <span class="not-assessed">(no marks entered; not in the average)</span>
+        <td colspan="8" class="muted">Not assessed (no marks entered; not in the average)</td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty" style="margin-top:8px">No subject results for this term.</p>
+  {% endif %}
+
+  <table class="overall">
+    <tr>
+      <td><span class="label">Overall average</span><span class="value">{{ overall_average }}</span></td>
+      <td><span class="label">Position in class</span><span class="value">{{ class_position_display }}</span></td>
+      <td><span class="label">Subjects offered</span><span class="value">{{ subjects|length }}</span></td>
+      <td><span class="label">Attendance</span><span class="value">{% if attendance.available and attendance.attendance_percentage %}{{ attendance.attendance_percentage }}%{% else %}—{% endif %}</span></td>
+    </tr>
+  </table>
+
+  <div class="bottom">
+    <div class="cols">
+      <div class="left">
+        <div class="box">
+          <p class="box-title">Class teacher's remark</p>
+          {% if teacher_remark %}<p class="remark-text">{{ teacher_remark }}</p>{% else %}<p class="remark-text empty">No remark.</p>{% endif %}
+        </div>
+        <div class="box">
+          <p class="box-title">{{ principal_title|default:"Principal" }}'s remark</p>
+          {% if admin_remark %}<p class="remark-text">{{ admin_remark }}</p>{% else %}<p class="remark-text empty">No remark.</p>{% endif %}
+        </div>
+      </div>
+      <div>
+        <div class="box">
+          <p class="box-title">Attendance</p>
+          {% if attendance.available %}
+          <table class="att">
+            <tr><td>Days recorded</td><td class="n">{{ attendance.days_marked }}{% if attendance.total_school_days %} of {{ attendance.total_school_days }}{% endif %}</td></tr>
+            <tr><td>Present</td><td class="n">{{ attendance.days_present }}</td></tr>
+            <tr><td>Late</td><td class="n">{{ attendance.days_late }}</td></tr>
+            <tr><td>Absent</td><td class="n">{{ attendance.days_absent }}</td></tr>
+            <tr><td>Excused</td><td class="n">{{ attendance.days_excused }}</td></tr>
+          </table>
+          <p class="note">Attendance % counts present and late days out of the days the register was taken.</p>
+          {% else %}
+          <p class="empty">{{ attendance.message|default:"Attendance data not available" }}</p>
+          {% endif %}
+        </div>
+        {% if grading_scale %}
+        <div class="box">
+          <p class="box-title">Grade key</p>
+          <p class="grade-key">{% for band in grading_scale %}<strong>{{ band.grade }}</strong> {{ band.range }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+        </div>
         {% endif %}
       </div>
-      {% if subj.components %}
-      <table class="scores">
-        <thead>
-          <tr>
-            <th>Component</th>
-            <th class="num">Weight %</th>
-            <th class="num">Max</th>
-            <th class="num">Score</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for c in subj.components %}
-          <tr>
-            <td>{{ c.name }}</td>
-            <td class="num">{{ c.weight_percentage }}</td>
-            <td class="num">{{ c.max_score }}</td>
-            <td class="num">{{ c.score_display }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      {% else %}
-      <p class="empty">No component scheme recorded for this subject.</p>
-      {% endif %}
     </div>
-    {% endfor %}
-  {% else %}
-    <p class="empty">No subject results for this term.</p>
-  {% endif %}
 
-  <div class="summary-box">
-    <strong>Overall average:</strong> {{ overall_average }}
-    &nbsp;&nbsp;|&nbsp;&nbsp;
-    <strong>Class position:</strong> {{ class_position_display }}
-  </div>
-
-  {% if grading_scale %}
-  <p class="grade-key"><strong>Grades:</strong>
-    {% for band in grading_scale %}{{ band.grade }} {{ band.range }}{% if not forloop.last %} · {% endif %}{% endfor %}
-  </p>
-  {% endif %}
-
-  <h2>Remarks</h2>
-  <div class="remarks">
-    <strong>Teacher remark</strong>
-    {% if teacher_remark %}
-      <p>{{ teacher_remark }}</p>
-    {% else %}
-      <p class="empty">No teacher remark.</p>
-    {% endif %}
-    <strong>Admin remark</strong>
-    {% if admin_remark %}
-      <p>{{ admin_remark }}</p>
-    {% else %}
-      <p class="empty">No admin remark.</p>
-    {% endif %}
-  </div>
-
-  <h2>Attendance summary</h2>
-  <div class="attendance">
-    {% if attendance.available %}
-      <table class="meta">
-        <tr>
-          <td class="label">Days recorded</td>
-          <td>{{ attendance.days_marked }}{% if attendance.total_school_days %} of {{ attendance.total_school_days }} school days{% endif %}</td>
-          <td class="label">Days present</td>
-          <td>{{ attendance.days_present }}</td>
-        </tr>
-        <tr>
-          <td class="label">Days absent</td>
-          <td>{{ attendance.days_absent }}</td>
-          <td class="label">Days late</td>
-          <td>{{ attendance.days_late }}</td>
-        </tr>
-        <tr>
-          <td class="label">Days excused</td>
-          <td>{{ attendance.days_excused }}</td>
-          <td class="label">Attendance %</td>
-          <td>{% if attendance.attendance_percentage %}{{ attendance.attendance_percentage }}%{% else %}—{% endif %}</td>
-        </tr>
-      </table>
-      <p class="pct-note">Attendance % counts present and late days out of the days attendance was recorded.</p>
-    {% else %}
-      <p class="na">{{ attendance.message|default:"Attendance data not available" }}</p>
-    {% endif %}
-  </div>
-
-  <div class="signatures">
-    <div>
-      <div class="sign-space"></div>
-      <div class="sign-line">
-        {{ form_teacher_name|default:"&nbsp;" }}<br>
-        <span class="who">Form teacher</span>
+    <div class="signatures">
+      <div>
+        <div class="sign-space"></div>
+        <div class="sign-line">
+          {{ form_teacher_name|default:"&nbsp;" }}<br>
+          <span class="who">Class teacher</span>
+        </div>
+      </div>
+      <div>
+        {% if signature_data_uri %}<img class="sign-img" src="{{ signature_data_uri }}" alt="">{% else %}<div class="sign-space"></div>{% endif %}
+        <div class="sign-line">
+          {{ principal_name|default:"&nbsp;" }}<br>
+          <span class="who">{{ principal_title }}</span>
+        </div>
       </div>
     </div>
-    <div>
-      {% if signature_data_uri %}<img class="sign-img" src="{{ signature_data_uri }}" alt="">{% else %}<div class="sign-space"></div>{% endif %}
-      <div class="sign-line">
-        {{ principal_name|default:"&nbsp;" }}<br>
-        <span class="who">{{ principal_title }}</span>
-      </div>
-    </div>
-  </div>
 
-  <p class="footnote">{{ recompute_note }} Generated {{ generated_at|date:"Y-m-d H:i" }}.</p>
+    <p class="footnote">{{ recompute_note }} Generated {{ generated_at|date:"Y-m-d H:i" }}.</p>
+  </div>
 </body>
 </html>

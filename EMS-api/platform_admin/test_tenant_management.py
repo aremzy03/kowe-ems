@@ -59,7 +59,7 @@ class ProvisionValidationTests(_Base):
         return response
 
     def test_rejects_bad_reserved_and_taken_slugs(self):
-        for slug in ('A', 'ab', '9school', 'bad_slug', 'ends-', 'two--dash', 'platform', 'api'):
+        for slug in ('A', 'ab', '9school', 'bad_slug', 'ends-', 'two--dash', 'platform', 'api', 'staging', 'ops', 'traefik'):
             response = self._post(slug=slug)
             self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, slug)
             self.assertIn('slug', response.data, slug)

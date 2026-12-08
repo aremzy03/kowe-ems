@@ -651,9 +651,9 @@ class SchoolProfile(models.Model):
     printed on report cards and receipts. The school's name stays on the
     platform ``Tenant`` record.
 
-    Images are stored as bytes in this table, not as media files: they are
-    small (checked and resized on upload), served only through the API, and
-    a single-container deploy then needs no shared media volume.
+    Images live in object storage (R2 in production, MEDIA_ROOT locally)
+    under ``{schema}/branding/``; this row keeps only their keys. They are
+    checked and resized on upload and served only through the API.
     """
 
     SINGLETON_KEY = 1
@@ -665,10 +665,10 @@ class SchoolProfile(models.Model):
     motto = models.CharField(max_length=200, blank=True)
     principal_name = models.CharField(max_length=150, blank=True)
     principal_title = models.CharField(max_length=80, blank=True, default='Principal')
-    logo = models.BinaryField(null=True, blank=True, editable=False)
+    logo_key = models.CharField(max_length=255, blank=True, editable=False)
     logo_content_type = models.CharField(max_length=40, blank=True)
     logo_updated_at = models.DateTimeField(null=True, blank=True)
-    signature = models.BinaryField(null=True, blank=True, editable=False)
+    signature_key = models.CharField(max_length=255, blank=True, editable=False)
     signature_content_type = models.CharField(max_length=40, blank=True)
     signature_updated_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -748,6 +748,7 @@ class ActivityLog(models.Model):
         STUDENTS_IMPORTED = 'students_imported', 'Students imported'
         RESULTS_PUBLISHED = 'results_published', 'Results published'
         RESULTS_UNPUBLISHED = 'results_unpublished', 'Results unpublished'
+        REPORT_CARDS_REGENERATED = 'report_cards_regenerated', 'Report cards regenerated'
         CALENDAR_ADDED = 'calendar_added', 'Calendar entry added'
         CALENDAR_CHANGED = 'calendar_changed', 'Calendar entry changed'
         CALENDAR_REMOVED = 'calendar_removed', 'Calendar entry removed'

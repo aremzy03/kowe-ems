@@ -13,7 +13,7 @@ Single git monorepo rooted at `ems-system/` (merged 2026-11-06 from the former s
 
 - Backend: Django, DRF, `django-tenants`, WeasyPrint (PDFs), Paystack (payments)
 - Frontend: Next.js App Router, Tailwind v4 (CSS-first config)
-- Infra: Docker, CapRover, Traefik. Local Postgres on host port 5433.
+- Infra: Docker images built by GitHub Actions → GHCR, deployed by Dokploy (Traefik) on a Contabo VPS behind Cloudflare (DNS/proxy, Access for `ops.kowe.app`, R2 for stored documents, Workers Builds deploys the marketing site). CapRover is no longer used. Local Postgres on host port 5433.
 - Notifications: WhatsApp
 - Coding agents: Cursor and Claude Code, driven by phase playbooks
 
@@ -34,6 +34,11 @@ Single git monorepo rooted at `ems-system/` (merged 2026-11-06 from the former s
 - Frontend apps scaffolded; `apps/tenant/src/components/ui` has Button, Card, Badge, Input, Label, KpiCard, EmptyState.
 - Onboarding playbook (`EMS-api/EMS-Onboarding-Playbook.md`) built: `/admin/setup` checklist, guardian email + contact adoption on redeem, `ParentInvite` (WhatsApp/email/printed slips) with `/admin/setup/parents`, parent signup carrying `?codes=`, class-structure preset. `kowe_parent_invite` WhatsApp template still needs Meta approval.
 - All data is pre-launch and disposable — no migration paths needed for architectural changes.
+- Deployment playbook (`EMS-api/EMS-Deployment-Playbook.md`, spec `DEPLOYMENT_CHANGES.md`) Prompts 1–11 built on branch `deploy/r2-storage-foundation` (2026-12-06):
+  - Stored documents on R2 (`documents` app: report cards, receipts and transcripts, all versioned, with a Celery `pdf` queue).
+  - Health endpoints and a non-root API image.
+  - CI/CD in `.github/workflows/`; runbook in `EMS-api/DEPLOYMENT.md`.
+  - Still open: Part B (infrastructure runbook S1 onward) and the first green CI run.
 - Branding: name "Kowe"; logo concept C, the "Ọ Tile" (ring + subdot ọ on an indigo tile), full kit built on the Paper Brutalism palette.
 
 Strategic note (LLM council review): real market pain exists (fee leakage, transcript delays), but over-scoping is a risk. Path: narrow wedge → real institution → then expand.

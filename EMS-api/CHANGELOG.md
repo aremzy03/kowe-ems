@@ -2,7 +2,7 @@
 
 Status snapshot as of **2026-11-11** (school-wide fees, combined Paystack checkout, generate-all-classes, pytest on SQLite). Earlier the same file recorded **2026-11-06** evening: memberships directory, guardians/linking codes, payment ledger, `/auth/me`, protected destroys, assessment scheme list filters. This is the current state of the Django API, not a release history. Phases 0–5 are implemented in code. Several exit checks are still manual or live-only.
 
-Playbooks: `EMS-Phase0-Init-Playbook.md` through `EMS-Phase5-Init-Playbook.md`, and `EMS-Onboarding-Playbook.md`. Bruno collection: `bruno/` (Phases 0–5, Onboarding).
+Playbooks: `EMS-Phase0-Init-Playbook.md` through `EMS-Phase5-Init-Playbook.md`, and `EMS-Onboarding-Playbook.md`. Bruno collection: `bruno/` (Phases 0–5, Onboarding, Health).
 
 ## Current state
 
@@ -23,6 +23,21 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 | 5 | Notifications: Celery, email, WhatsApp, publish gate, invoice/payment signals, admin delivery API, Bruno | Built in code. Live checks below are open |
 
 `communications` is no longer an empty app.
+
+## Deployment: stored documents on R2, health checks, Dokploy pipeline (2026-12-05 to 2026-12-06)
+
+Playbook: `EMS-Deployment-Playbook.md` (Prompts 1–11); spec: `../DEPLOYMENT_CHANGES.md`; runbook: `DEPLOYMENT.md`. Bruno: `bruno/Health/`, `Assessment/29`, `Communications/15`.
+
+- **Storage.** `django-storages[s3]` + `boto3`. `STORAGE_BACKEND=filesystem|r2`; with `r2`, production requires the four `R2_*` values and fails at startup naming any that are missing. School logo and signature are stored by key (`SchoolProfile.logo_key` / `signature_key`, migration `academics.0018`) and cached as data URIs for PDFs.
+- **`documents` app** (tenant). `StoredDocument` (kind `report_card` / `receipt` / `transcript`, versioned, one current per object, sha256). Keys are always prefixed with the school schema (`documents.storage.tenant_key`). Celery tasks on the new `pdf` queue: `generate_report_cards`, `store_receipt`, `store_transcript`, `delete_objects`. Queues are `default` and `pdf`; every worker must pass `-Q`.
+- **Report cards** are stored when results are published, and served from storage (rendered and stored on a miss). Remark edits and printed school-profile changes after publishing regenerate them; unpublishing discards the stored copy. `POST /api/assessment/report-cards/regenerate/` (admin, 5/hour) rebuilds a published class. The printed date is `published_at`, so identical data gives identical bytes. New activity `report_cards_regenerated` (migration `academics.0019`).
+- **Receipts** are stored when issued and again on reversal (`Payment.receipt_issued_at`, migration `finance.0014`); downloads and the payment email attach the stored file. **Transcripts** are stored at issue; a revoked one is rendered live and never stored.
+- **Health.** `GET /api/health/` (liveness, no tenant lookup or DB query, returns the image release) and `GET /api/health/ready/` (database, cache, storage; 503 if any fails). Both skip the HTTPS redirect.
+- **Production settings.** Persistent DB connections (`DB_CONN_MAX_AGE`, health-checked), `SENTRY_ENVIRONMENT` and Sentry `release`, `NUM_PROXIES=2` documented for Cloudflare → Traefik. More reserved slugs: `staging`, `ops`, `dokploy`, `cdn`, `files`, `assets`, `traefik`, `www2`.
+- **Image.** Port 8000, non-root user (uid 10001, `/app` read-only to it), static files collected at build time, `HEALTHCHECK` via `scripts/healthcheck.sh`, `--build-arg GIT_SHA` → `KOWE_RELEASE`. `start.sh` roles `web`, `worker` (`CELERY_QUEUES`, `CELERY_BEAT`, `CELERY_MAX_TASKS_PER_CHILD`) and `migrate`. `.env.production.example` rewritten for Dokploy.
+- **CI/CD** (repo root `.github/workflows/`): `ci.yml` (API tests, frontend lint and builds on every PR to `staging`/`main`) and `deploy.yml` (build to GHCR, Dokploy deploy in order api → workers → frontends with a release-aware readiness wait, smoke test, marketing on `main`). Replaces CapRover.
+- **Tests.** `config/settings/test.py` no longer depends on a developer `.env` (placeholder secrets, pinned frontend origin). Flaky `test_time_period_filter` fixed (it used the UTC date; periods are Lagos days). Suite: **684 passed**.
+- Open: the infrastructure runbook (playbook Part B), the first green CI run on GitHub, and checking the Dokploy deploy endpoint against the installed version.
 
 ## School onboarding: setup checklist, parent invites, class preset (2026-12-04)
 

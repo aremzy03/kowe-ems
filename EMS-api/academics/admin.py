@@ -177,8 +177,10 @@ class StudentLinkingCodeAdmin(admin.ModelAdmin):
 @admin.register(SchoolProfile)
 class SchoolProfileAdmin(admin.ModelAdmin):
     list_display = ('principal_name', 'phone', 'email', 'logo_updated_at', 'signature_updated_at')
-    exclude = ('logo', 'signature')
-    readonly_fields = ('id', 'logo_content_type', 'logo_updated_at', 'signature_content_type', 'signature_updated_at')
+    readonly_fields = (
+        'id', 'logo_key', 'logo_content_type', 'logo_updated_at',
+        'signature_key', 'signature_content_type', 'signature_updated_at',
+    )
 
 
 @admin.register(CalendarEvent)

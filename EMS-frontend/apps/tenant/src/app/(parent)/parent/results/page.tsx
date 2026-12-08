@@ -206,13 +206,13 @@ export default function ParentResultsPage() {
 
           <Card>
             <CardBody className="p-0">
-              <Table bare>
+              <Table bare className="max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
                 <THead>
                   <TR>
                     <TH>Subject</TH>
                     <TH className="text-right">Score</TH>
                     <TH>Grade</TH>
-                    <TH className="text-right">
+                    <TH className="text-right max-sm:hidden">
                       <span className="sr-only">Details</span>
                     </TH>
                   </TR>
@@ -229,10 +229,26 @@ export default function ParentResultsPage() {
                       const key = row.id ?? row.subject_code ?? String(i);
                       const expanded = open === key;
                       const hasBreakdown = (row.components?.length ?? 0) > 0 && row.is_assessed !== false;
+                      // On phones the toggle sits under the subject name so the
+                      // table fits in three columns without scrolling sideways.
+                      const toggle = (className: string) =>
+                        hasBreakdown ? (
+                          <button
+                            type="button"
+                            className={`text-sm font-medium underline underline-offset-2 ${className}`}
+                            aria-expanded={expanded}
+                            onClick={() => setOpen(expanded ? null : key)}
+                          >
+                            {expanded ? "Hide" : "Breakdown"}
+                          </button>
+                        ) : null;
                       return (
                         <Fragment key={key}>
                           <TR>
-                            <TD className="font-medium">{row.subject_name ?? "—"}</TD>
+                            <TD className="font-medium">
+                              {row.subject_name ?? "—"}
+                              {toggle("mt-1 block font-normal sm:hidden")}
+                            </TD>
                             <TD className="text-right" style={{ fontFamily: "var(--font-mono)" }}>
                               {row.is_assessed === false ? (
                                 <span className="text-sm text-ink/60" style={{ fontFamily: "var(--font-body)" }}>
@@ -246,24 +262,18 @@ export default function ParentResultsPage() {
                               {row.grade ? (
                                 <span>
                                   <strong style={{ fontFamily: "var(--font-mono)" }}>{row.grade}</strong>
-                                  {row.grade_remark ? <span className="text-ink/65"> · {row.grade_remark}</span> : null}
+                                  {row.grade_remark ? (
+                                    <span className="text-ink/65 max-sm:block max-sm:text-xs">
+                                      <span className="max-sm:hidden"> · </span>
+                                      {row.grade_remark}
+                                    </span>
+                                  ) : null}
                                 </span>
                               ) : (
                                 "—"
                               )}
                             </TD>
-                            <TD className="text-right">
-                              {hasBreakdown ? (
-                                <button
-                                  type="button"
-                                  className="text-sm font-medium underline underline-offset-2"
-                                  aria-expanded={expanded}
-                                  onClick={() => setOpen(expanded ? null : key)}
-                                >
-                                  {expanded ? "Hide" : "Breakdown"}
-                                </button>
-                              ) : null}
-                            </TD>
+                            <TD className="text-right max-sm:hidden">{toggle("")}</TD>
                           </TR>
                           {expanded ? (
                             <TR>

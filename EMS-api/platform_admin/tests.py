@@ -6,7 +6,8 @@ Auth: ``User.is_platform_admin`` + login without a tenant header (no
 SchoolMembership). School staff JWTs are 403 here.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
+from datetime import timezone as dt_timezone
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -145,8 +146,11 @@ class PlatformRevenueOverviewTests(TenantTestCase):
             net=Decimal('2850.00'),
             when=now,
         )
-        from_date = (now - timedelta(days=7)).date().isoformat()
-        to_date = now.date().isoformat()
+        # Periods are Lagos calendar days, so build them from the local date
+        # (a UTC .date() is yesterday between 00:00 and 01:00 WAT).
+        today = timezone.localdate(now)
+        from_date = (today - timedelta(days=7)).isoformat()
+        to_date = today.isoformat()
 
         self.public.force_authenticate(user=self.operator)
         response = self.public.get(REVENUE_URL, {'from': from_date, 'to': to_date})
@@ -156,6 +160,27 @@ class PlatformRevenueOverviewTests(TenantTestCase):
         self.assertEqual(response.data['period']['to'], to_date)
         self.assertEqual(response.data['totals']['transaction_count'], 1)
         self.assertEqual(response.data['totals']['commission_amount'], '150.00')
+
+    def test_period_days_are_lagos_days_not_utc_days(self):
+        # 23:30 UTC on 5 Dec is 00:30 WAT on 6 Dec.
+        self._log(
+            tenant=self.tenant,
+            reference='pay_after_lagos_midnight',
+            gross=Decimal('1000.00'),
+            commission=Decimal('50.00'),
+            net=Decimal('950.00'),
+            when=datetime(2026, 12, 5, 23, 30, tzinfo=dt_timezone.utc),
+        )
+        self.public.force_authenticate(user=self.operator)
+
+        def count(day):
+            response = self.public.get(REVENUE_URL, {'from': day, 'to': day})
+            connection.set_tenant(self.tenant)
+            self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+            return response.data['totals']['transaction_count']
+
+        self.assertEqual(count('2026-12-06'), 1)
+        self.assertEqual(count('2026-12-05'), 0)
 
     def test_invalid_period_is_400(self):
         self.public.force_authenticate(user=self.operator)

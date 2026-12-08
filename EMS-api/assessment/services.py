@@ -32,6 +32,8 @@ from assessment.models import (
     TermResultSummary,
     validate_scheme_weights_equal_100,
 )
+from documents.models import StoredDocument
+from documents.services import discard_current, queue_report_cards
 from memberships.models import SchoolMembership
 from memberships.permissions import resolve_request_membership
 
@@ -1175,6 +1177,10 @@ def publish_class_term_results(*, class_level, arm, term, allow_missing_marks=Fa
             ['is_published', 'published_at'],
         )
         if notify_ids:
+            # Report cards first: on_commit callbacks run in registration
+            # order, so the PDF tasks are enqueued before the notifications
+            # and most cards exist by the time parents click.
+            queue_report_cards(notify_ids)
             # robust=True: a broker error must not turn a committed publish
             # into an HTTP 500. Per-recipient errors are logged inside.
             transaction.on_commit(
@@ -1201,6 +1207,43 @@ def publish_class_term_results(*, class_level, arm, term, allow_missing_marks=Fa
     }
 
 
+def regenerate_class_report_cards(*, class_level, arm, term):
+    """
+    Queue a rebuild of the stored report cards of a published class.
+
+    For changes that don't regenerate cards by themselves, mainly
+    attendance corrections after publishing. Parents keep the current copy
+    until the new one is stored; identical cards are not stored again.
+    Raises ``ValidationError`` if nothing in the class is published.
+    """
+    class_level_id = _ids(class_level)
+    arm_id = _ids(arm)
+    term_id = _ids(term)
+    student_ids = Enrollment.objects.filter(
+        class_level_id=class_level_id,
+        arm_id=arm_id,
+        term_id=term_id,
+        status=Enrollment.Status.ACTIVE,
+    ).values('student_id')
+    summary_ids = list(
+        TermResultSummary.objects.filter(
+            student_id__in=student_ids, term_id=term_id, is_published=True,
+        ).values_list('pk', flat=True)
+    )
+    if not summary_ids:
+        raise ValidationError(
+            "This class's results aren't published, so there are no report cards to regenerate."
+        )
+    with transaction.atomic():
+        queued = queue_report_cards(summary_ids)
+    return {
+        'class_level_id': class_level_id,
+        'arm_id': arm_id,
+        'term_id': term_id,
+        'queued': queued,
+    }
+
+
 def unpublish_class_term_results(*, class_level, arm, term):
     """
     Admin reopens a published class so scores can be corrected (audit M-9).
@@ -1219,9 +1262,16 @@ def unpublish_class_term_results(*, class_level, arm, term):
         status=Enrollment.Status.ACTIVE,
     ).values('student_id')
     with transaction.atomic():
-        count = TermResultSummary.objects.filter(
+        published = TermResultSummary.objects.filter(
             student_id__in=student_ids, term_id=term_id, is_published=True,
-        ).update(is_published=False, published_at=None)
+        )
+        summary_ids = list(published.select_for_update().values_list('pk', flat=True))
+        count = TermResultSummary.objects.filter(pk__in=summary_ids).update(
+            is_published=False, published_at=None,
+        )
+        # Stored cards are the published record; reopening discards them
+        # (files deleted after commit) and the next publish regenerates.
+        discard_current(StoredDocument.Kind.REPORT_CARD, summary_ids)
     logger.info(
         'Unpublished %s summaries for class_level=%s arm=%s term=%s',
         count, class_level_id, arm_id, term_id,

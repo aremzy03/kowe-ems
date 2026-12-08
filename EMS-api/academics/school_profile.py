@@ -11,13 +11,23 @@ DELETE /api/academics/school-profile/logo/            admin
 Uploads must be PNG or JPEG, at most 1 MB. They are decoded with Pillow,
 shrunk to fit and re-encoded, so what is stored is always a clean image
 (no metadata, no other content smuggled after the image data).
+
+The image bytes live in object storage under ``{schema}/branding/`` (see
+``documents.storage``); ``SchoolProfile`` keeps only the keys. A new
+upload gets a new key and the old object is deleted after commit.
+PDFs read the images through ``branding_context()``, which caches the
+data URIs so rendering doesn't call storage every time.
 """
 
 from __future__ import annotations
 
 import base64
 import io
+import logging
+import uuid
 
+from django.core.cache import cache
+from django.db import connection, transaction
 from django.http import HttpResponse
 from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
@@ -27,7 +37,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from academics.models import SchoolProfile
+from documents import storage
+from documents.services import regenerate_current_term_report_cards
 from memberships.permissions import IsSchoolAdmin, IsSchoolMember
+
+logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 1024 * 1024
 ALLOWED_FORMATS = {'PNG': 'image/png', 'JPEG': 'image/jpeg'}
@@ -35,6 +49,11 @@ ALLOWED_FORMATS = {'PNG': 'image/png', 'JPEG': 'image/jpeg'}
 # signature at ~45 mm wide, so this is plenty for print.
 MAX_SIDE = {'logo': 600, 'signature': 900}
 IMAGE_KINDS = ('logo', 'signature')
+EXTENSIONS = {'image/png': 'png', 'image/jpeg': 'jpg'}
+# Profile fields printed on report cards (and receipts/transcripts).
+# Changing one regenerates the current term's stored report cards.
+PRINTED_FIELDS = ('address', 'phone', 'email', 'motto', 'principal_name', 'principal_title')
+BRANDING_CACHE_SECONDS = 24 * 60 * 60
 
 
 class ImageUploadError(ValueError):
@@ -81,6 +100,52 @@ def _data_uri(blob, content_type: str) -> str | None:
     return f'data:{content_type};base64,{base64.b64encode(bytes(blob)).decode("ascii")}'
 
 
+def _image_data_uri(profile: SchoolProfile, kind: str) -> str | None:
+    """The stored image as a data URI, cached for a day.
+
+    The cache key includes the object key and upload time, so a new upload
+    is never served from a stale entry. If storage fails, the error is
+    logged (reaches Sentry) and None is returned: the PDF still renders,
+    just without that image.
+    """
+    key = getattr(profile, f'{kind}_key')
+    if not key:
+        return None
+    updated_at = getattr(profile, f'{kind}_updated_at')
+    stamp = updated_at.timestamp() if updated_at else 0
+    cache_key = f'branding:{connection.schema_name}:{key}:{stamp}'
+    uri = cache.get(cache_key)
+    if uri is None:
+        try:
+            blob = storage.read_bytes(key)
+        except Exception:
+            logger.exception('Could not read school %s %r from storage', kind, key)
+            return None
+        uri = _data_uri(blob, getattr(profile, f'{kind}_content_type'))
+        if uri:
+            cache.set(cache_key, uri, BRANDING_CACHE_SECONDS)
+    return uri
+
+
+def _delete_after_commit(key: str) -> None:
+    """Delete a replaced/removed image once the profile change is committed."""
+    if not key:
+        return
+
+    def _delete():
+        try:
+            storage.delete(key)
+        except Exception:
+            # An orphaned image only costs storage; never fail the request.
+            logger.exception('Could not delete old school image %r', key)
+
+    transaction.on_commit(_delete)
+
+
+def _regenerate_report_cards_after_commit() -> None:
+    transaction.on_commit(regenerate_current_term_report_cards, robust=True)
+
+
 def branding_context() -> dict:
     """
     School details for PDFs and emails, safe to call from any school schema
@@ -108,8 +173,8 @@ def branding_context() -> dict:
         'school_motto': profile.motto,
         'principal_name': profile.principal_name,
         'principal_title': profile.principal_title or 'Principal',
-        'logo_data_uri': _data_uri(profile.logo, profile.logo_content_type),
-        'signature_data_uri': _data_uri(profile.signature, profile.signature_content_type),
+        'logo_data_uri': _image_data_uri(profile, 'logo'),
+        'signature_data_uri': _image_data_uri(profile, 'signature'),
     }
 
 
@@ -147,10 +212,10 @@ class SchoolProfileSerializer(serializers.ModelSerializer):
         return school_name()
 
     def get_has_logo(self, obj):
-        return bool(obj.logo)
+        return bool(obj.logo_key)
 
     def get_has_signature(self, obj):
-        return bool(obj.signature)
+        return bool(obj.signature_key)
 
     def validate(self, attrs):
         for key, value in attrs.items():
@@ -170,9 +235,12 @@ class SchoolProfileView(APIView):
 
     def patch(self, request):
         profile = SchoolProfile.load()
+        before = {field: getattr(profile, field) for field in PRINTED_FIELDS}
         serializer = SchoolProfileSerializer(profile, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save(updated_by=request.user)
+        if any(getattr(profile, field) != value for field, value in before.items()):
+            _regenerate_report_cards_after_commit()
         return Response(serializer.data)
 
 
@@ -191,10 +259,16 @@ class SchoolProfileImageView(APIView):
 
     def get(self, request):
         profile = SchoolProfile.load()
-        blob = getattr(profile, self.kind)
+        key = getattr(profile, f'{self.kind}_key')
+        blob = None
+        if key:
+            try:
+                blob = storage.read_bytes(key)
+            except Exception:
+                logger.exception('Could not read school %s %r from storage', self.kind, key)
         if not blob:
             return Response({'detail': f'No {self.kind} uploaded.'}, status=status.HTTP_404_NOT_FOUND)
-        response = HttpResponse(bytes(blob), content_type=getattr(profile, f'{self.kind}_content_type'))
+        response = HttpResponse(blob, content_type=getattr(profile, f'{self.kind}_content_type'))
         response['Cache-Control'] = 'private, max-age=300'
         response['X-Content-Type-Options'] = 'nosniff'
         return response
@@ -209,22 +283,38 @@ class SchoolProfileImageView(APIView):
             data, content_type = clean_image(upload.read(), self.kind)
         except ImageUploadError as exc:
             return Response({'file': [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        key = storage.save_bytes(
+            storage.tenant_key('branding', f'{self.kind}-{uuid.uuid4().hex}.{EXTENSIONS[content_type]}'),
+            data,
+            content_type,
+        )
         profile = SchoolProfile.load()
-        setattr(profile, self.kind, data)
+        previous = getattr(profile, f'{self.kind}_key')
+        setattr(profile, f'{self.kind}_key', key)
         setattr(profile, f'{self.kind}_content_type', content_type)
         setattr(profile, f'{self.kind}_updated_at', timezone.now())
         profile.updated_by = request.user
-        profile.save()
+        try:
+            profile.save()
+        except Exception:
+            storage.delete(key)
+            raise
+        _delete_after_commit(previous)
+        _regenerate_report_cards_after_commit()
         return Response(SchoolProfileSerializer(profile).data)
 
     post = put
 
     def delete(self, request):
         profile = SchoolProfile.load()
-        setattr(profile, self.kind, None)
+        previous = getattr(profile, f'{self.kind}_key')
+        setattr(profile, f'{self.kind}_key', '')
         setattr(profile, f'{self.kind}_content_type', '')
         setattr(profile, f'{self.kind}_updated_at', None)
         profile.updated_by = request.user
         profile.save()
+        if previous:
+            _delete_after_commit(previous)
+            _regenerate_report_cards_after_commit()
         return Response(SchoolProfileSerializer(profile).data)
 

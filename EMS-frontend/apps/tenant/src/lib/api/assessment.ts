@@ -300,6 +300,13 @@ export const assessmentApi = {
       body,
       auth: true,
     }),
+  /** Admin: rebuild a published class's stored report cards in the background. */
+  regenerateReportCards: (body: { class_level: string; arm: string; term: string }) =>
+    apiFetch<{ queued: number }>("/api/assessment/report-cards/regenerate/", {
+      method: "POST",
+      body,
+      auth: true,
+    }),
   /** Admin: per-student summary / publish state for one class arm + term. */
   classResults: (params: { class_level: string; arm: string; term: string }) =>
     apiFetch<ClassResultsStatus>(

@@ -1,0 +1,40 @@
+meta {
+  name: 01 Health
+  type: http
+  seq: 1
+  tags: [
+    health
+    smoke
+    deploy
+  ]
+}
+
+get {
+  url: {{baseUrl}}/api/health/
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: eq ok
+}
+
+tests {
+  test("liveness needs no tenant header or token and reports the release", function () {
+    const body = res.getBody();
+    expect(body.release).to.be.a("string").and.not.equal("");
+    const cc = String(res.getHeader("cache-control") || "");
+    expect(cc).to.match(/no-cache|no-store|max-age=0/i);
+  });
+}
+
+docs {
+  Liveness for the container healthcheck, Dokploy and UptimeRobot. No
+  X-Tenant-Slug, no auth, no database query. `release` is the image's git
+  sha (KOWE_RELEASE; "dev" locally). The deploy workflow waits for it.
+}

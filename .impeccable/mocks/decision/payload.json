@@ -1,0 +1,46 @@
+{
+  "title": "Kowe landing page — choose the page structure",
+  "question": "The look is already Paper Brutalism. These three are different ways to build the page around results compiling live. Lock one, steer it, or re-roll.",
+  "options": [
+    {
+      "id": "chat-thread",
+      "kind": "assigned",
+      "kicker": "THE ROLL",
+      "label": "The term in one chat",
+      "lineage": "the school-parents WhatsApp thread every proprietor already runs",
+      "thesis": "The page reads as the messages a school sends in one term, and Kowe makes each one true.",
+      "palette": ["#FBF6EC", "#211F26", "#5B3DE8", "#FF7A45", "#1C9C7C"],
+      "materials": ["chat bubbles on ruled paper", "attached report card, receipt and register as working cards"],
+      "viewport": "A tall chat column: the 'First term results are out' message arrives while its report card compiles inside it; the reply bar at the foot is the pilot sign-up.",
+      "risk": "Can read as a WhatsApp clone unless it stays in Kowe's ink, cream and indigo with no WhatsApp branding.",
+      "html": ".impeccable/mocks/decision/chat-thread.html"
+    },
+    {
+      "id": "term-calendar",
+      "kind": "dealt",
+      "label": "First term, week by week",
+      "lineage": "the school term calendar and scheme-of-work week numbers",
+      "thesis": "The page scrolls as one school term, Week 1 to Results Day, and each week shows what Kowe does then.",
+      "palette": ["#FBF6EC", "#211F26", "#5B3DE8", "#FF7A45", "#EAE3D2"],
+      "materials": ["week-numbered spine down the left", "broadsheet and report card on kraft"],
+      "viewport": "A week spine on the left marks Week 12 · Results Day; a large broadsheet row computes into a report card beside the headline and the pilot button.",
+      "risk": "A long timeline can feel slow; each week has to earn its stop.",
+      "html": ".impeccable/mocks/decision/term-calendar.html"
+    },
+    {
+      "id": "role-relay",
+      "kind": "dealt",
+      "label": "One mark, four desks",
+      "lineage": "a staffroom relay: teacher's mark sheet to principal's desk to bursar's ledger to the parent's phone",
+      "thesis": "One score travels across the four people who touch it, so the whole school system shows in one strip.",
+      "palette": ["#FBF6EC", "#211F26", "#5B3DE8", "#FF7A45", "#F5A623"],
+      "materials": ["four desk panels joined by a ruled track", "stamped role labels in mono"],
+      "viewport": "Headline above a full-width strip of four desks; a mark of 52/60 leaves the teacher's sheet, gets published by the admin, and lands on the parent's phone, while the bursar's desk shows the fee side.",
+      "risk": "Four panels at once is dense on phones; they must stack into a clear story.",
+      "html": ".impeccable/mocks/decision/role-relay.html"
+    }
+  ],
+  "reroll": true,
+  "steer": true,
+  "buildPath": {"value": "code"}
+}

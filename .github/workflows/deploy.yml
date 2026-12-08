@@ -1,0 +1,254 @@
+# Builds the images, pushes them to GHCR and deploys them with Dokploy.
+# The marketing site is not deployed here: Cloudflare Workers Builds (Git
+# integration on the kowe-marketing Worker) builds and deploys it.
+#   push to staging -> GitHub Environment "staging"    (kowe-staging.app)
+#   push to main    -> GitHub Environment "production" (kowe.app)
+# Every variable and secret it reads is listed in EMS-api/DEPLOYMENT.md.
+#
+# Dokploy apps run the floating tag ghcr.io/<owner>/kowe-<image>:<env>, so a
+# deploy re-pulls it. Each build is also tagged :<env>-<sha7> for rollback.
+name: Deploy
+
+on:
+  push:
+    branches: [staging, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy per environment at a time. A newer staging push replaces a
+# queued or running staging deploy; a production deploy is never cancelled.
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: ${{ github.ref_name != 'main' }}
+
+jobs:
+  setup:
+    name: Resolve environment
+    runs-on: ubuntu-24.04
+    if: github.ref_name == 'main' || github.ref_name == 'staging'
+    outputs:
+      env: ${{ steps.vars.outputs.env }}
+      environment: ${{ steps.vars.outputs.environment }}
+      sha: ${{ steps.vars.outputs.sha }}
+      registry: ${{ steps.vars.outputs.registry }}
+    steps:
+      - id: vars
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            echo "env=prod" >> "$GITHUB_OUTPUT"
+            echo "environment=production" >> "$GITHUB_OUTPUT"
+          else
+            echo "env=staging" >> "$GITHUB_OUTPUT"
+            echo "environment=staging" >> "$GITHUB_OUTPUT"
+          fi
+          echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          # GHCR image names must be lowercase.
+          echo "registry=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+  build-push:
+    name: Build ${{ matrix.image }}
+    needs: setup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ needs.setup.outputs.environment }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - image: api
+            context: EMS-api
+            file: EMS-api/Dockerfile
+          - image: tenant
+            context: EMS-frontend
+            file: EMS-frontend/apps/tenant/Dockerfile
+          - image: platform
+            context: EMS-frontend
+            file: EMS-frontend/apps/platform/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      # NEXT_PUBLIC_* come from the GitHub Environment's variables. The
+      # frontend Dockerfiles fail the build if a required one is empty.
+      - name: Build arguments
+        id: args
+        env:
+          IMAGE: ${{ matrix.image }}
+          SHA: ${{ needs.setup.outputs.sha }}
+          TENANT_API_URL: ${{ vars.NEXT_PUBLIC_TENANT_API_URL }}
+          PLATFORM_API_URL: ${{ vars.NEXT_PUBLIC_PLATFORM_API_URL }}
+          ROOT_DOMAIN: ${{ vars.NEXT_PUBLIC_ROOT_DOMAIN }}
+          PLATFORM_HOST: ${{ vars.NEXT_PUBLIC_PLATFORM_HOST }}
+          PLATFORM_ORIGIN: ${{ vars.NEXT_PUBLIC_PLATFORM_ORIGIN }}
+        run: |
+          {
+            echo "list<<EOF"
+            case "$IMAGE" in
+              api)
+                echo "GIT_SHA=$SHA"
+                ;;
+              tenant)
+                echo "NEXT_PUBLIC_TENANT_API_URL=$TENANT_API_URL"
+                echo "NEXT_PUBLIC_ROOT_DOMAIN=$ROOT_DOMAIN"
+                echo "NEXT_PUBLIC_PLATFORM_HOST=$PLATFORM_HOST"
+                echo "NEXT_PUBLIC_PLATFORM_ORIGIN=$PLATFORM_ORIGIN"
+                echo "NEXT_PUBLIC_USE_MOCKS=false"
+                ;;
+              platform)
+                echo "NEXT_PUBLIC_PLATFORM_API_URL=$PLATFORM_API_URL"
+                echo "NEXT_PUBLIC_ROOT_DOMAIN=$ROOT_DOMAIN"
+                ;;
+            esac
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          platforms: linux/amd64
+          push: true
+          build-args: ${{ steps.args.outputs.list }}
+          tags: |
+            ${{ needs.setup.outputs.registry }}/kowe-${{ matrix.image }}:${{ needs.setup.outputs.env }}
+            ${{ needs.setup.outputs.registry }}/kowe-${{ matrix.image }}:${{ needs.setup.outputs.env }}-${{ needs.setup.outputs.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}-${{ needs.setup.outputs.env }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ needs.setup.outputs.env }}
+
+  deploy:
+    name: Deploy with Dokploy
+    needs: [setup, build-push]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: ${{ needs.setup.outputs.environment }}
+    env:
+      DOKPLOY_URL: ${{ vars.DOKPLOY_URL }}
+      DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+      API_URL: ${{ vars.NEXT_PUBLIC_TENANT_API_URL }}
+      RELEASE: ${{ needs.setup.outputs.sha }}
+    steps:
+      - name: Write the Dokploy helper
+        run: |
+          cat > "$RUNNER_TEMP/dokploy.sh" <<'SH'
+          # dokploy_deploy <label> <applicationId>
+          # POST /api/application.deploy. ops.<domain> sits behind
+          # Cloudflare Access, so every call carries the service token.
+          dokploy_deploy() {
+            label="$1"; app_id="$2"
+            if [ -z "$app_id" ]; then
+              echo "::error::No Dokploy application id for $label (Environment variable missing)"
+              return 1
+            fi
+            echo "Deploying $label"
+            status=$(curl -sS -o "$RUNNER_TEMP/dokploy.out" -w '%{http_code}' \
+              -X POST "${DOKPLOY_URL%/}/api/application.deploy" \
+              -H "x-api-key: $DOKPLOY_API_KEY" \
+              -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
+              -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
+              -H 'Content-Type: application/json' \
+              --data "{\"applicationId\":\"$app_id\"}")
+            if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+              echo "::error::Dokploy deploy of $label returned HTTP $status"
+              head -c 500 "$RUNNER_TEMP/dokploy.out"; echo
+              return 1
+            fi
+          }
+          SH
+
+      - name: Deploy api
+        env:
+          APP_API: ${{ vars.DOKPLOY_APP_API }}
+        run: |
+          . "$RUNNER_TEMP/dokploy.sh"
+          dokploy_deploy api "$APP_API"
+
+      # Dokploy deploys in the background, and the old container keeps
+      # answering until the new one is up. Wait until /api/health/ reports
+      # this release, then until /api/health/ready/ is 200 (migrations run
+      # at api start, before gunicorn listens).
+      - name: Wait for the new api release to be ready
+        run: |
+          deadline=$(( $(date +%s) + 300 ))
+          base="${API_URL%/}/api/health"
+          while :; do
+            release=$(curl -fsS --max-time 10 "$base/" 2>/dev/null | jq -r '.release // empty' || true)
+            if [ "$release" = "$RELEASE" ] && \
+               curl -fsS --max-time 10 -o /dev/null "$base/ready/"; then
+              echo "api is serving $RELEASE and ready"
+              break
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::api did not serve release $RELEASE with ready=200 within 5 minutes (saw '${release:-none}')"
+              curl -sS --max-time 10 "$base/ready/" || true
+              exit 1
+            fi
+            sleep 10
+          done
+
+      - name: Deploy workers
+        env:
+          APP_WORKER: ${{ vars.DOKPLOY_APP_WORKER }}
+          APP_PDF_WORKER: ${{ vars.DOKPLOY_APP_PDF_WORKER }}
+        run: |
+          . "$RUNNER_TEMP/dokploy.sh"
+          dokploy_deploy worker "$APP_WORKER"
+          dokploy_deploy pdf-worker "$APP_PDF_WORKER"
+
+      - name: Deploy frontends
+        env:
+          APP_TENANT: ${{ vars.DOKPLOY_APP_TENANT }}
+          APP_PLATFORM: ${{ vars.DOKPLOY_APP_PLATFORM }}
+        run: |
+          . "$RUNNER_TEMP/dokploy.sh"
+          dokploy_deploy tenant "$APP_TENANT"
+          dokploy_deploy platform "$APP_PLATFORM"
+
+  smoke:
+    name: Smoke test
+    needs: [setup, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ${{ needs.setup.outputs.environment }}
+    env:
+      API_URL: ${{ vars.NEXT_PUBLIC_TENANT_API_URL }}
+      PLATFORM_ORIGIN: ${{ vars.NEXT_PUBLIC_PLATFORM_ORIGIN }}
+      SMOKE_TENANT_HOST: ${{ vars.SMOKE_TENANT_HOST }}
+    steps:
+      # The frontends were just redeployed; give each URL up to 3 minutes.
+      - name: Check health endpoints
+        run: |
+          check() {
+            url="$1"; deadline=$(( $(date +%s) + 180 ))
+            until curl -fsS --max-time 10 -o /dev/null "$url"; do
+              if [ "$(date +%s)" -ge "$deadline" ]; then
+                echo "::error::Smoke test failed: $url"
+                curl -sS -i --max-time 10 "$url" | head -20 || true
+                return 1
+              fi
+              sleep 10
+            done
+            echo "ok  $url"
+          }
+          if [ -z "$SMOKE_TENANT_HOST" ]; then
+            echo "::error::Set the SMOKE_TENANT_HOST Environment variable (e.g. demo.kowe-staging.app)"
+            exit 1
+          fi
+          failed=0
+          check "${API_URL%/}/api/health/ready/" || failed=1
+          check "${PLATFORM_ORIGIN%/}/api/health" || failed=1
+          check "https://$SMOKE_TENANT_HOST/api/health" || failed=1
+          exit "$failed"
