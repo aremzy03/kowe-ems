@@ -4,6 +4,12 @@ Status snapshot as of **2026-11-06** (evening: staff directory, guardians/linkin
 
 Apps: `apps/tenant` (`http://{slug}.localhost:3000`) and `apps/platform` (`http://platform.localhost:3001`). API host is `http://localhost:8000`. School calls send `X-Tenant-Slug`. The platform app omits it. Contract: `docs/API_MAPPING.md`, `docs/INTEGRATION.md`.
 
+## Signing up signs you in (2026-12-08)
+
+- **`/accept-invite`:** after accepting, staff land on their home page instead of the sign-in page. Admins and bursars go to authenticator setup (or the code step if they already have one), the same as after a password login.
+- **`/parents/signup/confirm`:** a new parent lands on `/parent`. If any linking code failed, they see that note first, already signed in, with a Continue button. An email that already had a Kowe account still gets "Sign in".
+- Shared `startSignupSession()` in `lib/api/auth.ts`. Verified: typecheck and lint clean, and the parent flow end to end against the dev API. Not yet clicked through in a browser.
+
 ## Bank picker on the payment account form (2026-12-08)
 
 - **`/admin/payment-account`:** admins pick the bank by typing its name (Paystack's list) instead of entering a bank code. Once the account number has 10 digits, the form looks up the name on the account and shows it; the admin ticks "This is the school's account" before entering their authenticator code. The saved request carries that name, so the server re-checks it.

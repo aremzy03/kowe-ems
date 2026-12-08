@@ -1,16 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AuthShell } from "@/components/layout/AuthShell";
 import { Button, Input, Label } from "@/components/ui";
-import { confirmParentSignup, type ConfirmParentSignupResponse } from "@/lib/api/auth";
+import {
+  confirmParentSignup,
+  startSignupSession,
+  type ConfirmParentSignupResponse,
+} from "@/lib/api/auth";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
+import { useAuth } from "@/lib/auth/auth-provider";
 import { formatCode } from "@/lib/parent/linking-codes";
 
 const schema = z.object({
@@ -23,9 +28,13 @@ type FormValues = z.infer<typeof schema>;
 
 function ConfirmSignupForm() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const { setSession } = useAuth();
   const token = searchParams.get("token") ?? "";
   const [formError, setFormError] = useState<string | null>(null);
   const [done, setDone] = useState<ConfirmParentSignupResponse | null>(null);
+  // Where a signed-in parent continues to; null means "sign in".
+  const [home, setHome] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -47,6 +56,13 @@ function ConfirmSignupForm() {
         token,
         ...(values.password ? { password: values.password } : {}),
       });
+      const next = startSignupSession(result.session, setSession);
+      // Signed in and every code linked: nothing left to read here.
+      if (next && !(result.not_linked ?? []).length) {
+        router.push(next);
+        return;
+      }
+      setHome(next);
       setDone(result);
     } catch (err) {
       if (err instanceof ApiRequestError) {
@@ -77,7 +93,7 @@ function ConfirmSignupForm() {
           {done ? "Your account is ready" : "Finish signing up"}
         </h1>
         {done ? (
-          <SignupDone result={done} />
+          <SignupDone result={done} home={home} />
         ) : (
           <>
           <p className="mt-2 text-ink/75">
@@ -119,7 +135,14 @@ function ConfirmSignupForm() {
   );
 }
 
-function SignupDone({ result }: { result: ConfirmParentSignupResponse }) {
+function SignupDone({
+  result,
+  home,
+}: {
+  result: ConfirmParentSignupResponse;
+  /** Set when the signup also signed the parent in. */
+  home: string | null;
+}) {
   const linked = result.linked ?? [];
   const notLinked = result.not_linked ?? [];
   const names = linked.map((c) => c.name);
@@ -131,11 +154,15 @@ function SignupDone({ result }: { result: ConfirmParentSignupResponse }) {
         <div className="rounded-[var(--radius-nb)] border-[2.5px] border-ink bg-success/15 px-4 py-3 shadow-nb-sm">
           <p className="font-semibold text-ink">Linked {joined}.</p>
           <p className="mt-1 text-sm text-ink/70">
-            Sign in to see fees, results and attendance.
+            {home
+              ? "You can now see fees, results and attendance."
+              : "Sign in to see fees, results and attendance."}
           </p>
         </div>
       ) : (
-        <p className="text-ink/75">Sign in to get started.</p>
+        <p className="text-ink/75">
+          {home ? "You're signed in." : "Sign in with your existing password to get started."}
+        </p>
       )}
       {notLinked.length ? (
         <div className="rounded-[var(--radius-nb)] border-[2.5px] border-ink bg-wash-warning px-4 py-3">
@@ -151,13 +178,14 @@ function SignupDone({ result }: { result: ConfirmParentSignupResponse }) {
             ))}
           </ul>
           <p className="mt-2 text-sm text-ink/75">
-            Ask the school for a new code, then use Link student after you sign in.
+            Ask the school for a new code, then use Link student
+            {home ? " from your home page." : " after you sign in."}
           </p>
         </div>
       ) : null}
-      <Link href="/login">
+      <Link href={home ?? "/login"}>
         <Button className="w-full" size="lg">
-          Sign in
+          {home ? "Continue" : "Sign in"}
         </Button>
       </Link>
     </div>

@@ -15,6 +15,7 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 from rest_framework.decorators import action
 
 from accounts.passwords import revoke_refresh_tokens
+from accounts.session import attach_refresh_cookie, signup_session
 from accounts.throttles import AuthEndpointThrottle
 from memberships.audit import log_membership_action
 from memberships.emails import (
@@ -444,9 +445,13 @@ class StaffInviteAcceptView(APIView):
         result = serializer.save()
         membership = result['membership']
         user = result['user']
-        return Response(
+        # The serializer checked a password either way (the new one, or an
+        # existing account's current one), so sign the invitee straight in.
+        session, refresh = signup_session(request, user)
+        response = Response(
             {
                 'detail': 'Invitation accepted.',
+                'session': session,
                 'created_user': result['created_user'],
                 'membership': {
                     'id': str(membership.id),
@@ -462,6 +467,7 @@ class StaffInviteAcceptView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+        return attach_refresh_cookie(response, refresh)
 
 
 _SIGNUP_SENT_DETAIL = (
@@ -551,9 +557,16 @@ class ParentSignupConfirmView(APIView):
         result = serializer.save()
         membership = result['membership']
         user = result['user']
-        return Response(
+        # Only a brand-new account chose a password here. An existing
+        # account was attached from the emailed link alone, so it signs in
+        # with its own password rather than getting a session from the link.
+        session, refresh = (
+            signup_session(request, user) if result['created_user'] else (None, None)
+        )
+        response = Response(
             {
                 'detail': 'Parent account created.',
+                'session': session,
                 'created_user': result['created_user'],
                 'linked': result['linked'],
                 'not_linked': result['not_linked'],
@@ -571,3 +584,4 @@ class ParentSignupConfirmView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
+        return attach_refresh_cookie(response, refresh)

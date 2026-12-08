@@ -24,6 +24,12 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 
 `communications` is no longer an empty app.
 
+## Signing up signs you in (2026-12-08)
+
+- **`POST /api/memberships/invites/accept/`** returns `session`, the same body `POST /api/auth/login/` would, and sets the refresh cookie. Teacher: access token. Admin/bursar: `requires_2fa` + `pre_auth_token` (+ `enrollment_required`), no tokens until 2FA. The accept already checks a password for new and existing accounts.
+- **`POST /api/memberships/parents/signup/confirm/`** returns `session` only when it created the account (the parent just chose a password). An existing account attached from the emailed link gets `session: null` and signs in with its password, so a signup link never works as a password-free login.
+- New `accounts/session.py` (`signup_session`, `attach_refresh_cookie`). Tests: `memberships/test_signup_session.py`.
+
 ## Account lookup in Paystack test mode (2026-12-08)
 
 - **Daily cap is no longer "account not found".** A test key resolves only 3 real bank accounts a day. Paystack's 429 used to show as "We couldn't find this account". `/payment-account/lookup/` now returns 503 with a message that names the cap (test key) or asks the admin to wait (live key).

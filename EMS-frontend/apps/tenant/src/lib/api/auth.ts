@@ -247,8 +247,15 @@ export type AcceptInvitePayload = {
   last_name: string;
 };
 
+export type AcceptInviteResponse = {
+  detail: string;
+  created_user: boolean;
+  /** Login-shaped: a full session, or the 2FA hand-off for admin/bursar. */
+  session: LoginResponse | null;
+};
+
 export async function acceptInvite(payload: AcceptInvitePayload) {
-  return apiFetch("/api/memberships/invites/accept/", {
+  return apiFetch<AcceptInviteResponse>("/api/memberships/invites/accept/", {
     method: "POST",
     body: payload,
     auth: false,
@@ -292,6 +299,11 @@ export type ConfirmParentSignupResponse = {
   /** Children linked from the codes in the invite link. */
   linked: { student_id: string; name: string }[];
   not_linked: { code: string; reason: string }[];
+  /**
+   * A session when this signup created the account. Null when the email
+   * already had one: that person signs in with their own password.
+   */
+  session: LoginResponse | null;
 };
 
 export async function confirmParentSignup(payload: ConfirmParentSignupPayload) {
@@ -317,4 +329,28 @@ export function applyPreAuthChallenge(data: LoginResponse): void {
   if (data.pre_auth_token) setPreAuthToken(data.pre_auth_token);
   if (data.role) setRole(data.role);
   setAccessToken(null);
+}
+
+/**
+ * Start the session a signup returned (same shape as login).
+ *
+ * Stores the tokens and returns where to go next: the role's home, or the
+ * 2FA setup/verify step for admin and bursar. Null when there is no
+ * session, so the caller sends the person to sign in instead.
+ */
+export function startSignupSession(
+  session: LoginResponse | null | undefined,
+  setSession: (access: string, role: SchoolRole, profile?: MeResponse | null) => void,
+): string | null {
+  if (!session) return null;
+  if (session.requires_2fa && session.pre_auth_token) {
+    applyPreAuthChallenge(session);
+    return session.enrollment_required ? "/2fa/setup" : "/2fa/verify";
+  }
+  if (session.access && session.role && session.role !== "platform_admin") {
+    applyAuthSuccess(session);
+    setSession(session.access, session.role, session.me);
+    return ROLE_HOME[session.role];
+  }
+  return null;
 }

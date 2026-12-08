@@ -82,7 +82,7 @@ Django emails `{TENANT_FRONTEND_ORIGIN_TEMPLATE}/accept-invite?token=` (local de
 | (client refresh) | POST | `/api/auth/refresh/` | tenant | Cookie + CSRF; returns new `access` |
 | (logout) | POST | `/api/auth/logout/` | tenant | Cookie + CSRF |
 | `/dev/api-ping` | POST | `/api/auth/verify/` | tenant | Body `{ token }`; ping with header visible |
-| `/accept-invite` (was `/invite/accept`) | POST | `/api/memberships/invites/accept/` | tenant | `{ token, password, first_name, last_name }` — header required |
+| `/accept-invite` (was `/invite/accept`) | POST | `/api/memberships/invites/accept/` | tenant | `{ token, password, first_name, last_name }` — header required. Response `session` is login-shaped (access + refresh cookie, or the 2FA hand-off for admin/bursar); the page signs straight in |
 | `/parents/signup` | POST | `/api/memberships/parents/signup/` | tenant | Header required |
 | `/admin/staff` (invite) | POST | `/api/memberships/invites/` | tenant | Auth admin; `{ email, role }` |
 | `/link-student` | POST | `/api/academics/linking-codes/redeem/` | tenant | Parent redeem linking code |
@@ -283,7 +283,7 @@ See `EMS-api/EMS-Onboarding-Playbook.md`. All admin endpoints are 403 for teache
 | | GET | `/api/communications/parent-invites/slips.pdf` | `?class_arm_ids=a,b&only_without_contact=true`. PDF, `Accept: */*`; 8 slips per A4 page; records printed invites. 400 JSON when no one needs a slip |
 | `/admin/students` | — | — | Header link "Invite parents" → `/admin/setup/parents` |
 | `/parents/signup?codes=A,B` | POST | `/api/memberships/parents/signup/` | Optional `codes` (list or comma string, max 10, dashes ignored) ride in the signed token. An existing member gets a login link with `?codes=` |
-| `/parents/signup/confirm` | POST | `/api/memberships/parents/signup/confirm/` | Response adds `linked: [{student_id, name}]` and `not_linked: [{code, reason}]`; a bad code doesn't stop the signup |
+| `/parents/signup/confirm` | POST | `/api/memberships/parents/signup/confirm/` | Response adds `linked: [{student_id, name}]` and `not_linked: [{code, reason}]`; a bad code doesn't stop the signup. `session` (login-shaped) only when the account was just created; `null` for an existing account, which signs in with its own password |
 | `/login?codes=A,B` → `/parent` | POST | `/api/academics/linking-codes/redeem/` | Codes kept in sessionStorage (`kowe.pendingCodes`) and redeemed one by one by `PendingCodes` on the parent home |
 | `/link-student?code=` | POST | `/api/academics/linking-codes/redeem/` | Accepts `ABCD-EFGH`; response adds `student_name` |
 
