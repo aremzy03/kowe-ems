@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Kowe — role relay sketch</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;700&family=Kalam&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1440px;height:900px;overflow:hidden}
+body{background:#FBF6EC repeating-linear-gradient(#FBF6EC 0 23px,#D8D2C5 23px 24px);font:400 16px/1.5 Inter,sans-serif;color:#211F26}
+.mono{font:700 11px 'JetBrains Mono';letter-spacing:.06em;text-transform:uppercase}
+nav{display:flex;align-items:center;justify-content:space-between;height:72px;padding:0 48px;background:#FBF6EC;border-bottom:1px solid #211F26}
+.brand{display:flex;align-items:center;gap:10px;font:700 22px 'Space Grotesk'}
+.tile{width:32px;height:32px;border-radius:6px;background:#5B3DE8;display:grid;place-items:center;position:relative}
+.tile i{width:16px;height:16px;border:3px solid #FBF6EC;border-radius:50%}
+.tile b{position:absolute;bottom:4px;width:4px;height:4px;background:#FBF6EC;border-radius:50%}
+.links{display:flex;gap:28px;align-items:center;font-weight:500}
+.btn{font:700 15px 'Space Grotesk';background:#5B3DE8;color:#fff;border:2px solid #211F26;border-radius:6px;padding:10px 18px;box-shadow:4px 4px 0 #211F26}
+.ghost{border:2px solid #211F26;border-radius:6px;padding:8px 14px;background:#FFFDF9}
+.top{display:flex;justify-content:space-between;align-items:flex-end;padding:44px 48px 0}
+h1{font:700 80px/0.96 'Space Grotesk';letter-spacing:-.03em;max-width:900px}
+h1 em{font-style:normal;background:#FF7A45;padding:0 10px;border-radius:6px;border:2px solid #211F26}
+.side{width:380px;padding-bottom:8px}
+.side p{font-size:18px;margin-bottom:18px}
+.cta{font-size:18px;padding:15px 26px;display:inline-block}
+.track{position:relative;margin:44px 48px 0;height:360px;display:grid;grid-template-columns:repeat(4,1fr);border:3px solid #211F26;border-radius:8px;background:#F7F1E4;box-shadow:7px 7px 0 #211F26;overflow:hidden}
+.desk{border-right:1px solid #211F26;display:flex;flex-direction:column}
+.desk:last-child{border-right:0}
+.desk header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1.5px dashed #D8D2C5}
+.role{background:#EAE3D2;border:2px solid #211F26;border-radius:4px;box-shadow:2px 2px 0 #211F26;padding:2px 8px}
+.desk h3{font:700 19px/1.2 'Space Grotesk';padding:14px 16px 8px}
+.body{padding:0 16px;flex:1}
+.cell{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #D8D2C5;font-size:14px}
+.cell b{font-family:'JetBrains Mono'}
+.input{border:2px solid #5B3DE8;background:#FFFDF9;border-radius:4px;padding:0 8px;font:700 15px 'JetBrains Mono';outline:3px solid #5B3DE8;outline-offset:3px}
+.pub{margin-top:14px;display:block;text-align:center}
+.status{display:inline-block;margin-top:12px;border:2px solid #211F26;border-radius:4px;padding:2px 8px;background:rgba(28,156,124,.25)}
+.warn{background:#F5A623}
+.phone{margin:6px auto 0;width:200px;border:2px solid #211F26;border-radius:14px 14px 0 0;border-bottom:0;background:#FFFDF9;padding:12px;height:230px}
+.bubble{background:#F7F1E4;border:1.5px solid #211F26;border-radius:6px 6px 6px 2px;padding:8px 10px;font-size:13px;line-height:1.35}
+.bubble+.bubble{margin-top:8px}
+.num-ok{color:#0E6E54}.num-due{color:#9A4030}
+.chip{position:absolute;top:196px;left:calc(25% - 44px);z-index:3;background:#5B3DE8;color:#FBF6EC;border:2px solid #211F26;border-radius:4px;box-shadow:4px 4px 0 #211F26;padding:6px 12px;font:700 17px 'JetBrains Mono'}
+.path{position:absolute;top:214px;left:25%;right:50%;border-top:2px dashed #5B3DE8;z-index:2}
+.foot{display:flex;justify-content:space-between;padding:18px 48px 0;font:400 18px Kalam}
+.foot span:last-child{font-family:'JetBrains Mono';font-size:12px;color:#5E5966}
+</style></head><body>
+<nav><div class="brand"><div class="tile"><i></i><b></b></div>Kowe</div>
+<div class="links"><span>Teachers</span><span>Admins</span><span>Bursars</span><span>Parents</span><span class="ghost">Log in to your school</span><span class="btn">Join the pilot</span></div></nav>
+<div class="top"><h1>One mark. Four desks. <em>No re-typing.</em></h1>
+<div class="side"><p>The teacher enters it, the admin publishes it, the parent sees it, and the bursar's fees sit on the same record.</p><span class="btn cta">Join the pilot, free in beta</span></div></div>
+<div class="track">
+ <div class="desk"><header><span class="role mono">Teacher</span><span class="mono">Mark entry</span></header><h3>JSS 2A · Mathematics · Exam</h3>
+  <div class="body"><div class="cell">Adaeze Nwosu <b>55</b></div><div class="cell">Ibrahim Musa <b>53</b></div>
+  <div class="cell">Tobi Adeyemi <span class="input">52</span></div><div class="cell">Chiamaka Eze <b>49</b></div><div class="cell">Femi Ogunleye <b>··</b></div></div></div>
+ <div class="desk"><header><span class="role mono">Admin</span><span class="mono">Results</span></header><h3>First term results, JSS 2A</h3>
+  <div class="body"><div class="cell">Subjects marked <b>9 of 9</b></div><div class="cell">Report cards ready <b>34</b></div><div class="cell">Class average <b>68.4</b></div>
+  <span class="btn pub">Publish results</span></div></div>
+ <div class="desk"><header><span class="role mono">Parent</span><span class="mono">WhatsApp</span></header>
+  <div class="phone"><div class="bubble"><b>Kowe Academy</b><br>Tobi's first term results are out. Position: 3rd of 34.</div>
+  <div class="bubble">Report card (PDF) · Mathematics 82, English 75, Basic Science 73</div></div></div>
+ <div class="desk"><header><span class="role mono">Bursar</span><span class="mono">Fees</span></header><h3>Tobi Adeyemi · fees</h3>
+  <div class="body"><div class="cell">Tuition <b>₦85,000</b></div><div class="cell">PTA levy <b>₦5,000</b></div>
+  <div class="cell">Paid (Paystack) <b class="num-ok">₦60,000</b></div><div class="cell">Outstanding <b class="num-due">₦30,000</b></div>
+  <span class="status mono warn">Part paid</span></div></div>
+ <div class="path"></div><span class="chip">52/60</span>
+</div>
+<div class="foot"><span>Same record, four people, no photocopies.</span><span>Demo school · names and figures are examples</span></div>
+</body></html>
