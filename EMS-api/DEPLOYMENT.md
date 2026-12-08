@@ -90,6 +90,23 @@ Before the first run, check the endpoint against the installed Dokploy version
 at `https://ops.kowe.app/swagger`: the workflow calls
 `POST /api/application.deploy` with `{"applicationId": "<id>"}`.
 
+## Paystack dashboard
+
+Settings → API Keys & Webhooks, in test mode for staging and live mode for production:
+
+| Field | Value |
+|---|---|
+| Webhook URL | `https://api.<domain>/api/webhooks/paystack/` |
+| Callback URL | **empty** |
+
+The callback is sent with each transaction instead (`callback_url`, plus
+`metadata.cancel_action` for a cancelled checkout): the paying school's
+`https://{slug}.<domain>/parent/fees/result`, built by
+`finance.services.payment_return_url` from `TENANT_FRONTEND_ORIGIN_TEMPLATE`.
+A single dashboard URL could not point every parent at their own school's
+subdomain. The webhook and the hourly recheck credit the invoice either way;
+the callback only decides where the parent lands.
+
 ## Marketing site (Cloudflare Workers Builds)
 
 The marketing site (`EMS-frontend/apps/marketing`, Worker `kowe-marketing`) is

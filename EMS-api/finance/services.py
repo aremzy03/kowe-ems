@@ -1464,6 +1464,27 @@ def reverse_manual_payment(*, payment, reversed_by, reason):
     return locked
 
 
+# Parent fees result page on the school's own subdomain (tenant app route
+# app/(parent)/parent/fees/result). Paystack appends ?trxref=&reference=.
+PAYMENT_RESULT_PATH = '/parent/fees/result'
+
+
+def payment_return_url() -> str | None:
+    """
+    Where Paystack sends the parent after paying or cancelling.
+
+    Built only from the current school and TENANT_FRONTEND_ORIGIN_TEMPLATE,
+    never from request headers, so it can't be turned into an open redirect.
+    None outside a school schema (Paystack then falls back to its own page).
+    """
+    from platform_admin.tenancy import frontend_origin_for_tenant, is_public_schema_name
+
+    tenant = getattr(connection, 'tenant', None)
+    if tenant is None or is_public_schema_name(connection.schema_name):
+        return None
+    return f'{frontend_origin_for_tenant(tenant)}{PAYMENT_RESULT_PATH}'
+
+
 def initialize_invoice_payment(*, invoice, parent, amount=None):
     """
     Start a Paystack checkout for ``invoice`` on behalf of ``parent``.
@@ -1544,6 +1565,7 @@ def initialize_invoice_payment(*, invoice, parent, amount=None):
                 'invoice_id': str(locked.id),
                 'student_id': str(locked.student_id),
             },
+            callback_url=payment_return_url(),
         )
     except Exception:
         payment.status = Payment.Status.FAILED
@@ -1654,6 +1676,7 @@ def initialize_invoices_payment(*, invoices, parent):
                 'checkout_id': str(checkout.id),
                 'invoice_ids': ','.join(str(payment.invoice_id) for payment in payments),
             },
+            callback_url=payment_return_url(),
         )
     except Exception:
         checkout.status = PaymentCheckout.Status.FAILED

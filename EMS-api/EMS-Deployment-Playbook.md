@@ -819,7 +819,7 @@ Do these yourself. Each step ends with a check; don't continue until it passes. 
 1. Merge the Part A PR into `staging`. Watch `deploy.yml`.
 2. Dokploy → api → Terminal: `python manage.py createsuperuser`, then set `is_platform_admin=True` on that user (`python manage.py shell`). Platform access checks `User.is_platform_admin` (`platform_admin/permissions.py`). Sign in at `platform.` and set up 2FA. Don't run `create_test_tenant` in production.
 3. At `platform.kowe-staging.app`, create a school (e.g. `testacademy`).
-4. Paystack test dashboard: set the webhook URL to `https://api.kowe-staging.app/api/webhooks/paystack/`.
+4. Paystack test dashboard (Settings → API Keys & Webhooks): set the **Webhook URL** to `https://api.kowe-staging.app/api/webhooks/paystack/` and leave the **Callback URL empty**. The API sends a per-school `callback_url` with each transaction (`https://{slug}.kowe-staging.app/parent/fees/result`).
 5. UptimeRobot: add `https://api.kowe-staging.app/api/health/ready/` and `https://platform.kowe-staging.app/api/health`.
 
 **Check:** go through the **verification checklist** at the end of this playbook on staging. All of it must pass.
@@ -838,7 +838,7 @@ Do these yourself. Each step ends with a check; don't continue until it passes. 
 4. Marketing: Cloudflare Workers → `kowe-marketing` → Settings → Build: connect `aremzy03/kowe-ems` with root `EMS-frontend/apps/marketing`, build `npm run build`, production branch `main`, deploy command `npx wrangler deploy`, non-production deploy command `npx wrangler versions upload`, plus the four marketing `NEXT_PUBLIC_*` build variables (`EMS-api/DEPLOYMENT.md`, "Marketing site"). Then add custom domains `kowe.app` and `www.kowe.app` (and a redirect rule from www to the apex).
 5. GitHub Environment `production`: same set of vars as staging, with production values.
 6. Open a PR `staging → main` and merge it.
-7. Paystack live webhook: `https://api.kowe.app/api/webhooks/paystack/`.
+7. Paystack live mode: Webhook URL `https://api.kowe.app/api/webhooks/paystack/`, Callback URL empty (sent per transaction).
 8. UptimeRobot: api ready, `platform.kowe.app/api/health`, one school host, `kowe.app`.
 
 **Check:** the verification checklist passes on production with a test school. Then delete the test school.

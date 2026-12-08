@@ -1490,6 +1490,31 @@ class NairaToKoboTests(SimpleTestCase):
         )
         self.assertIsInstance(payload['amount'], int)
 
+    def test_initialize_payload_carries_callback_and_cancel_action(self):
+        from finance.paystack import build_initialize_payload
+
+        url = 'https://demo.kowe.app/parent/fees/result'
+        payload = build_initialize_payload(
+            email='parent@example.com',
+            amount_naira=Decimal('100.00'),
+            reference='pay_abc123',
+            subaccount='ACCT_testsubacct123',
+            metadata={'invoice_id': 'inv-1'},
+            callback_url=url,
+        )
+        self.assertEqual(payload['callback_url'], url)
+        self.assertEqual(
+            payload['metadata'], {'invoice_id': 'inv-1', 'cancel_action': url},
+        )
+        bare = build_initialize_payload(
+            email='parent@example.com',
+            amount_naira=Decimal('100.00'),
+            reference='pay_abc123',
+            subaccount='ACCT_testsubacct123',
+            callback_url=url,
+        )
+        self.assertEqual(bare['metadata'], {'cancel_action': url})
+
 
 class InvoiceStatusFromPaymentsTests(FinanceInvoicingTestCase):
     """
@@ -1587,6 +1612,52 @@ class InitializePaymentTests(FinanceInvoicingTestCase):
         payload.update(payload_extra)
         return self.api.post(INIT_URL, payload, format='json')
 
+    def _return_url(self):
+        from platform_admin.tenancy import tenant_slug_for
+
+        # TENANT_FRONTEND_ORIGIN_TEMPLATE is http://{slug}.localhost:3000 in tests.
+        return f'http://{tenant_slug_for(self.tenant)}.localhost:3000/parent/fees/result'
+
+    def test_return_url_is_the_schools_result_page_not_the_request_origin(self):
+        self._activate_paystack()
+        self.api.force_authenticate(user=self.parent)
+        with mock.patch(
+            'finance.paystack.requests.request', return_value=_response(INIT_OK),
+        ) as http:
+            response = self.api.post(
+                INIT_URL,
+                {'invoice': str(self.invoice.id)},
+                format='json',
+                HTTP_ORIGIN='https://evil.example',
+                HTTP_REFERER='https://evil.example/pay',
+            )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        sent = http.call_args.kwargs['json']
+        self.assertEqual(sent['callback_url'], self._return_url())
+        self.assertNotIn('evil', sent['callback_url'])
+
+    def test_return_url_follows_the_school_slug(self):
+        from finance.services import payment_return_url
+
+        with mock.patch('platform_admin.tenancy.tenant_slug_for', return_value='greenfield'):
+            self.assertEqual(
+                payment_return_url(),
+                'http://greenfield.localhost:3000/parent/fees/result',
+            )
+        with mock.patch('platform_admin.tenancy.tenant_slug_for', return_value='riverside'):
+            self.assertEqual(
+                payment_return_url(),
+                'http://riverside.localhost:3000/parent/fees/result',
+            )
+
+    def test_no_return_url_on_the_public_schema(self):
+        from django_tenants.utils import get_public_schema_name, schema_context
+
+        from finance.services import payment_return_url
+
+        with schema_context(get_public_schema_name()):
+            self.assertIsNone(payment_return_url())
+
     def test_parent_initialize_sends_kobo_and_subaccount_keeps_pending(self):
         from finance.models import Invoice, Payment
         from finance.paystack import naira_to_kobo
@@ -1624,9 +1695,11 @@ class InitializePaymentTests(FinanceInvoicingTestCase):
                 'currency': 'NGN',
                 'reference': payment.reference,
                 'subaccount': 'ACCT_testsubacct123',
+                'callback_url': self._return_url(),
                 'metadata': {
                     'invoice_id': str(self.invoice.id),
                     'student_id': str(self.students[0].id),
+                    'cancel_action': self._return_url(),
                 },
             },
         )
@@ -1858,6 +1931,8 @@ class InitializePaymentTests(FinanceInvoicingTestCase):
         checkout = PaymentCheckout.objects.get()
         self.assertEqual(sent['reference'], checkout.reference)
         self.assertEqual(sent['amount'], naira_to_kobo(Decimal('315001.00')))
+        self.assertEqual(sent['callback_url'], self._return_url())
+        self.assertEqual(sent['metadata']['cancel_action'], self._return_url())
         self.assertEqual(checkout.amount, Decimal('315001.00'))
         self.assertEqual(Payment.objects.filter(checkout=checkout).count(), 2)
         self.invoice.refresh_from_db()
