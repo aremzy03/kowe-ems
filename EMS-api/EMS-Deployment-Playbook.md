@@ -759,7 +759,7 @@ Do these yourself. Each step ends with a check; don't continue until it passes. 
 1. Buy **`kowe-staging.app`**. Add `kowe.app` and `kowe-staging.app` to Cloudflare (free plan) and switch the nameservers at the registrar.
 2. Cloudflare R2: create `kowe-prod-files`, `kowe-staging-files` and `kowe-backups` (location hint Western Europe, public access **off**). Create three **Object Read & Write** tokens, one per bucket. Save the access key, secret and account id in your password manager. On `kowe-backups`, add a lifecycle rule to delete objects after 35 days.
 3. Resend: add and verify `kowe.app` and `kowe-staging.app` (put the DNS records in Cloudflare). Add DMARC `v=DMARC1; p=none; rua=mailto:<you>`. Create one API key per environment.
-4. GitHub: make sure the `staging` branch exists (created before Prompt 1). Protect `staging` and `main` (PR required, CI green). Create a fine-grained PAT with `read:packages` for Dokploy, and Environments `staging` and `production` (production requires a reviewer, if you want the extra gate).
+4. GitHub: make sure the `staging` branch exists (created before Prompt 1). Protect `staging` and `main` (PR required, CI green). Create a **classic** PAT with only `read:packages` for Dokploy (GHCR does not accept fine-grained PATs), and Environments `staging` and `production` (production requires a reviewer, if you want the extra gate).
 5. Sentry: one project with environments production and staging. UptimeRobot account.
 
 **Check:** both zones show *Active* in Cloudflare; Resend shows both domains *Verified*.

@@ -146,7 +146,7 @@ class ParentToolsTests(TenantTestCase):
         html = render_report_card_html(student=self.child, term=self.term)
         self.assertIn('JSS2 A', html)
         self.assertIn('1st of 3', html)
-        self.assertIn('Grade: <strong>B2</strong>', html)
+        self.assertIn('<td class="grade">B2</td>', html)
         with mock.patch('assessment.views.render_report_card_pdf', return_value=b'%PDF-1.4'):
             response = self.as_user(self.parent).get(
                 '/api/assessment/report-cards/', {'student': str(self.child.pk), 'term': str(self.term.pk)},

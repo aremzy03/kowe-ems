@@ -34,7 +34,8 @@ the staging deploy in progress; a production deploy is never cancelled.
 ## Dokploy app images
 
 Point every Dokploy app at the **floating** tag of its environment, with GHCR
-credentials (fine-grained PAT, `read:packages`) set under Registry:
+credentials set under Registry: a **classic** PAT with only `read:packages`
+(GitHub Packages does not accept fine-grained PATs):
 
 | Dokploy app | Image |
 |---|---|

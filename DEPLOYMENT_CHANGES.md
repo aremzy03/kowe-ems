@@ -324,7 +324,7 @@ migration.
   then close port 3000.
 - Cloudflare Zero Trust → Access application for `ops.kowe.app` (email one-time PIN,
   your address only).
-- Registry: add GHCR with a fine-grained PAT (`read:packages`).
+- Registry: add GHCR with a **classic** PAT scoped to `read:packages` only (GHCR does not accept fine-grained PATs).
 - Notifications: deploy failures and backup failures to email (or Telegram).
 
 ### I3. Dokploy projects and services
