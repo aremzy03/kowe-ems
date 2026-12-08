@@ -134,6 +134,35 @@ function termStatus(
     : `${termName} term saved on ${sessionName}.`;
 }
 
+function ArmChevron({ open }: { open: boolean }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden
+      className={cn(
+        "shrink-0 text-ink/70 motion-safe:transition-transform motion-safe:duration-150",
+        open && "rotate-90",
+      )}
+    >
+      <path
+        d="M9 6l6 6-6 6"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function armCountLabel(count: number) {
+  if (count === 0) return "No arms";
+  return count === 1 ? "1 arm" : `${count} arms`;
+}
+
 function armStatus(armName: string, levelName: string | undefined, verb: "added" | "saved") {
   if (!levelName) return `Arm ${armName} ${verb}.`;
   return verb === "added"
@@ -1077,6 +1106,23 @@ export default function AdminAcademicsPage() {
     createLevel.mutate();
   }
 
+  function toggleLevel(levelId: string) {
+    clearError("arm");
+    setArmName("");
+    setArmLevel((current) => (current === levelId ? "" : levelId));
+  }
+
+  function startAddArm(levelId: string) {
+    clearError("arm");
+    if (armLevel === levelId) {
+      armNameRef.current?.focus();
+      return;
+    }
+    setArmName("");
+    pendingArmFocusId.current = levelId;
+    setArmLevel(levelId);
+  }
+
   function submitArm(event: FormEvent) {
     event.preventDefault();
     if (arms.isError || !armLevel || !armName.trim() || armNameTaken || createArm.isPending) return;
@@ -1973,7 +2019,7 @@ export default function AdminAcademicsPage() {
                   Classes
                 </h2>
                 <p className="max-w-2xl text-sm leading-relaxed text-ink/70">
-                  A class is the level plus its arms. JSS1 with arm A is JSS1A. Adding a level selects it so you can add the arm next.
+                  A class is the level plus its arms. JSS1 with arm A is JSS1A. Open a class to see its arms or add one. A new class opens so you can add its arms next.
                 </p>
               </div>
               {!classesPending && levelList.length > 0 ? <ClassPresetButton onDone={announce} /> : null}
@@ -2024,6 +2070,7 @@ export default function AdminAcademicsPage() {
               <ul className="space-y-3">
                 {levelList.map((level) => {
                   const selected = level.id === armLevel;
+                  const panelId = `class-arms-${level.id}`;
                   const editing = editingLevelId === level.id;
                   const levelArms = armList.filter((arm) => arm.class_level === level.id);
                   const busy = recordBusy("level", level.id);
@@ -2062,19 +2109,29 @@ export default function AdminAcademicsPage() {
                               />
                             </div>
                           ) : (
-                            <button
-                              type="button"
-                              className="text-left text-base font-semibold"
-                              aria-pressed={selected}
-                              onClick={() => setArmLevel(level.id)}
-                            >
-                              {level.name}
-                              {selected ? (
-                                <span className="ml-2 text-sm font-medium text-ink/70">
-                                  Selected
+                            <h3 className="m-0">
+                              <button
+                                type="button"
+                                className="-mx-1 flex min-h-11 max-w-full items-center gap-2 rounded-[var(--radius-nb-sm)] px-1 text-left hover:bg-ink/5"
+                                aria-expanded={selected}
+                                aria-controls={selected ? panelId : undefined}
+                                onClick={() => toggleLevel(level.id)}
+                              >
+                                <ArmChevron open={selected} />
+                                <span className="text-base font-semibold">{level.name}</span>
+                                <span className="min-w-0 truncate text-sm text-ink/70">
+                                  {armCountLabel(levelArms.length)}
+                                  {levelArms.length > 0 ? (
+                                    <>
+                                      {" · "}
+                                      <span style={{ fontFamily: "var(--font-mono)" }}>
+                                        {levelArms.map((arm) => arm.name).join(", ")}
+                                      </span>
+                                    </>
+                                  ) : null}
                                 </span>
-                              ) : null}
-                            </button>
+                              </button>
+                            </h3>
                           )}
                         </div>
                         {editing ? (
@@ -2113,6 +2170,16 @@ export default function AdminAcademicsPage() {
                           </form>
                         ) : (
                           <ActionRow>
+                            {!selected ? (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={busy || arms.isError}
+                                onClick={() => startAddArm(level.id)}
+                              >
+                                Add arm
+                              </Button>
+                            ) : null}
                             <Button
                               variant="ghost"
                               size="sm"
@@ -2138,225 +2205,229 @@ export default function AdminAcademicsPage() {
                           </ActionRow>
                         )}
                       </div>
-                      <ul className="border-t border-rule">
-                        {levelArms.length === 0 ? (
-                          <li className="px-3 py-2 text-sm text-ink/70">No arms yet.</li>
-                        ) : (
-                          levelArms.map((arm) => {
-                            const editingArm = editingArmId === arm.id;
-                            const busy = recordBusy("arm", arm.id);
-                            const savingForm =
-                              updateArm.isPending && updateArm.variables?.id === arm.id;
-                            return (
-                              <li
-                                key={arm.id}
-                                className="border-b border-rule last:border-b-0"
-                              >
-                                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                                  <span>
-                                    <span className="text-ink/70">Arm </span>
-                                    <span style={{ fontFamily: "var(--font-mono)" }}>{arm.name}</span>
-                                  </span>
-                                  <ActionRow>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      disabled={busy}
-                                      aria-expanded={editingArm}
-                                      aria-controls={
-                                        editingArm ? `edit-arm-${arm.id}` : undefined
-                                      }
-                                      onClick={() => {
-                                        if (!editingArm) startEditArm(arm);
-                                      }}
-                                    >
-                                      Edit
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      disabled={busy}
-                                      onClick={() =>
-                                        askDelete({
-                                          kind: "arm",
-                                          id: arm.id,
-                                          label: armLabel(arm, levelList),
-                                        })
-                                      }
-                                    >
-                                      Delete
-                                    </Button>
-                                  </ActionRow>
-                                </div>
-                                {editingArm ? (
-                                  <form
-                                    id={`edit-arm-${arm.id}`}
-                                    className="min-w-0 space-y-3 border-t border-rule bg-paper-field px-3 py-3"
-                                    aria-label={`Edit ${armLabel(arm, levelList)}`}
-                                    onSubmit={(event) => {
-                                      event.preventDefault();
-                                      if (busy || !editArmLevel || !editArmName.trim()) {
-                                        return;
-                                      }
-                                      clearError("arm");
-                                      updateArm.mutate({
-                                        id: arm.id,
-                                        body: {
-                                          class_level: editArmLevel,
-                                          name: editArmName.trim(),
-                                        },
-                                      });
-                                    }}
+                      {selected ? (
+                        <div id={panelId} role="region" aria-label={`${level.name} arms`}>
+                          <ul className="border-t border-rule">
+                            {levelArms.length === 0 ? (
+                              <li className="px-3 py-2 text-sm text-ink/70">
+                                No arms yet. Add the first one below.
+                              </li>
+                            ) : (
+                              levelArms.map((arm) => {
+                                const editingArm = editingArmId === arm.id;
+                                const busy = recordBusy("arm", arm.id);
+                                const savingForm =
+                                  updateArm.isPending && updateArm.variables?.id === arm.id;
+                                return (
+                                  <li
+                                    key={arm.id}
+                                    className="border-b border-rule last:border-b-0"
                                   >
-                                    <div className={editGridClass}>
-                                      <div>
-                                        <Label htmlFor={`edit-arm-level-${arm.id}`}>
-                                          Class level
-                                        </Label>
-                                        <Select
-                                          id={`edit-arm-level-${arm.id}`}
-                                          className="min-w-0"
-                                          value={editArmLevel}
-                                          onChange={(event) => setEditArmLevel(event.target.value)}
-                                          aria-invalid={
-                                            Boolean(armEdit?.fields.class_level) || undefined
+                                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                                      <span>
+                                        <span className="text-ink/70">Arm </span>
+                                        <span style={{ fontFamily: "var(--font-mono)" }}>{arm.name}</span>
+                                      </span>
+                                      <ActionRow>
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          disabled={busy}
+                                          aria-expanded={editingArm}
+                                          aria-controls={
+                                            editingArm ? `edit-arm-${arm.id}` : undefined
                                           }
-                                          aria-describedby={
-                                            armEdit?.fields.class_level
-                                              ? `edit-arm-level-error-${arm.id}`
-                                              : undefined
+                                          onClick={() => {
+                                            if (!editingArm) startEditArm(arm);
+                                          }}
+                                        >
+                                          Edit
+                                        </Button>
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          disabled={busy}
+                                          onClick={() =>
+                                            askDelete({
+                                              kind: "arm",
+                                              id: arm.id,
+                                              label: armLabel(arm, levelList),
+                                            })
                                           }
                                         >
-                                          {levelList.map((option) => (
-                                            <option key={option.id} value={option.id}>
-                                              {option.name}
-                                            </option>
-                                          ))}
-                                        </Select>
-                                        <FieldError
-                                          id={`edit-arm-level-error-${arm.id}`}
-                                          message={armEdit?.fields.class_level}
-                                          live={loneField(armEdit, "class_level")}
-                                        />
-                                      </div>
-                                      <div>
-                                        <Label htmlFor={`edit-arm-name-${arm.id}`}>Arm name</Label>
-                                        <Input
-                                          id={`edit-arm-name-${arm.id}`}
-                                          className="min-w-0"
-                                          value={editArmName}
-                                          onChange={(event) => setEditArmName(event.target.value)}
-                                          aria-invalid={Boolean(armEdit?.fields.name) || undefined}
-                                          aria-describedby={
-                                            armEdit?.fields.name
-                                              ? `edit-arm-name-error-${arm.id}`
-                                              : undefined
-                                          }
-                                        />
-                                        <FieldError
-                                          id={`edit-arm-name-error-${arm.id}`}
-                                          message={armEdit?.fields.name}
-                                          live={loneField(armEdit, "name")}
-                                        />
-                                      </div>
+                                          Delete
+                                        </Button>
+                                      </ActionRow>
                                     </div>
-                                    {armEdit?.message ? (
-                                      <FormAlert>{armEdit.message}</FormAlert>
+                                    {editingArm ? (
+                                      <form
+                                        id={`edit-arm-${arm.id}`}
+                                        className="min-w-0 space-y-3 border-t border-rule bg-paper-field px-3 py-3"
+                                        aria-label={`Edit ${armLabel(arm, levelList)}`}
+                                        onSubmit={(event) => {
+                                          event.preventDefault();
+                                          if (busy || !editArmLevel || !editArmName.trim()) {
+                                            return;
+                                          }
+                                          clearError("arm");
+                                          updateArm.mutate({
+                                            id: arm.id,
+                                            body: {
+                                              class_level: editArmLevel,
+                                              name: editArmName.trim(),
+                                            },
+                                          });
+                                        }}
+                                      >
+                                        <div className={editGridClass}>
+                                          <div>
+                                            <Label htmlFor={`edit-arm-level-${arm.id}`}>
+                                              Class level
+                                            </Label>
+                                            <Select
+                                              id={`edit-arm-level-${arm.id}`}
+                                              className="min-w-0"
+                                              value={editArmLevel}
+                                              onChange={(event) => setEditArmLevel(event.target.value)}
+                                              aria-invalid={
+                                                Boolean(armEdit?.fields.class_level) || undefined
+                                              }
+                                              aria-describedby={
+                                                armEdit?.fields.class_level
+                                                  ? `edit-arm-level-error-${arm.id}`
+                                                  : undefined
+                                              }
+                                            >
+                                              {levelList.map((option) => (
+                                                <option key={option.id} value={option.id}>
+                                                  {option.name}
+                                                </option>
+                                              ))}
+                                            </Select>
+                                            <FieldError
+                                              id={`edit-arm-level-error-${arm.id}`}
+                                              message={armEdit?.fields.class_level}
+                                              live={loneField(armEdit, "class_level")}
+                                            />
+                                          </div>
+                                          <div>
+                                            <Label htmlFor={`edit-arm-name-${arm.id}`}>Arm name</Label>
+                                            <Input
+                                              id={`edit-arm-name-${arm.id}`}
+                                              className="min-w-0"
+                                              value={editArmName}
+                                              onChange={(event) => setEditArmName(event.target.value)}
+                                              aria-invalid={Boolean(armEdit?.fields.name) || undefined}
+                                              aria-describedby={
+                                                armEdit?.fields.name
+                                                  ? `edit-arm-name-error-${arm.id}`
+                                                  : undefined
+                                              }
+                                            />
+                                            <FieldError
+                                              id={`edit-arm-name-error-${arm.id}`}
+                                              message={armEdit?.fields.name}
+                                              live={loneField(armEdit, "name")}
+                                            />
+                                          </div>
+                                        </div>
+                                        {armEdit?.message ? (
+                                          <FormAlert>{armEdit.message}</FormAlert>
+                                        ) : null}
+                                        <ActionRow>
+                                          <Button
+                                            type="submit"
+                                            size="sm"
+                                            className={saveActionClass}
+                                            disabled={busy || !editArmLevel || !editArmName.trim()}
+                                          >
+                                            {savingForm ? "Saving…" : "Save"}
+                                          </Button>
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => setEditingArmId(null)}
+                                          >
+                                            Cancel
+                                          </Button>
+                                        </ActionRow>
+                                      </form>
                                     ) : null}
-                                    <ActionRow>
-                                      <Button
-                                        type="submit"
-                                        size="sm"
-                                        className={saveActionClass}
-                                        disabled={busy || !editArmLevel || !editArmName.trim()}
-                                      >
-                                        {savingForm ? "Saving…" : "Save"}
-                                      </Button>
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => setEditingArmId(null)}
-                                      >
-                                        Cancel
-                                      </Button>
-                                    </ActionRow>
-                                  </form>
-                                ) : null}
-                              </li>
-                            );
-                          })
-                        )}
-                      </ul>
-                      {selected ? (
-                        <form className="border-t border-rule px-3 py-3" onSubmit={submitArm}>
-                          <fieldset
-                            disabled={arms.isError}
-                            className="m-0 border-0 p-0 [min-inline-size:0]"
-                          >
-                          <div className="flex flex-wrap items-end gap-3">
-                            <div className="min-w-0 w-full sm:min-w-48 sm:w-auto sm:flex-1">
-                              <Label htmlFor={`arm-name-${level.id}`}>
-                                Arm name for {level.name}
-                              </Label>
-                              <Input
-                                id={`arm-name-${level.id}`}
-                                ref={armNameRef}
-                                className="min-w-0"
-                                value={armName}
-                                onChange={(event) => setArmName(event.target.value)}
-                                placeholder="A"
-                                autoComplete="off"
-                                aria-invalid={
-                                  Boolean(armCreate?.fields.name || armCreate?.fields.class_level) ||
-                                  undefined
-                                }
-                                aria-describedby={
-                                  [
-                                    armCreate?.fields.name ? "arm-name-error" : null,
-                                    armCreate?.fields.class_level ? "arm-level-error" : null,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" ") || undefined
-                                }
-                              />
-                              <FieldError
-                                id="arm-name-error"
-                                message={armCreate?.fields.name}
-                                live={loneField(armCreate, "name")}
-                              />
-                              <FieldError
-                                id="arm-level-error"
-                                message={armCreate?.fields.class_level}
-                                live={loneField(armCreate, "class_level")}
-                              />
-                            </div>
-                            <Button
-                              type="submit"
-                              size="sm"
-                              className={addActionClass}
-                              disabled={
-                                arms.isError ||
-                                !armName.trim() ||
-                                armNameTaken ||
-                                createArm.isPending
-                              }
+                                  </li>
+                                );
+                              })
+                            )}
+                          </ul>
+                          <form className="border-t border-rule px-3 py-3" onSubmit={submitArm}>
+                            <fieldset
+                              disabled={arms.isError}
+                              className="m-0 border-0 p-0 [min-inline-size:0]"
                             >
-                              {createArm.isPending ? "Adding…" : "Add arm"}
-                            </Button>
-                          </div>
-                          {armNameTaken ? (
-                            <p className="mt-2 text-sm text-ink/70">
-                              {armName.trim()} is already on {level.name}.
-                            </p>
-                          ) : null}
-                          {armCreate?.message ? (
-                            <div className="mt-2">
-                              <FormAlert>{armCreate.message}</FormAlert>
+                            <div className="flex flex-wrap items-end gap-3">
+                              <div className="min-w-0 w-full sm:min-w-48 sm:w-auto sm:flex-1">
+                                <Label htmlFor={`arm-name-${level.id}`}>
+                                  Arm name for {level.name}
+                                </Label>
+                                <Input
+                                  id={`arm-name-${level.id}`}
+                                  ref={armNameRef}
+                                  className="min-w-0"
+                                  value={armName}
+                                  onChange={(event) => setArmName(event.target.value)}
+                                  placeholder="A"
+                                  autoComplete="off"
+                                  aria-invalid={
+                                    Boolean(armCreate?.fields.name || armCreate?.fields.class_level) ||
+                                    undefined
+                                  }
+                                  aria-describedby={
+                                    [
+                                      armCreate?.fields.name ? "arm-name-error" : null,
+                                      armCreate?.fields.class_level ? "arm-level-error" : null,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" ") || undefined
+                                  }
+                                />
+                                <FieldError
+                                  id="arm-name-error"
+                                  message={armCreate?.fields.name}
+                                  live={loneField(armCreate, "name")}
+                                />
+                                <FieldError
+                                  id="arm-level-error"
+                                  message={armCreate?.fields.class_level}
+                                  live={loneField(armCreate, "class_level")}
+                                />
+                              </div>
+                              <Button
+                                type="submit"
+                                size="sm"
+                                className={addActionClass}
+                                disabled={
+                                  arms.isError ||
+                                  !armName.trim() ||
+                                  armNameTaken ||
+                                  createArm.isPending
+                                }
+                              >
+                                {createArm.isPending ? "Adding…" : "Add arm"}
+                              </Button>
                             </div>
-                          ) : null}
-                          </fieldset>
-                        </form>
+                            {armNameTaken ? (
+                              <p className="mt-2 text-sm text-ink/70">
+                                {armName.trim()} is already on {level.name}.
+                              </p>
+                            ) : null}
+                            {armCreate?.message ? (
+                              <div className="mt-2">
+                                <FormAlert>{armCreate.message}</FormAlert>
+                              </div>
+                            ) : null}
+                            </fieldset>
+                          </form>
+                        </div>
                       ) : null}
                     </li>
                   );

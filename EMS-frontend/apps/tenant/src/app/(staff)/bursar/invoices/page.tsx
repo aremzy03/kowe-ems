@@ -1,19 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import { StudentFeeSearch } from "@/components/finance/StudentFeeSearch";
 import { ExportButton } from "@/components/exports/ExportButton";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   Badge,
   Card,
   CardBody,
   EmptyState,
+  Input,
   Label,
   Money,
   PageHeader,
+  Pager,
   Select,
   Table,
   TBody,
@@ -22,9 +23,20 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { academicsApi } from "@/lib/api/academics";
+import { academicsApi, currentTerm, type Term } from "@/lib/api/academics";
 import { financeApi, type Invoice } from "@/lib/api/finance";
+import { LIST_PAGE_SIZE } from "@/lib/api/paginate";
 import { useFinanceBase } from "@/lib/finance/use-finance-base";
+import { useClampPage, useListParams } from "@/lib/list-params";
+
+/** ``term`` absent = the current term (D6); ``all`` = every term. */
+const ALL_TERMS = "all";
+// Arrears links open this list as ?term=<id>&balance=outstanding.
+const INVOICE_FILTERS = { q: "", term: "", class: "", balance: "" };
+
+function termOptionLabel(term: Term): string {
+  return [term.session_name, term.name].filter(Boolean).join(" · ") || "Term";
+}
 
 function statusLabel(status?: string): string {
   if (status === "paid") return "Paid";
@@ -60,45 +72,45 @@ export default function BursarInvoicesPage() {
 
 function InvoicesList() {
   const financeBase = useFinanceBase();
-  const params = useSearchParams();
-  // Arrears links open this list as ?term=<id>&balance=outstanding.
-  const [termId, setTermId] = useState(params.get("term") ?? "");
-  const [classLevelId, setClassLevelId] = useState("");
-  const [owingOnly, setOwingOnly] = useState(params.get("balance") === "outstanding");
-  const filtering = Boolean(termId || classLevelId || owingOnly);
+  const list = useListParams({ defaults: INVOICE_FILTERS });
+  const owingOnly = list.filters.balance === "outstanding";
 
-  const allInvoices = useQuery({
-    queryKey: ["finance", "invoices"],
-    queryFn: () => financeApi.listInvoices(),
-  });
-  const filtered = useQuery({
-    queryKey: ["finance", "invoices", termId, classLevelId, owingOnly],
-    queryFn: () =>
-      financeApi.listInvoices({
-        ...(termId ? { term: termId } : {}),
-        ...(classLevelId ? { class_level: classLevelId } : {}),
-        ...(owingOnly ? { balance: "outstanding" as const } : {}),
-      }),
-    enabled: filtering,
+  const terms = useQuery({
+    queryKey: ["academics", "terms"],
+    queryFn: () => academicsApi.terms.list(),
   });
   const classLevels = useQuery({
     queryKey: ["academics", "class-levels"],
     queryFn: () => academicsApi.classLevels.list(),
     retry: false,
   });
+  const current = currentTerm(terms.data);
+  const termId = list.filters.term || current?.id || "";
+  const termParam = termId === ALL_TERMS ? "" : termId;
+  const classLevelId = list.filters.class;
+  const filtering = Boolean(list.filters.q || list.filters.term || classLevelId || owingOnly);
 
-  const rows = filtering ? (filtered.data ?? []) : (allInvoices.data ?? []);
-  const listLoading = filtering ? filtered.isLoading : allInvoices.isLoading;
-  const listError = filtering ? filtered.error : allInvoices.error;
+  const listParams = {
+    ...(termParam ? { term: termParam } : {}),
+    ...(classLevelId ? { class_level: classLevelId } : {}),
+    ...(owingOnly ? { balance: "outstanding" as const } : {}),
+    ...(list.filters.q ? { search: list.filters.q } : {}),
+    page: list.page,
+  };
+  const invoices = useQuery({
+    queryKey: ["finance", "invoices", "page", listParams],
+    queryFn: () => financeApi.invoicesPage(listParams),
+    // One request on load: wait for the current term instead of loading
+    // every term first.
+    enabled: terms.isSuccess || terms.isError,
+    placeholderData: keepPreviousData,
+  });
+  useClampPage(list, invoices);
 
-  const termOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const inv of allInvoices.data ?? []) {
-      if (!inv.term || seen.has(inv.term)) continue;
-      seen.set(inv.term, termLabel(inv));
-    }
-    return [...seen.entries()];
-  }, [allInvoices.data]);
+  const rows = invoices.data?.results ?? [];
+  const total = invoices.data?.count ?? 0;
+  const listLoading = invoices.isPending;
+  const listError = invoices.error;
 
   const showClassFilter = (classLevels.data?.length ?? 0) > 0;
 
@@ -111,62 +123,78 @@ function InvoicesList() {
           <ExportButton
             kind="invoices"
             name="invoices"
-            params={{ term: termId, class_level: classLevelId, balance: owingOnly ? "outstanding" : "" }}
-            disabled={rows.length === 0}
+            params={{
+              term: termParam,
+              class_level: classLevelId,
+              balance: owingOnly ? "outstanding" : "",
+              search: list.filters.q,
+            }}
+            disabled={total === 0}
           />
         }
       />
 
       <StudentFeeSearch />
 
-      {termOptions.length > 0 || showClassFilter ? (
-        <Card>
-          <CardBody className="flex flex-wrap items-end gap-3">
-            {termOptions.length > 0 ? (
-              <div className="min-w-[12rem] flex-1">
-                <Label htmlFor="invoice-term">Term</Label>
-                <Select
-                  id="invoice-term"
-                  value={termId}
-                  onChange={(e) => setTermId(e.target.value)}
-                >
-                  <option value="">All terms</option>
-                  {termOptions.map(([id, label]) => (
-                    <option key={id} value={id}>
-                      {label}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            ) : null}
-            {showClassFilter ? (
-              <div className="min-w-[12rem] flex-1">
-                <Label htmlFor="invoice-class">Class</Label>
-                <Select
-                  id="invoice-class"
-                  value={classLevelId}
-                  onChange={(e) => setClassLevelId(e.target.value)}
-                >
-                  <option value="">All classes</option>
-                  {(classLevels.data ?? []).map((level) => (
-                    <option key={level.id} value={level.id}>
-                      {level.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            ) : null}
-            <label className="flex items-center gap-2 pb-2 text-sm">
-              <input
-                type="checkbox"
-                checked={owingOnly}
-                onChange={(e) => setOwingOnly(e.target.checked)}
-              />
-              Only invoices with a balance
-            </label>
-          </CardBody>
-        </Card>
-      ) : null}
+      <Card>
+        <CardBody className="flex flex-wrap items-end gap-3">
+          <div className="w-full min-w-0 sm:w-64">
+            <Label htmlFor="invoice-search">Student</Label>
+            <Input
+              id="invoice-search"
+              type="search"
+              placeholder="Name or admission number"
+              autoComplete="off"
+              value={list.searchInput}
+              onChange={(e) => list.setSearch(e.target.value)}
+            />
+          </div>
+          <div className="w-full min-w-0 sm:w-56">
+            <Label htmlFor="invoice-term">Term</Label>
+            <Select
+              id="invoice-term"
+              value={termId}
+              onChange={(e) =>
+                list.setFilter("term", e.target.value === current?.id ? "" : e.target.value)
+              }
+            >
+              {!current ? <option value="">Choose a term</option> : null}
+              {(terms.data ?? []).map((term) => (
+                <option key={term.id} value={term.id}>
+                  {termOptionLabel(term)}
+                  {term.id === current?.id ? " (current)" : ""}
+                </option>
+              ))}
+              <option value={ALL_TERMS}>All terms</option>
+            </Select>
+          </div>
+          {showClassFilter ? (
+            <div className="w-full min-w-0 sm:w-44">
+              <Label htmlFor="invoice-class">Class</Label>
+              <Select
+                id="invoice-class"
+                value={classLevelId}
+                onChange={(e) => list.setFilter("class", e.target.value)}
+              >
+                <option value="">All classes</option>
+                {(classLevels.data ?? []).map((level) => (
+                  <option key={level.id} value={level.id}>
+                    {level.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
+          <label className="flex min-h-11 items-center gap-2 pb-1 text-sm">
+            <input
+              type="checkbox"
+              checked={owingOnly}
+              onChange={(e) => list.setFilter("balance", e.target.checked ? "outstanding" : "")}
+            />
+            Only invoices with a balance
+          </label>
+        </CardBody>
+      </Card>
 
       <Card>
         <CardBody className="p-0">
@@ -176,13 +204,13 @@ function InvoicesList() {
             <p className="p-4 text-sm text-danger">
               {listError instanceof Error ? listError.message : "Failed to load invoices"}
             </p>
-          ) : rows.length === 0 ? (
+          ) : total === 0 ? (
             <div className="p-4">
               <EmptyState
                 headline={filtering ? "No matching invoices" : "No invoices yet"}
                 body={
                   filtering
-                    ? "Try another term or class, or generate invoices for this class and term."
+                    ? "Try another student, term or class, or generate invoices for this class and term."
                     : "Generate invoices for a class and term. They will show up in this list."
                 }
               />
@@ -256,6 +284,19 @@ function InvoicesList() {
             </Table>
           )}
         </CardBody>
+        {total > 0 ? (
+          <div className="border-t border-ink/15 px-4 py-3">
+            <Pager
+              label="Invoices"
+              page={list.page}
+              pageSize={LIST_PAGE_SIZE}
+              count={total}
+              onPage={list.setPage}
+              busy={invoices.isFetching}
+              noun={["invoice", "invoices"]}
+            />
+          </div>
+        ) : null}
       </Card>
     </div>
   );

@@ -1,14 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Suspense, useMemo, useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { StudentSearchField } from "@/components/academics/StudentSearchField";
 import {
   Button,
   Card,
   CardBody,
   EmptyState,
+  Input,
   Label,
   PageHeader,
+  Pager,
   Select,
   Table,
   TBody,
@@ -20,13 +23,19 @@ import {
 import { ConfirmDeleteModal } from "@/components/ui/client";
 import {
   academicsApi,
+  currentTerm,
   type Enrollment,
   type EnrollmentStatus,
   type Session,
-  type Student,
   type Term,
 } from "@/lib/api/academics";
 import { formatApiError } from "@/lib/api/errors";
+import { LIST_PAGE_SIZE } from "@/lib/api/paginate";
+import { useClampPage, useListParams } from "@/lib/list-params";
+
+/** ``term`` absent = the current term; ``all`` = every term. */
+const ALL_TERMS = "all";
+const ENROLLMENT_FILTERS = { q: "", term: "", class: "", arm: "", status: "" };
 
 const ENROLLMENT_STATUSES: { value: EnrollmentStatus; label: string }[] = [
   { value: "active", label: "Active" },
@@ -40,29 +49,22 @@ function enrollmentLabel(row: Enrollment) {
   return when ? `${who} (${when})` : who;
 }
 
-function studentLabel(s: Student) {
-  const name =
-    s.full_name || [s.first_name, s.last_name].filter(Boolean).join(" ");
-  return s.admission_number
-    ? `${name || "Student"} · ${s.admission_number}`
-    : name || s.id;
-}
-
 function termOptionLabel(term: Term, sessions: Session[]) {
   const session = sessions.find((s) => s.id === term.session);
   return session ? `${session.name} · ${term.name}` : term.name;
 }
 
 export default function AdminEnrollmentPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminEnrollmentInner />
+    </Suspense>
+  );
+}
+
+function AdminEnrollmentInner() {
   const qc = useQueryClient();
-  const enrollments = useQuery({
-    queryKey: ["academics", "enrollments"],
-    queryFn: () => academicsApi.enrollments.list(),
-  });
-  const students = useQuery({
-    queryKey: ["academics", "students"],
-    queryFn: () => academicsApi.students.list(),
-  });
+  const list = useListParams({ defaults: ENROLLMENT_FILTERS });
   const sessions = useQuery({
     queryKey: ["academics", "sessions"],
     queryFn: () => academicsApi.sessions.list(),
@@ -79,6 +81,31 @@ export default function AdminEnrollmentPage() {
     queryKey: ["academics", "arms"],
     queryFn: () => academicsApi.arms.list(),
   });
+
+  // Default to the current term (D5). Wait for terms before the first
+  // request so the page doesn't load every term and then narrow.
+  const current = currentTerm(terms.data);
+  const termFilter = list.filters.term || current?.id || "";
+  const listParams = {
+    term: termFilter === ALL_TERMS ? undefined : termFilter || undefined,
+    class_level: list.filters.class || undefined,
+    arm: list.filters.arm || undefined,
+    status: (list.filters.status || undefined) as EnrollmentStatus | undefined,
+    search: list.filters.q || undefined,
+    page: list.page,
+  };
+  const enrollments = useQuery({
+    queryKey: ["academics", "enrollments", "page", listParams],
+    queryFn: () => academicsApi.enrollments.page(listParams),
+    enabled: terms.isSuccess || terms.isError,
+    placeholderData: keepPreviousData,
+  });
+  useClampPage(list, enrollments);
+  const total = enrollments.data?.count ?? 0;
+  const filtering = Boolean(
+    list.filters.q || list.filters.class || list.filters.status || list.filters.term,
+  );
+  const filterArms = (arms.data ?? []).filter((a) => a.class_level === list.filters.class);
 
   const [student, setStudent] = useState("");
   const [session, setSession] = useState("");
@@ -151,7 +178,6 @@ export default function AdminEnrollmentPage() {
   });
 
   const catalogsLoading =
-    students.isLoading ||
     sessions.isLoading ||
     terms.isLoading ||
     classLevels.isLoading ||
@@ -176,21 +202,12 @@ export default function AdminEnrollmentPage() {
         <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <Label htmlFor="enroll-student">Student</Label>
-            <Select
+            <StudentSearchField
               id="enroll-student"
               value={student}
-              disabled={catalogsLoading}
-              onChange={(e) => setStudent(e.target.value)}
-            >
-              <option value="">
-                {students.isLoading ? "Loading…" : "Choose student"}
-              </option>
-              {(students.data ?? []).map((s) => (
-                <option key={s.id} value={s.id}>
-                  {studentLabel(s)}
-                </option>
-              ))}
-            </Select>
+              disabled={create.isPending}
+              onChange={(id) => setStudent(id)}
+            />
           </div>
           <div>
             <Label htmlFor="enroll-session">Session</Label>
@@ -289,9 +306,88 @@ export default function AdminEnrollmentPage() {
           </div>
         </CardBody>
       </Card>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-full min-w-0 sm:w-64">
+          <Label htmlFor="enr-search">Search</Label>
+          <Input
+            id="enr-search"
+            type="search"
+            placeholder="Name or admission number"
+            autoComplete="off"
+            value={list.searchInput}
+            onChange={(e) => list.setSearch(e.target.value)}
+          />
+        </div>
+        <div className="w-full sm:w-56">
+          <Label htmlFor="enr-term">Term</Label>
+          <Select
+            id="enr-term"
+            value={termFilter}
+            onChange={(e) =>
+              list.setFilter("term", e.target.value === current?.id ? "" : e.target.value)
+            }
+          >
+            {!current ? <option value="">Choose a term</option> : null}
+            {(terms.data ?? []).map((t) => (
+              <option key={t.id} value={t.id}>
+                {termOptionLabel(t, sessions.data ?? [])}
+                {t.id === current?.id ? " (current)" : ""}
+              </option>
+            ))}
+            <option value={ALL_TERMS}>All terms</option>
+          </Select>
+        </div>
+        <div className="w-[calc(50%-0.375rem)] sm:w-40">
+          <Label htmlFor="enr-class">Class</Label>
+          <Select
+            id="enr-class"
+            value={list.filters.class}
+            onChange={(e) => list.setFilters({ class: e.target.value, arm: "" })}
+          >
+            <option value="">All classes</option>
+            {(classLevels.data ?? []).map((level) => (
+              <option key={level.id} value={level.id}>
+                {level.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        {list.filters.class && filterArms.length > 0 ? (
+          <div className="w-[calc(50%-0.375rem)] sm:w-32">
+            <Label htmlFor="enr-arm">Arm</Label>
+            <Select
+              id="enr-arm"
+              value={list.filters.arm}
+              onChange={(e) => list.setFilter("arm", e.target.value)}
+            >
+              <option value="">All arms</option>
+              {filterArms.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : null}
+        <div className="w-[calc(50%-0.375rem)] sm:w-40">
+          <Label htmlFor="enr-status">Status</Label>
+          <Select
+            id="enr-status"
+            value={list.filters.status}
+            onChange={(e) => list.setFilter("status", e.target.value)}
+          >
+            <option value="">Any status</option>
+            {ENROLLMENT_STATUSES.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
       <Card>
         <CardBody className="p-0">
-          {enrollments.isLoading ? (
+          {enrollments.isLoading || (!enrollments.data && enrollments.isPending) ? (
             <p className="p-4 text-sm text-ink/70">Loading…</p>
           ) : enrollments.isError ? (
             <p className="p-4 text-sm text-danger">
@@ -299,12 +395,19 @@ export default function AdminEnrollmentPage() {
                 ? enrollments.error.message
                 : "Failed to load"}
             </p>
-          ) : (enrollments.data?.length ?? 0) === 0 ? (
+          ) : total === 0 ? (
             <div className="p-4">
-              <EmptyState
-                headline="No enrollments yet"
-                body="Place a student into a class and term to begin."
-              />
+              {filtering ? (
+                <EmptyState
+                  headline="No enrollments match"
+                  body="Try another term, class, status or name."
+                />
+              ) : (
+                <EmptyState
+                  headline="No enrollments this term"
+                  body="Place a student into a class for the current term, or switch the term filter to see earlier ones."
+                />
+              )}
             </div>
           ) : (
             <Table>
@@ -319,7 +422,7 @@ export default function AdminEnrollmentPage() {
                 </TR>
               </THead>
               <TBody>
-                {(enrollments.data ?? []).map((e) => {
+                {(enrollments.data?.results ?? []).map((e) => {
                   const status = (e.status || "active") as EnrollmentStatus;
                   const known = ENROLLMENT_STATUSES.some((s) => s.value === status);
                   return (
@@ -380,6 +483,19 @@ export default function AdminEnrollmentPage() {
             </Table>
           )}
         </CardBody>
+        {total > 0 ? (
+          <div className="border-t border-ink/15 px-4 py-3">
+            <Pager
+              label="Enrollments"
+              page={list.page}
+              pageSize={LIST_PAGE_SIZE}
+              count={total}
+              onPage={list.setPage}
+              busy={enrollments.isFetching}
+              noun={["enrollment", "enrollments"]}
+            />
+          </div>
+        ) : null}
       </Card>
 
       <ConfirmDeleteModal

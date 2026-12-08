@@ -10,7 +10,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from rest_framework.decorators import action
 
@@ -96,6 +96,14 @@ class SchoolMembershipViewSet(
         is_active = _query_bool(self.request.query_params.get('is_active'))
         if is_active is not None:
             qs = qs.filter(is_active=is_active)
+
+        search = (self.request.query_params.get('search') or '').strip()
+        if search and self.action == 'list':
+            qs = qs.filter(
+                Q(user__first_name__icontains=search)
+                | Q(user__last_name__icontains=search)
+                | Q(user__email__icontains=search)
+            )
         return qs
 
     @transaction.atomic
@@ -224,6 +232,14 @@ class StaffInviteViewSet(
         )
         if stale.exists():
             stale.update(status=StaffInvite.Status.EXPIRED)
+
+        search = (self.request.query_params.get('search') or '').strip()
+        if search:
+            qs = qs.filter(
+                Q(email__icontains=search)
+                | Q(first_name__icontains=search)
+                | Q(last_name__icontains=search)
+            )
 
         status_filter = self.request.query_params.get('status')
         if status_filter:

@@ -1,0 +1,39 @@
+meta {
+  name: 07 Issued Transcripts Page
+  type: http
+  seq: 7
+  tags: [
+    pagination
+  ]
+}
+
+get {
+  url: {{baseUrl}}/api/assessment/transcripts/issued/?page_size=2
+  body: none
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("paged shape", function () {
+    const body = res.getBody();
+    expect(body).to.have.property("count");
+    expect(body).to.have.property("next");
+    expect(body).to.have.property("previous");
+    expect(Array.isArray(body.results)).to.equal(true);
+    expect(body.results.length).to.be.at.most(2);
+  });
+}
+
+docs {
+  Admin. Newest first; optional student (uuid, 400 if malformed).
+}

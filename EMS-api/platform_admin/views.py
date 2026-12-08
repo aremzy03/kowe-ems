@@ -2,6 +2,8 @@ from django_tenants.utils import get_public_schema_name
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from config.pagination import StandardPagination
+
 from platform_admin.models import Tenant, WebhookLog
 from platform_admin.permissions import IsPlatformAdmin
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -22,7 +24,6 @@ from platform_admin.services import (
 
 # Recent deliveries only. The stored payload is already clipped at write time;
 # the list returns a shorter preview so a default GET cannot dump raw bodies.
-WEBHOOK_LIST_LIMIT = 100
 PAYLOAD_PREVIEW_LIMIT = 200
 ERROR_MESSAGE_LIMIT = 280
 
@@ -166,7 +167,9 @@ def _school_or_404(pk):
 
 class PlatformTenantListView(APIView):
     """
-    GET  /api/platform/tenants/ — every school (public tenant omitted).
+    GET  /api/platform/tenants/ — schools (public tenant omitted), paged,
+         ``?search=`` on school name, slug or schema. The body carries
+         ``root_domain`` beside the page fields.
     POST /api/platform/tenants/ {school_name, slug, admin_email} — provision
          a school: schema + tenant migrations, primary domain
          ``{slug}.{TENANT_ROOT_DOMAIN}``, and an emailed invite for the first
@@ -176,15 +179,25 @@ class PlatformTenantListView(APIView):
     permission_classes = [IsPlatformAdmin]
 
     def get(self, request):
+        from django.db.models import Q
+
         tenants = (
             Tenant.objects.exclude(schema_name=get_public_schema_name())
             .prefetch_related('domains')
-            .order_by('school_name', 'schema_name')
+            .order_by('school_name', 'schema_name', 'id')
         )
-        results = [_tenant_row(tenant) for tenant in tenants]
-        return Response(
-            {'count': len(results), 'root_domain': tenant_root_domain(), 'results': results}
-        )
+        search = (request.query_params.get('search') or '').strip()
+        if search:
+            tenants = tenants.filter(
+                Q(school_name__icontains=search)
+                | Q(schema_name__icontains=search)
+                | Q(domains__domain__icontains=search)
+            ).distinct()
+        paginator = StandardPagination()
+        page = paginator.paginate_queryset(tenants, request, view=self)
+        response = paginator.get_paginated_response([_tenant_row(t) for t in page])
+        response.data['root_domain'] = tenant_root_domain()
+        return response
 
     def post(self, request):
         serializer = TenantProvisionSerializer(data=request.data)
@@ -318,8 +331,8 @@ class PlatformWebhookLogListView(APIView):
     """
     GET /api/platform/webhooks/ — platform operator only (public schema).
 
-    Newest ``WebhookLog`` rows. ``payload_preview`` and ``error_message``
-    are truncated. This does not replay a delivery.
+    ``WebhookLog`` rows, newest first, paged. ``payload_preview`` and
+    ``error_message`` are truncated. This does not replay a delivery.
     """
 
     permission_classes = [IsPlatformAdmin]
@@ -327,8 +340,10 @@ class PlatformWebhookLogListView(APIView):
     def get(self, request):
         rows = (
             WebhookLog.objects.select_related('tenant')
-            .order_by('-received_at', '-id')[:WEBHOOK_LIST_LIMIT]
+            .order_by('-received_at', '-id')
         )
+        paginator = StandardPagination()
+        rows = paginator.paginate_queryset(rows, request, view=self)
         results = [
             {
                 'id': str(row.id),
@@ -344,7 +359,7 @@ class PlatformWebhookLogListView(APIView):
             }
             for row in rows
         ]
-        return Response({'count': len(results), 'results': results})
+        return paginator.get_paginated_response(results)
 
 
 # ---------------------------------------------------------------------------
@@ -389,8 +404,10 @@ def _account_row(tenant, account):
 class PlatformPaymentAccountListView(APIView):
     """
     GET /api/platform/payment-accounts/?status=pending_approval|approved
+        &change_requested=true
 
-    Settlement accounts across schools. Compare ``account_name`` (from the
+    Settlement accounts across schools, paged (the list is assembled across
+    school schemas, then sliced). Compare ``account_name`` (from the
     bank) with ``school_name`` before approving.
     """
 
@@ -404,6 +421,9 @@ class PlatformPaymentAccountListView(APIView):
         wanted = (request.query_params.get('status') or '').strip()
         if wanted and wanted not in ('pending_approval', 'approved'):
             return Response({'detail': 'Invalid status.'}, status=400)
+        change_requested = (request.query_params.get('change_requested') or '').strip().lower()
+        if change_requested and change_requested not in ('true', 'false'):
+            return Response({'detail': 'change_requested must be true or false.'}, status=400)
         results = []
         tenants = Tenant.objects.exclude(
             schema_name=get_public_schema_name()
@@ -418,8 +438,14 @@ class PlatformPaymentAccountListView(APIView):
                     row = _account_row(tenant, account)
                     if wanted and row['approval_status'] != wanted:
                         continue
+                    if change_requested and (
+                        bool(row['change_requested_at']) != (change_requested == 'true')
+                    ):
+                        continue
                     results.append(row)
-        return Response({'count': len(results), 'results': results})
+        paginator = StandardPagination()
+        page = paginator.paginate_queryset(results, request, view=self)
+        return paginator.get_paginated_response(page)
 
 
 class PlatformPaymentAccountApproveView(APIView):

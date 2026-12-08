@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Suspense, useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
   Button,
@@ -11,10 +11,13 @@ import {
   Label,
   ListCard,
   PageHeader,
+  Pager,
   Textarea,
 } from "@/components/ui";
 import { Modal, Toast } from "@/components/ui/client";
 import { cn } from "@/lib/cn";
+import { LIST_PAGE_SIZE } from "@/lib/api/paginate";
+import { useClampPage, useListParams } from "@/lib/list-params";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
 import {
@@ -27,6 +30,8 @@ import {
 } from "@/lib/api/platform";
 
 type Filter = PaymentAccountStatus | "change_requested" | "all";
+
+const BANK_FILTERS = { show: "pending_approval" };
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "pending_approval", label: "Pending" },
@@ -84,8 +89,20 @@ function NameCheck({ account }: { account: PlatformPaymentAccount }) {
 }
 
 export default function BankAccountsPage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-ink/70">Loading bank accounts…</p>}>
+      <BankAccountsInner />
+    </Suspense>
+  );
+}
+
+function BankAccountsInner() {
   const queryClient = useQueryClient();
-  const [filter, setFilter] = useState<Filter>("pending_approval");
+  const list = useListParams({ defaults: BANK_FILTERS });
+  const filter: Filter = FILTERS.some((f) => f.value === list.filters.show)
+    ? (list.filters.show as Filter)
+    : "pending_approval";
+  const setFilter = (next: Filter) => list.setFilter("show", next);
   const [approving, setApproving] = useState<PlatformPaymentAccount | null>(null);
   const [rejecting, setRejecting] = useState<PlatformPaymentAccount | null>(null);
   const [releasing, setReleasing] = useState<PlatformPaymentAccount | null>(null);
@@ -93,16 +110,22 @@ export default function BankAccountsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["platform", "payment-accounts", filter],
+  // "Change requested" filters on the server, so paging stays honest.
+  const accountsQuery = useQuery({
+    queryKey: ["platform", "payment-accounts", "page", filter, list.page],
     queryFn: () =>
       fetchPaymentAccounts(
-        filter === "all" ? undefined : filter === "change_requested" ? "approved" : filter,
+        filter === "all"
+          ? { page: list.page }
+          : filter === "change_requested"
+            ? { status: "approved", change_requested: true, page: list.page }
+            : { status: filter, page: list.page },
       ),
+    placeholderData: keepPreviousData,
   });
-  const accounts = (data?.results ?? []).filter(
-    (a) => filter !== "change_requested" || Boolean(a.change_requested_at),
-  );
+  const { data, isLoading, error } = accountsQuery;
+  useClampPage(list, accountsQuery);
+  const accounts = data?.results ?? [];
 
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: ["platform", "payment-accounts"] });
@@ -255,6 +278,19 @@ export default function BankAccountsPage() {
             );
           })}
         </div>
+      ) : null}
+
+      {data && data.count > 0 ? (
+        <Pager
+          className="mt-4"
+          label="Bank accounts"
+          page={list.page}
+          pageSize={LIST_PAGE_SIZE}
+          count={data.count}
+          onPage={list.setPage}
+          busy={accountsQuery.isFetching}
+          noun={["account", "accounts"]}
+        />
       ) : null}
 
       <Modal

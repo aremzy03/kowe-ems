@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Suspense, useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
   Button,
@@ -12,6 +12,7 @@ import {
   CardTitle,
   EmptyState,
   PageHeader,
+  Pager,
   Table,
   TBody,
   TD,
@@ -34,6 +35,9 @@ import { formatApiError } from "@/lib/api/errors";
 import { useAppSession } from "@/lib/auth/use-app-session";
 import { cn } from "@/lib/cn";
 import { formatDateTime } from "@/lib/format-date";
+import { useListParams } from "@/lib/list-params";
+
+const NO_FILTERS = {};
 
 const KEY = ["communications", "parent-invites"] as const;
 const LINK = "font-semibold text-accent-1 underline-offset-2 hover:underline";
@@ -226,6 +230,14 @@ function exampleMessage(plan: InvitePlan, schoolName: string, origin: string) {
 // ---------------------------------------------------------------------------
 
 export default function InviteParentsPage() {
+  return (
+    <Suspense fallback={null}>
+      <InviteParentsInner />
+    </Suspense>
+  );
+}
+
+function InviteParentsInner() {
   const queryClient = useQueryClient();
   const { schoolName } = useAppSession();
   const [selected, setSelected] = useState<string[]>([]);
@@ -235,10 +247,15 @@ export default function InviteParentsPage() {
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
+  const list = useListParams({ defaults: NO_FILTERS });
+  const { page, setPage } = list;
 
   const summary = useQuery({ queryKey: [...KEY, "summary"], queryFn: parentInvitesApi.summary });
-  const sent = useQuery({ queryKey: [...KEY, "list", page], queryFn: () => parentInvitesApi.list(page) });
+  const sent = useQuery({
+    queryKey: [...KEY, "list", page],
+    queryFn: () => parentInvitesApi.list(page),
+    placeholderData: keepPreviousData,
+  });
 
   const scope = selected.length ? selected : undefined;
   const scopeLabel = selected.length ? plural(selected.length, "class", "classes") : "all classes";
@@ -458,6 +475,7 @@ export default function InviteParentsPage() {
           <SentTable
             data={sent.data}
             loading={sent.isLoading}
+            busy={sent.isFetching}
             page={page}
             onPage={setPage}
             resending={resendBatch.isPending ? resendBatch.variables : undefined}
@@ -609,6 +627,7 @@ function PlanResult({
 function SentTable({
   data,
   loading,
+  busy,
   page,
   onPage,
   resending,
@@ -616,12 +635,12 @@ function SentTable({
 }: {
   data?: { count: number; page_size: number; results: InviteBatch[] };
   loading: boolean;
+  busy: boolean;
   page: number;
   onPage: (page: number) => void;
   resending?: string;
   onResend: (batch: string) => void;
 }) {
-  const pages = data ? Math.max(1, Math.ceil(data.count / data.page_size)) : 1;
   return (
     <section aria-labelledby="sent-heading" className="space-y-3">
       <h2 id="sent-heading" className="text-lg font-bold" style={{ fontFamily: "var(--font-heading)" }}>
@@ -688,18 +707,16 @@ function SentTable({
           </TBody>
         </Table>
       ) : null}
-      {pages > 1 ? (
-        <div className="flex items-center gap-3 text-sm">
-          <Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-            Newer
-          </Button>
-          <span>
-            Page {page} of {pages}
-          </span>
-          <Button size="sm" variant="ghost" disabled={page >= pages} onClick={() => onPage(page + 1)}>
-            Older
-          </Button>
-        </div>
+      {data && data.count > 0 ? (
+        <Pager
+          label="Sent invites"
+          page={page}
+          pageSize={data.page_size}
+          count={data.count}
+          onPage={onPage}
+          busy={busy}
+          noun={["batch", "batches"]}
+        />
       ) : null}
     </section>
   );

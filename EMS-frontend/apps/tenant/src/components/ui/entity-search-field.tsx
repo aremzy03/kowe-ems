@@ -33,6 +33,11 @@ export type EntitySearchFieldProps = {
   className?: string;
   /** Cap dropdown rows after filter. */
   maxResults?: number;
+  /**
+   * Server search: called with the debounced text. The caller refetches and
+   * passes the matches back as ``options`` (keep the selected one in them).
+   */
+  onQueryChange?: (query: string) => void;
 };
 
 function normalize(s: string) {
@@ -48,8 +53,9 @@ function optionMatches(option: EntitySearchOption, query: string) {
 }
 
 /**
- * Debounced typeahead over a local entity catalog. Filters client-side
- * (APIs do not expose search yet) and writes the selected entity id.
+ * Debounced typeahead that writes the selected entity id. Filters the
+ * given ``options`` locally; with ``onQueryChange`` the caller searches the
+ * server instead and passes back the matches.
  */
 export function EntitySearchField({
   id: idProp,
@@ -64,6 +70,7 @@ export function EntitySearchField({
   emptyMessage = "No matches",
   className,
   maxResults = 12,
+  onQueryChange,
 }: EntitySearchFieldProps) {
   const reactId = useId();
   const inputId = idProp ?? reactId;
@@ -90,6 +97,12 @@ export function EntitySearchField({
     if (!open) return;
     setHighlight(0);
   }, [debouncedQuery, open]);
+
+  const queryListener = useRef(onQueryChange);
+  queryListener.current = onQueryChange;
+  useEffect(() => {
+    queryListener.current?.(debouncedQuery.trim());
+  }, [debouncedQuery]);
 
   useEffect(() => {
     function onPointerDown(event: MouseEvent) {

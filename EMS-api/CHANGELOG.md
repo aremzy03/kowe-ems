@@ -24,6 +24,20 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 
 `communications` is no longer an empty app.
 
+## List pagination and filters (2026-12-08)
+
+Playbook: `EMS-Pagination-Playbook.md` (Prompts 1 and 9). Every list endpoint a screen pages through returns `{count, next, previous, results}`.
+
+- **Enrollments** (`/api/academics/enrollments/`): new list filters `term`, `class_level`, `arm` (uuids), `status` (`active|withdrawn|graduated`), `search` (student first/last name or admission number). A malformed value is a 400. Ordered by student last name, first name.
+- **Staff** (`/api/memberships/members/`, `/invites/`): new `search` (name or email; invites also match the stored name).
+- **Staff invoices** (`/api/finance/invoices/`, and its CSV export): new `student` (uuid, 400 if malformed) and `search` (student name or admission number).
+- **Announcements** (`GET /api/communications/announcements/`): paginated, newest first. The 100-row cap is gone.
+- **Transcripts** (`/api/assessment/transcripts/requests/`, `/issued/`): paginated for every role (were bare arrays capped at 200). Row scoping unchanged. Issued `student` must be a uuid.
+- **Platform**: `/api/platform/tenants/` pages with `search` (name, schema or domain) and keeps `root_domain` in the body; `/api/platform/webhooks/` pages through every row (`WEBHOOK_LIST_LIMIT` removed); `/api/platform/payment-accounts/` pages and gains `change_requested=true|false`.
+- **`seed_list_volume --schema <schema> [--tag lv]`** (dev only, refuses when `DEBUG` is False): ~260 staff + invites, ~1,200 students enrolled in 3 terms, invoices and payments, ~600 notification logs, ~260 finance audit rows, ~120 announcements, ~60 transcript requests. A second run with the same tag adds nothing.
+- Bruno: `bruno/Pagination/` (one `page_size=2` request per changed endpoint; platform ones use `platformAccessToken`).
+- Tests: `finance/test_list_pagination.py`, `academics/test_seed_list_volume.py`, platform list tests. **710 passed** on 2026-12-08.
+
 ## Paystack returns parents to their school (2026-12-08)
 
 - `POST /api/finance/payments/initialize/` (single invoice and combined checkout) now sends Paystack a per-transaction `callback_url`: `https://{slug}.<domain>/parent/fees/result` for the paying school, from `TENANT_FRONTEND_ORIGIN_TEMPLATE` (`finance.services.payment_return_url`). The same URL goes in `metadata.cancel_action`, so cancelling on the checkout page also returns the parent. Before, no callback was sent and parents stayed on Paystack's page.

@@ -24,6 +24,8 @@ Bursars and teachers get 403 everywhere.
 
 from __future__ import annotations
 
+import uuid
+
 from django.db.models import Case, IntegerField, Value, When
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -36,6 +38,7 @@ from academics.models import Student
 from academics.parent_access import linked_student_ids_for_parent
 from accounts.throttles import ReportCardThrottle, TranscriptVerifyThrottle
 from assessment.models import IssuedTranscript, TermResultSummary, TranscriptRequest
+from config.pagination import StandardPagination
 from assessment.transcripts import (
     TranscriptError,
     build_transcript_data,
@@ -162,22 +165,24 @@ class TranscriptRequestListView(APIView):
             rows = qs.filter(
                 requested_by=request.user,
                 student_id__in=linked_student_ids_for_parent(request.user),
-            )
-            return Response([_request_payload(r) for r in rows])
+            ).order_by('-created_at', '-id')
+            paginator = StandardPagination()
+            page = paginator.paginate_queryset(rows, request, view=self)
+            return paginator.get_paginated_response([_request_payload(r) for r in page])
         if role != SchoolMembership.Role.ADMIN:
             return Response({'detail': NOT_ALLOWED}, status=403)
         status = request.query_params.get('status')
         if status in TranscriptRequest.Status.values:
             qs = qs.filter(status=status)
-        rows = list(
-            qs.annotate(
-                waiting=Case(
-                    When(status=TranscriptRequest.Status.PENDING, then=Value(0)),
-                    default=Value(1),
-                    output_field=IntegerField(),
-                )
-            ).order_by('waiting', '-created_at')[:200]
-        )
+        ordered = qs.annotate(
+            waiting=Case(
+                When(status=TranscriptRequest.Status.PENDING, then=Value(0)),
+                default=Value(1),
+                output_field=IntegerField(),
+            )
+        ).order_by('waiting', '-created_at', '-id')
+        paginator = StandardPagination()
+        rows = list(paginator.paginate_queryset(ordered, request, view=self))
         published = _published_terms({r.student_id for r in rows})
         owed_cache = {}
         payload = []
@@ -190,7 +195,7 @@ class TranscriptRequestListView(APIView):
             payload.append(
                 _request_payload(r, admin=True, owed=owed, published=published.get(r.student_id, 0))
             )
-        return Response(payload)
+        return paginator.get_paginated_response(payload)
 
     def post(self, request, *args, **kwargs):
         if _role(request) != SchoolMembership.Role.PARENT:
@@ -286,11 +291,16 @@ class IssuedTranscriptListView(APIView):
 
     def get(self, request, *args, **kwargs):
         qs = IssuedTranscript.objects.select_related('student', 'issued_by', 'request')
-        student = request.query_params.get('student')
+        student = (request.query_params.get('student') or '').strip()
         if student:
+            try:
+                uuid.UUID(student)
+            except ValueError:
+                return Response({'student': ['Must be a valid id.']}, status=400)
             qs = qs.filter(student_id=student)
+        paginator = StandardPagination()
         rows = []
-        for t in qs[:200]:
+        for t in paginator.paginate_queryset(qs.order_by('-issued_at', '-id'), request, view=self):
             row = _issued_payload(t)
             row.update(
                 {
@@ -301,7 +311,7 @@ class IssuedTranscriptListView(APIView):
                 }
             )
             rows.append(row)
-        return Response(rows)
+        return paginator.get_paginated_response(rows)
 
 
 class IssuedTranscriptPDFView(APIView):

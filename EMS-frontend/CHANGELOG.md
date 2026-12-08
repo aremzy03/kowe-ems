@@ -4,6 +4,20 @@ Status snapshot as of **2026-11-06** (evening: staff directory, guardians/linkin
 
 Apps: `apps/tenant` (`http://{slug}.localhost:3000`) and `apps/platform` (`http://platform.localhost:3001`). API host is `http://localhost:8000`. School calls send `X-Tenant-Slug`. The platform app omits it. Contract: `docs/API_MAPPING.md`, `docs/INTEGRATION.md`.
 
+## List pagination (2026-12-08)
+
+Playbook: `EMS-api/EMS-Pagination-Playbook.md`. Contract: `docs/API_MAPPING.md` "List pagination".
+
+- **Shared pager:** `<Pager>` in both UI kits ("Showing 51–100 of 1,240", Previous / Page n of m / Next; hidden when one page holds everything). 50 rows a page (`LIST_PAGE_SIZE`).
+- **URL list state:** `useListParams` (`lib/list-params.ts`, both apps) keeps page, filters and search (debounced 300 ms) in the URL, so Back, refresh and shared links keep the position. Two lists on one page use prefixes (`mpage`/`ipage`).
+- **No silent truncation:** `unwrapList` (first 200 rows only) is gone. Pickers read every page; tables read one page with `fetchPage`, which falls back to the last page when the URL asks for one past the end.
+- **Tenant screens paged:** students, setup/parents sent batches, staff members and invites (each with search; role filter on members), notifications, finance log, announcements, enrollment, invoices, payments, transcripts (requests and issued separately).
+- **Enrollment, invoices, payments open on the current term**, with "All terms" and earlier terms in the filter. Enrollment adds class, arm, status and search filters. The invoices term list now comes from the terms API, and the second, unfiltered invoice fetch is gone.
+- **Type-to-search pickers:** enrolling a student and recording a manual payment pick the student with `StudentSearchField` (20 server matches); manual payment then lists only that student's invoices. `?invoice=` links still preselect.
+- **Platform:** tenants (search + pager), webhooks (older deliveries now reachable), bank accounts ("Change requested" filters on the server).
+- **Academics:** Classes & arms tab: each class expands to show its arms, with "Add arm" on any class.
+- Verified: typecheck and lint (0 errors) in both apps; `next build` succeeds for tenant and platform.
+
 ## Deployment readiness (2026-12-05 to 2026-12-06)
 
 Playbook: `EMS-api/EMS-Deployment-Playbook.md` (Prompts 4 and 9); CI/CD: repo root `.github/workflows/`.

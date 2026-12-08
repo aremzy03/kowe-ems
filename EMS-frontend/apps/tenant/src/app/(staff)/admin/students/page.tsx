@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { ExportButton } from "@/components/exports/ExportButton";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -15,6 +15,7 @@ import {
   Input,
   Label,
   PageHeader,
+  Pager,
   Select,
   Table,
   TBody,
@@ -33,6 +34,8 @@ import {
   type StudentListParams,
 } from "@/lib/api/academics";
 import { formatApiError } from "@/lib/api/errors";
+import { fetchPage, LIST_PAGE_SIZE } from "@/lib/api/paginate";
+import { useClampPage, useListParams } from "@/lib/list-params";
 
 const RELATIONSHIPS: { value: GuardianRelationship; label: string }[] = [
   { value: "mother", label: "Mother" },
@@ -52,22 +55,25 @@ function relationshipLabel(value?: string) {
   return RELATIONSHIPS.find((r) => r.value === value)?.label ?? value ?? "Guardian";
 }
 
-const PAGE_SIZE = 50;
-const UNPLACED = "__unplaced";
+const UNPLACED = "unplaced";
+const STUDENT_FILTERS = { q: "", class: "", arm: "" };
 
 export default function AdminStudentsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminStudentsInner />
+    </Suspense>
+  );
+}
+
+function AdminStudentsInner() {
   const qc = useQueryClient();
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [classFilter, setClassFilter] = useState("");
-  const [armFilter, setArmFilter] = useState("");
-  const [pageNo, setPageNo] = useState(1);
+  const list = useListParams({ defaults: STUDENT_FILTERS });
+  const debouncedSearch = list.filters.q;
+  const classFilter = list.filters.class;
+  const armFilter = list.filters.arm;
+  const pageNo = list.page;
   const [adding, setAdding] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
-    return () => clearTimeout(t);
-  }, [search]);
-  useEffect(() => setPageNo(1), [debouncedSearch, classFilter, armFilter]);
 
   const levels = useQuery({ queryKey: ["academics", "class-levels"], queryFn: academicsApi.classLevels.list });
   const arms = useQuery({ queryKey: ["academics", "arms"], queryFn: academicsApi.arms.list });
@@ -79,17 +85,16 @@ export default function AdminStudentsPage() {
       ? { placement: "unplaced" as const }
       : { class_level: classFilter, arm: armFilter }),
     page: pageNo,
-    page_size: PAGE_SIZE,
   };
   const students = useQuery({
     queryKey: ["academics", "students", "page", listParams],
-    queryFn: () => academicsApi.students.page(listParams),
+    queryFn: () => fetchPage<Student>("/api/academics/students/", listParams),
     placeholderData: keepPreviousData,
   });
+  useClampPage(list, students);
   const rows = students.data?.results ?? [];
   const total = students.data?.count ?? 0;
   const filtering = Boolean(debouncedSearch || classFilter);
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [dob, setDob] = useState("2015-04-12");
@@ -392,8 +397,8 @@ export default function AdminStudentsPage() {
           <Input
             id="st-search"
             placeholder="Name or admission number"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={list.searchInput}
+            onChange={(e) => list.setSearch(e.target.value)}
           />
         </div>
         <div>
@@ -402,8 +407,7 @@ export default function AdminStudentsPage() {
             id="st-class"
             value={classFilter}
             onChange={(e) => {
-              setClassFilter(e.target.value);
-              setArmFilter("");
+              list.setFilters({ class: e.target.value, arm: "" });
             }}
           >
             <option value="">All students</option>
@@ -418,7 +422,7 @@ export default function AdminStudentsPage() {
         {classFilter && classFilter !== UNPLACED && armsForClass.length > 0 ? (
           <div>
             <Label htmlFor="st-arm">Arm</Label>
-            <Select id="st-arm" value={armFilter} onChange={(e) => setArmFilter(e.target.value)}>
+            <Select id="st-arm" value={armFilter} onChange={(e) => list.setFilter("arm", e.target.value)}>
               <option value="">All arms</option>
               {armsForClass.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -542,29 +546,15 @@ export default function AdminStudentsPage() {
           )}
         </CardBody>
       </Card>
-      {pages > 1 ? (
-        <nav className="flex items-center justify-between gap-3 text-sm" aria-label="Student pages">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={pageNo <= 1 || students.isFetching}
-            onClick={() => setPageNo((n) => n - 1)}
-          >
-            Previous
-          </Button>
-          <span>
-            Page {pageNo} of {pages}
-          </span>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={pageNo >= pages || students.isFetching}
-            onClick={() => setPageNo((n) => n + 1)}
-          >
-            Next
-          </Button>
-        </nav>
-      ) : null}
+      <Pager
+        label="Students"
+        page={pageNo}
+        pageSize={LIST_PAGE_SIZE}
+        count={total}
+        onPage={list.setPage}
+        busy={students.isFetching}
+        noun={["student", "students"]}
+      />
       <Modal
         open={Boolean(editing)}
         onClose={closeEdit}

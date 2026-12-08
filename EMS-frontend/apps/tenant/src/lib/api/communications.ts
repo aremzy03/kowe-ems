@@ -1,9 +1,5 @@
 import { apiFetch } from "@/lib/api/client";
-import type { Paginated } from "@/lib/api/academics";
-
-function unwrapList<T>(data: Paginated<T> | T[]): T[] {
-  return Array.isArray(data) ? data : (data.results ?? []);
-}
+import { fetchAllPages, fetchPage } from "@/lib/api/paginate";
 
 export type NotificationStatus = "queued" | "sent" | "failed";
 export type NotificationChannel = "email" | "whatsapp";
@@ -51,13 +47,11 @@ function listPath(params?: NotificationListParams): string {
 
 export const communicationsApi = {
   notifications: {
-    list: async (params?: NotificationListParams) => {
-      const data = await apiFetch<Paginated<NotificationLog> | NotificationLog[]>(
-        listPath(params),
-        { auth: true },
-      );
-      return unwrapList(data);
-    },
+    /** Every matching log (all pages). */
+    list: (params?: NotificationListParams) => fetchAllPages<NotificationLog>(listPath(params)),
+    /** One page of the notifications table. */
+    page: (params: NotificationListParams & { page?: number }) =>
+      fetchPage<NotificationLog>(listPath(params), { page: params.page }),
     resend: (id: string) =>
       apiFetch<NotificationLog>(
         `/api/communications/notifications/${id}/resend/`,
@@ -122,10 +116,8 @@ export type AnnouncementPlan = {
 };
 
 export const announcementsApi = {
-  list: () =>
-    apiFetch<{ results: Announcement[] }>("/api/communications/announcements/", {
-      auth: true,
-    }).then((d) => d.results),
+  /** One page of sent announcements, newest first. */
+  page: (page = 1) => fetchPage<Announcement>("/api/communications/announcements/", { page }),
   detail: (id: string) =>
     apiFetch<AnnouncementDetail>(`/api/communications/announcements/${id}/`, { auth: true }),
   preview: (draft: AnnouncementDraft) =>

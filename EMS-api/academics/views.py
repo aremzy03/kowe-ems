@@ -367,6 +367,47 @@ class EnrollmentViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
     serializer_class = EnrollmentSerializer
     permission_classes = [IsSchoolAdmin]
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.action == 'list':
+            qs = self._filter_list(qs)
+        return qs
+
+    def _filter_list(self, qs):
+        """
+        ``?term=&class_level=&arm=`` (uuids), ``?status=`` (a status choice),
+        ``?search=`` student name or admission number. A malformed value is a
+        400, never a silently empty page.
+        """
+        from django.db.models import Q
+
+        params = self.request.query_params
+        errors = {}
+        for field in ('term', 'class_level', 'arm'):
+            value = _uuid_query_param(params.get(field))
+            if value is False:
+                errors[field] = ['Must be a valid id.']
+            elif value:
+                qs = qs.filter(**{f'{field}_id': value})
+        status_value = (params.get('status') or '').strip()
+        if status_value:
+            if status_value not in Enrollment.Status.values:
+                errors['status'] = [
+                    f'Must be one of: {", ".join(Enrollment.Status.values)}.'
+                ]
+            else:
+                qs = qs.filter(status=status_value)
+        if errors:
+            raise serializers.ValidationError(errors)
+        search = (params.get('search') or '').strip()
+        if search:
+            qs = qs.filter(
+                Q(student__first_name__icontains=search)
+                | Q(student__last_name__icontains=search)
+                | Q(student__admission_number__icontains=search)
+            )
+        return qs.order_by('student__last_name', 'student__first_name', 'id')
+
 
 class ClassSubjectAssignmentViewSet(viewsets.ModelViewSet):
     """

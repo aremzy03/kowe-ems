@@ -37,6 +37,17 @@ bru run Health --env Local
 
 `POST /api/assessment/report-cards/regenerate/` is covered by `Assessment/29` (400 before publish, run by `run-phase2.sh`/`run-phase3.sh`) and `Communications/15` (200 after publish, run by `run-phase5.sh`). It is throttled to 5 per admin per hour and the 400 counts, so for repeated local runs set `REPORT_CARD_REGENERATE_THROTTLE_RATE=100/hour` in the API `.env`.
 
+## Pagination (page_size=2)
+
+`Pagination/01–07` hit each school list the pagination playbook changed, with `page_size=2`, and check the `{count, next, previous, results}` shape. They need an admin `accessToken` (and `termId` for `01`), so run them after Academics. `Pagination/08–10` are platform lists: set `platformAccessToken` to a platform operator's token (sign in through `platform.localhost:3001`, or `POST /api/auth/login/` without `X-Tenant-Slug` as a platform admin); they send no `X-Tenant-Slug`.
+
+```bash
+cd bruno
+bru run Pagination --env Local
+```
+
+To have more than one page everywhere, seed volume first (dev only, `DEBUG=True`): `python manage.py seed_list_volume --schema testacademy`.
+
 ## Chained variables
 
 | Variable | Set by |

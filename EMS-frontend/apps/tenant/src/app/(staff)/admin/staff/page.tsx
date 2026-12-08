@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Suspense, useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
   Button,
@@ -14,6 +14,7 @@ import {
   Input,
   Label,
   PageHeader,
+  Pager,
   Select,
   Table,
   TBody,
@@ -32,6 +33,17 @@ import {
   type SchoolMembership,
   type StaffRole,
 } from "@/lib/api/memberships";
+import { LIST_PAGE_SIZE } from "@/lib/api/paginate";
+import { useClampPage, useListParams } from "@/lib/list-params";
+
+const MEMBER_FILTERS = { q: "", role: "" };
+const INVITE_FILTERS = { q: "" };
+const STAFF_ROLE_FILTERS: { value: string; label: string }[] = [
+  { value: "", label: "All roles" },
+  { value: "admin", label: "Admins" },
+  { value: "teacher", label: "Teachers" },
+  { value: "bursar", label: "Bursars" },
+];
 
 const STAFF_ROLES: StaffRole[] = ["teacher", "bursar", "admin"];
 
@@ -97,6 +109,14 @@ function roleBadgeVariant(role: MembershipRole) {
 }
 
 export default function AdminStaffPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminStaffInner />
+    </Suspense>
+  );
+}
+
+function AdminStaffInner() {
   const queryClient = useQueryClient();
   const { profile } = useAuth();
   const [pending, setPending] = useState<PendingAction | null>(null);
@@ -110,14 +130,28 @@ export default function AdminStaffPage() {
   const [pageError, setPageError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Two paged lists on one page: members use m-prefixed URL keys, invites i-.
+  const memberList = useListParams({ prefix: "m", defaults: MEMBER_FILTERS });
+  const inviteList = useListParams({ prefix: "i", defaults: INVITE_FILTERS });
+  const memberParams = {
+    role: (memberList.filters.role || undefined) as StaffRole | undefined,
+    search: memberList.filters.q,
+    page: memberList.page,
+  };
+  const inviteParams = { search: inviteList.filters.q, page: inviteList.page };
   const members = useQuery({
-    queryKey: ["memberships", "members"],
-    queryFn: () => membershipsApi.members.list(),
+    queryKey: ["memberships", "members", "page", memberParams],
+    queryFn: () => membershipsApi.members.page(memberParams),
+    placeholderData: keepPreviousData,
   });
   const invites = useQuery({
-    queryKey: ["memberships", "invites"],
-    queryFn: () => membershipsApi.invites.list(),
+    queryKey: ["memberships", "invites", "page", inviteParams],
+    queryFn: () => membershipsApi.invites.page(inviteParams),
+    placeholderData: keepPreviousData,
   });
+  useClampPage(memberList, members);
+  useClampPage(inviteList, invites);
+  const membersFiltered = Boolean(memberList.filters.q || memberList.filters.role);
 
   function resetInvite() {
     setEmail("");
@@ -263,6 +297,33 @@ export default function AdminStaffPage() {
         <CardHeader>
           <CardTitle>Members</CardTitle>
         </CardHeader>
+        <div className="flex flex-wrap items-end gap-3 border-b border-ink/15 px-4 pb-4">
+          <div className="min-w-0 w-full sm:w-72">
+            <Label htmlFor="staff-search">Search</Label>
+            <Input
+              id="staff-search"
+              type="search"
+              placeholder="Name or email"
+              autoComplete="off"
+              value={memberList.searchInput}
+              onChange={(e) => memberList.setSearch(e.target.value)}
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <Label htmlFor="staff-role">Role</Label>
+            <Select
+              id="staff-role"
+              value={memberList.filters.role}
+              onChange={(e) => memberList.setFilter("role", e.target.value)}
+            >
+              {STAFF_ROLE_FILTERS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
         <CardBody className="p-0 sm:p-0">
           {members.isLoading ? (
             <p className="p-4 text-sm text-ink/70">Loading…</p>
@@ -270,7 +331,11 @@ export default function AdminStaffPage() {
             <p className="p-4 text-sm text-danger">
               {formatApiError(members.error, "Failed to load staff")}
             </p>
-          ) : (members.data?.length ?? 0) === 0 ? (
+          ) : (members.data?.count ?? 0) === 0 && membersFiltered ? (
+            <div className="p-4">
+              <EmptyState headline="No staff match" body="Try another name, email or role." />
+            </div>
+          ) : (members.data?.count ?? 0) === 0 ? (
             <div className="p-4">
               <EmptyState
                 headline="No staff yet"
@@ -291,7 +356,7 @@ export default function AdminStaffPage() {
                 </TR>
               </THead>
               <TBody>
-                {(members.data ?? []).map((m) => (
+                {(members.data?.results ?? []).map((m) => (
                   <TR key={m.id}>
                     <TD className="text-sm">
                       {fullName(m) ? (
@@ -393,12 +458,38 @@ export default function AdminStaffPage() {
             </Table>
           )}
         </CardBody>
+        {(members.data?.count ?? 0) > 0 ? (
+          <div className="border-t border-ink/15 px-4 py-3">
+            <Pager
+              label="Staff members"
+              page={memberList.page}
+              pageSize={LIST_PAGE_SIZE}
+              count={members.data?.count ?? 0}
+              onPage={memberList.setPage}
+              busy={members.isFetching}
+              noun={["member", "members"]}
+            />
+          </div>
+        ) : null}
       </Card>
 
       <Card>
         <CardHeader>
           <CardTitle>Pending invites</CardTitle>
         </CardHeader>
+        <div className="border-b border-ink/15 px-4 pb-4">
+          <div className="min-w-0 w-full sm:w-72">
+            <Label htmlFor="invite-search">Search</Label>
+            <Input
+              id="invite-search"
+              type="search"
+              placeholder="Email or name"
+              autoComplete="off"
+              value={inviteList.searchInput}
+              onChange={(e) => inviteList.setSearch(e.target.value)}
+            />
+          </div>
+        </div>
         <CardBody className="p-0 sm:p-0">
           {invites.isLoading ? (
             <p className="p-4 text-sm text-ink/70">Loading…</p>
@@ -406,8 +497,10 @@ export default function AdminStaffPage() {
             <p className="p-4 text-sm text-danger">
               {formatApiError(invites.error, "Failed to load invites")}
             </p>
-          ) : (invites.data?.length ?? 0) === 0 ? (
-            <p className="p-4 text-sm text-ink/65">No pending invites.</p>
+          ) : (invites.data?.count ?? 0) === 0 ? (
+            <p className="p-4 text-sm text-ink/65">
+              {inviteList.filters.q ? "No pending invites match." : "No pending invites."}
+            </p>
           ) : (
             <Table>
               <THead>
@@ -420,7 +513,7 @@ export default function AdminStaffPage() {
                 </TR>
               </THead>
               <TBody>
-                {(invites.data ?? []).map((inv) => (
+                {(invites.data?.results ?? []).map((inv) => (
                   <TR key={inv.id}>
                     <TD className="text-sm">
                       {inv.first_name || inv.last_name ? (
@@ -478,6 +571,19 @@ export default function AdminStaffPage() {
             </Table>
           )}
         </CardBody>
+        {(invites.data?.count ?? 0) > 0 ? (
+          <div className="border-t border-ink/15 px-4 py-3">
+            <Pager
+              label="Staff invites"
+              page={inviteList.page}
+              pageSize={LIST_PAGE_SIZE}
+              count={invites.data?.count ?? 0}
+              onPage={inviteList.setPage}
+              busy={invites.isFetching}
+              noun={["invite", "invites"]}
+            />
+          </div>
+        ) : null}
       </Card>
 
       <Modal

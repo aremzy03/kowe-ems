@@ -1,5 +1,7 @@
+import uuid
+
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Exists, F, OuterRef, Prefetch, ProtectedError
+from django.db.models import Exists, F, OuterRef, Prefetch, ProtectedError, Q
 from rest_framework import status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -351,7 +353,8 @@ class StaffInvoiceListView(APIView):
 
     Every invoice in the current tenant schema (the connection is already
     on that schema; this view does not route by Host). Optional
-    ``?term=<uuid>`` and ``?class_level=<uuid>`` narrow the list. Invoice
+    ``?term=<uuid>``, ``?class_level=<uuid>``, ``?student=<uuid>`` and
+    ``?search=`` (student name or admission number) narrow the list. Invoice
     has no class of its own, so class matches the student's enrollment for
     the invoice's term.
     """
@@ -406,6 +409,25 @@ def filtered_staff_invoices(request):
             term_id=OuterRef('term_id'),
         )
         qs = qs.filter(Exists(enrolled_here))
+
+    student_id = (request.query_params.get('student') or '').strip()
+    if student_id:
+        try:
+            uuid.UUID(student_id)
+        except ValueError:
+            return None, Response(
+                {'student': ['Must be a valid id.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        qs = qs.filter(student_id=student_id)
+
+    search = (request.query_params.get('search') or '').strip()
+    if search:
+        qs = qs.filter(
+            Q(student__first_name__icontains=search)
+            | Q(student__last_name__icontains=search)
+            | Q(student__admission_number__icontains=search)
+        )
 
     # ?balance=outstanding — only invoices with something still to pay (arrears links).
     if (request.query_params.get('balance') or '').strip() == 'outstanding':
