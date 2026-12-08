@@ -24,6 +24,13 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 
 `communications` is no longer an empty app.
 
+## Bank picker and account-name lookup (2026-12-08)
+
+- **`GET /api/finance/banks/`** (school admin): banks a school can settle to, `[{code, name}]` sorted by name. Paystack's Nigerian list (`GET /bank`, cursor pages), active and not deleted, one row per code, cached for 24 hours in the default cache (a failure isn't cached). Stub mode returns a short fixed list.
+- **`POST /api/finance/payment-account/lookup/`** (school admin) `{bank_code, account_number}`: the name the bank holds, from Paystack `/bank/resolve`. Saves nothing. Account numbers must be 10 digits. 400 on `account_number` when the bank can't find it, 502 when Paystack fails, 409 once the school already has an account. New throttle scope `bank_resolve` (`BANK_RESOLVE_THROTTLE_RATE`, default `30/hour` per user).
+- Saving an account uses the cached bank name when Paystack's subaccount reply has none, instead of the bare code.
+- Tests: `finance/test_bank_picker.py`.
+
 ## List pagination and filters (2026-12-08)
 
 Playbook: `EMS-Pagination-Playbook.md` (Prompts 1 and 9). Every list endpoint a screen pages through returns `{count, next, previous, results}`.

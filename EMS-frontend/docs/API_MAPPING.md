@@ -140,6 +140,8 @@ No `/me` endpoint for MVP — role comes from login/2FA JSON (and optional clien
 | `/bursar` | GET | `/api/finance/dashboard/collections/?term=` | Dashboard |
 | `/bursar/fee-structures` | CRUD | `/api/finance/fee-structures/` | ViewSet |
 | `/bursar/payment-account` | GET/PUT/PATCH | `/api/finance/payment-account/` | Bank / Paystack subaccount |
+| `/admin/payment-account` (form) | GET | `/api/finance/banks/` | Admin. `{results: [{code, name}]}` sorted by name: Paystack's NGN banks, active only, cached 24 h. 502 if Paystack is down |
+| | POST | `/api/finance/payment-account/lookup/` `{bank_code, account_number}` | Admin. Returns `{account_name, account_number, bank_code, bank_name}`; saves nothing. 10-digit number; 400 `account_number` when the bank can't find it; 409 once the school has an account; throttled (`BANK_RESOLVE_THROTTLE_RATE`, default 30/hour per admin). The form then POSTs `/payment-account/` with `account_name` so the server re-checks the name |
 | `/bursar/invoices` | — | — | **Gap:** no bursar invoice list endpoint; parent-only `my-invoices/`. UI may show generate result / empty until API adds list |
 | `/bursar/invoices/generate` | POST | `/api/finance/invoices/generate/` | Generate for class/term |
 | `/bursar/payments` | GET | `/api/finance/dashboard/collections/?term=` | Recent activity via dashboard if exposed |

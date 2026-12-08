@@ -30,6 +30,19 @@ _TIMEOUT_SECONDS = 30
 # Local Bruno / HMAC-fixture only. Never on in production (DEBUG is False).
 STUB_SUBACCOUNT_CODE = 'ACCT_bruno_local_stub'
 STUB_ACCOUNT_NAME = 'PAYSTACK TEST ACCOUNT'
+# A few real Nigerian bank codes so the picker works in stub mode.
+STUB_BANKS = [
+    {'name': 'Access Bank', 'code': '044', 'active': True, 'is_deleted': False},
+    {'name': 'First Bank of Nigeria', 'code': '011', 'active': True, 'is_deleted': False},
+    {'name': 'Guaranty Trust Bank', 'code': '058', 'active': True, 'is_deleted': False},
+    {'name': 'Kuda Bank', 'code': '50211', 'active': True, 'is_deleted': False},
+    {'name': 'Moniepoint MFB', 'code': '50515', 'active': True, 'is_deleted': False},
+    {'name': 'OPay Digital Services Limited (OPay)', 'code': '999992', 'active': True, 'is_deleted': False},
+    {'name': 'United Bank For Africa', 'code': '033', 'active': True, 'is_deleted': False},
+    {'name': 'Zenith Bank', 'code': '057', 'active': True, 'is_deleted': False},
+]
+# Cursor pages walked when listing banks (100 a page; Nigeria has ~250).
+_BANK_PAGES_MAX = 10
 
 
 def gateway_stub_enabled():
@@ -64,7 +77,7 @@ def _headers():
     }
 
 
-def _request(method, path, *, params=None, json=None):
+def _request(method, path, *, params=None, json=None, full=False):
     try:
         response = requests.request(
             method,
@@ -92,7 +105,33 @@ def _request(method, path, *, params=None, json=None):
         )
         raise PaystackError(message, status_code=response.status_code)
 
+    if full:
+        return body
     return body.get('data') or {}
+
+
+def list_banks():
+    """
+    GET /bank — every Nigerian (NGN) bank Paystack can settle to.
+
+    Walks the cursor pages. Returns Paystack's rows as-is
+    (``name``, ``code``, ``active``, ``is_deleted``…); callers filter.
+    """
+    if gateway_stub_enabled():
+        logger.warning('PAYSTACK_STUB_GATEWAY: skipping live GET /bank')
+        return [dict(bank) for bank in STUB_BANKS]
+    banks = []
+    cursor = None
+    for _ in range(_BANK_PAGES_MAX):
+        params = {'country': 'nigeria', 'currency': 'NGN', 'perPage': 100, 'use_cursor': 'true'}
+        if cursor:
+            params['next'] = cursor
+        body = _request('GET', '/bank', params=params, full=True)
+        banks.extend(body.get('data') or [])
+        cursor = (body.get('meta') or {}).get('next')
+        if not cursor:
+            break
+    return banks
 
 
 def resolve_bank_account(account_number, bank_code):

@@ -303,6 +303,15 @@ export type FinanceAuditEntry = {
   created_at: string;
 };
 
+export type SettlementBank = { code: string; name: string };
+
+export type AccountLookup = {
+  account_name: string;
+  account_number: string;
+  bank_code: string;
+  bank_name: string | null;
+};
+
 export type InvoiceListParams = {
   term?: string;
   class_level?: string;
@@ -370,6 +379,18 @@ export const financeApi = {
   },
   paymentAccount: {
     get: () => apiFetch("/api/finance/payment-account/", { auth: true }),
+    /** Banks a school can settle to (Paystack's list, cached a day). Admin. */
+    banks: () =>
+      apiFetch<{ results: SettlementBank[] }>("/api/finance/banks/", { auth: true }).then(
+        (data) => data.results,
+      ),
+    /** The name the bank holds for this account. Saves nothing. Admin. */
+    lookup: (body: { bank_code: string; account_number: string }) =>
+      apiFetch<AccountLookup>("/api/finance/payment-account/lookup/", {
+        method: "POST",
+        body,
+        auth: true,
+      }),
     save: (body: unknown) =>
       apiFetch("/api/finance/payment-account/", {
         method: "POST",

@@ -42,7 +42,9 @@ from finance.views import (
     RecordManualPaymentView,
     ReversePaymentView,
     PaymentAccountChangeRequestView,
+    PaymentAccountLookupView,
     SchoolPaymentAccountView,
+    SettlementBankListView,
     StaffInvoiceDetailView,
     StaffInvoiceListView,
     StaffPaymentDetailView,
@@ -115,6 +117,12 @@ urlpatterns = [
         SchoolPaymentAccountView.as_view(),
         name='finance-payment-account',
     ),
+    path(
+        'payment-account/lookup/',
+        PaymentAccountLookupView.as_view(),
+        name='finance-payment-account-lookup',
+    ),
+    path('banks/', SettlementBankListView.as_view(), name='finance-banks'),
     path(
         'payment-account/change-request/',
         PaymentAccountChangeRequestView.as_view(),

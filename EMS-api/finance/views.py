@@ -2,7 +2,7 @@ import uuid
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Exists, F, OuterRef, Prefetch, ProtectedError, Q
-from rest_framework import status, viewsets
+from rest_framework import serializers, status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -10,7 +10,12 @@ from academics.parent_access import (
     filter_queryset_for_parent_student_access,
     parent_has_link_to_student,
 )
-from accounts.throttles import GatewayCheckThrottle, PaymentInitThrottle, ReceiptThrottle
+from accounts.throttles import (
+    BankResolveThrottle,
+    GatewayCheckThrottle,
+    PaymentInitThrottle,
+    ReceiptThrottle,
+)
 from config.pagination import paginate_list
 from finance.models import (
     FeeStructure,
@@ -125,6 +130,88 @@ class PaymentAccountChangeRequestView(APIView):
         except PaymentAccountChangeError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(SchoolPaymentAccountSerializer(account).data)
+
+
+class SettlementBankListView(APIView):
+    """
+    GET /api/finance/banks/ — banks a school can settle to. School admin.
+
+    ``{"results": [{"code": "058", "name": "Guaranty Trust Bank"}, …]}``,
+    sorted by name. Paystack's list, cached for a day.
+    """
+
+    permission_classes = [IsSchoolAdmin]
+
+    def get(self, request):
+        from finance.banks import settlement_banks
+
+        try:
+            banks = settlement_banks()
+        except PaystackError as exc:
+            return Response({'detail': exc.message}, status=status.HTTP_502_BAD_GATEWAY)
+        return Response({'results': banks})
+
+
+class PaymentAccountLookupSerializer(serializers.Serializer):
+    bank_code = serializers.RegexField(
+        r'^\d{3,10}$', error_messages={'invalid': 'Choose a bank from the list.'},
+    )
+    account_number = serializers.RegexField(
+        r'^\d{10}$',
+        error_messages={'invalid': 'Nigerian account numbers are 10 digits.'},
+    )
+
+
+class PaymentAccountLookupView(APIView):
+    """
+    POST /api/finance/payment-account/lookup/ {bank_code, account_number}
+
+    School admin. Returns ``{account_name, bank_code, bank_name,
+    account_number}``: the name the bank holds, shown for the admin to
+    confirm before submitting. Only while the school has no settlement
+    account (409 after), throttled per user. Saves nothing.
+    """
+
+    permission_classes = [IsSchoolAdmin]
+    throttle_classes = [BankResolveThrottle]
+
+    def post(self, request):
+        from finance.banks import AccountNotFound, bank_name_for, lookup_account_name
+
+        serializer = PaymentAccountLookupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if SchoolPaymentAccount.objects.filter(
+            gateway=SchoolPaymentAccount.Gateway.PAYSTACK,
+        ).exists():
+            return Response(
+                {'detail': 'This school already has a settlement account.'},
+                status=status.HTTP_409_CONFLICT,
+            )
+        try:
+            name = lookup_account_name(
+                bank_code=data['bank_code'], account_number=data['account_number'],
+            )
+        except AccountNotFound:
+            return Response(
+                {
+                    'account_number': [
+                        "We couldn't find this account at that bank. "
+                        'Check the number and the bank.'
+                    ]
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except PaystackError as exc:
+            return Response({'detail': exc.message}, status=status.HTTP_502_BAD_GATEWAY)
+        return Response(
+            {
+                'account_name': name,
+                'account_number': data['account_number'],
+                'bank_code': data['bank_code'],
+                'bank_name': bank_name_for(data['bank_code']),
+            }
+        )
 
 
 class SchoolPaymentAccountView(APIView):

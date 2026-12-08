@@ -4,6 +4,12 @@ Status snapshot as of **2026-11-06** (evening: staff directory, guardians/linkin
 
 Apps: `apps/tenant` (`http://{slug}.localhost:3000`) and `apps/platform` (`http://platform.localhost:3001`). API host is `http://localhost:8000`. School calls send `X-Tenant-Slug`. The platform app omits it. Contract: `docs/API_MAPPING.md`, `docs/INTEGRATION.md`.
 
+## Bank picker on the payment account form (2026-12-08)
+
+- **`/admin/payment-account`:** admins pick the bank by typing its name (Paystack's list) instead of entering a bank code. Once the account number has 10 digits, the form looks up the name on the account and shows it; the admin ticks "This is the school's account" before entering their authenticator code. The saved request carries that name, so the server re-checks it.
+- Clear states for a bank list that won't load (with "Try again"), an account the bank can't find, and too many lookups.
+- Verified: typecheck and lint clean. Not yet checked in a browser.
+
 ## List pagination (2026-12-08)
 
 Playbook: `EMS-api/EMS-Pagination-Playbook.md`. Contract: `docs/API_MAPPING.md` "List pagination".

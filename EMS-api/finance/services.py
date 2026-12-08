@@ -52,6 +52,7 @@ from finance.paystack import (
     resolve_bank_account,
     verify_transaction,
 )
+from finance.banks import bank_name_for
 
 logger = logging.getLogger(__name__)
 
@@ -232,7 +233,9 @@ def onboard_school_payment_account(
             subaccount_code=subaccount_code,
             # settlement_bank in the create-subaccount response is the bank's
             # display name (e.g. "Zenith Bank"); fall back to the code.
-            bank_name=subaccount.get('settlement_bank') or bank_code,
+            bank_name=(
+                subaccount.get('settlement_bank') or bank_name_for(bank_code) or bank_code
+            ),
             bank_code=bank_code,
             account_number_last4=account_number[-4:],
             account_name=resolved_name,
