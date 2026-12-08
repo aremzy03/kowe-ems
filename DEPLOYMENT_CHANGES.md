@@ -15,7 +15,7 @@ before handing it to Cursor / Claude Code.
 | D2 | PaaS | **Dokploy** (Traefik + Docker Swarm under the hood) |
 | D3 | Production hosts | `kowe.app` marketing · `{slug}.kowe.app` schools · `platform.kowe.app` · `api.kowe.app` |
 | D4 | Staging hosts | **Separate domain** (placeholder `kowe-staging.app`, to buy): `{slug}.kowe-staging.app`, `platform.`, `api.` |
-| D5 | Marketing site | **Cloudflare Workers** (existing `apps/marketing/wrangler.jsonc`), not on the VPS |
+| D5 | Marketing site | **Cloudflare Workers**, built and deployed by **Workers Builds** (Cloudflare's Git integration), not GitHub Actions and not on the VPS |
 | D6 | TLS | **Cloudflare proxy (orange cloud) + Cloudflare Origin Certificate** in Traefik, SSL mode *Full (strict)* |
 | D7 | Image builds | **GitHub Actions → GHCR**; Dokploy only pulls and runs |
 | D8 | Deploy trigger | PR merged into **`staging`** → deploys staging · PR merged into **`main`** → deploys production |
@@ -293,11 +293,15 @@ migration.
 - **F3. `getTenantSlug`** (`apps/tenant/src/lib/api/tenant.ts`): return `null` for
   `api.`, `ops.` and `www.` hosts as well as root and platform. This matches the
   reserved slugs (B9).
-- **F4. Marketing (Workers)**: GitHub Actions on `main` runs `npm run build:marketing`
-  with `NEXT_PUBLIC_SCHOOL_DOMAIN=kowe.app`, `NEXT_PUBLIC_TALLY_FORM_URL`,
-  `NEXT_PUBLIC_WHATSAPP_NUMBER`, `NEXT_PUBLIC_CONTACT_EMAIL`, then
-  `wrangler deploy` from `apps/marketing`. Attach custom domains `kowe.app` and
-  `www.kowe.app` (redirect www → apex) in the Workers dashboard. No staging marketing.
+- **F4. Marketing (Workers Builds)**: the `kowe-marketing` Worker is connected to the
+  repo through Cloudflare Workers Builds (root `EMS-frontend/apps/marketing`, build
+  `npm run build`, production branch `main`, deploy `npx wrangler deploy`, other
+  branches `npx wrangler versions upload`). `NEXT_PUBLIC_SCHOOL_DOMAIN=kowe.app`,
+  `NEXT_PUBLIC_TALLY_FORM_URL`, `NEXT_PUBLIC_WHATSAPP_NUMBER` and
+  `NEXT_PUBLIC_CONTACT_EMAIL` are Workers Builds build variables. Attach custom domains
+  `kowe.app` and `www.kowe.app` (redirect www → apex) in the Workers dashboard. No
+  staging marketing. (Changed 2026-12-08: was a GitHub Actions job; removed so only
+  one pipeline deploys the Worker.)
 - **F5. Downloads**: no change. PDFs still come from the same API URLs (D12).
 - **F6. Container healthchecks**: a tiny `/api/health` route handler in each app
   (returns 200 without tenant logic), used by a `HEALTHCHECK` that runs `node -e fetch(...)`.
@@ -462,9 +466,7 @@ OS ≈ 0.5 GB → **≈ 9.2 GB of 12 GB**, leaving room for spikes. No image bui
      `tenant`, `platform` of that environment; each deploy re-pulls the `:<env>` tag. Put the
      API first and wait until `/api/health/` reports the new release and
      `/api/health/ready/` is 200 before deploying the workers and frontends.
-  4. `main` only: build and `wrangler deploy` the marketing site (F4),
-     `CLOUDFLARE_API_TOKEN` in secrets.
-  5. Post-deploy smoke test: `curl` health endpoints and one tenant host. On failure,
+  4. Post-deploy smoke test: `curl` health endpoints and one tenant host. On failure,
      the job fails and Dokploy notifies.
 - **Rollback**: point the Dokploy app at the previous `:<env>-<sha7>` tag and deploy;
   switch back to `:<env>` once the fix is merged (runbook: `EMS-api/DEPLOYMENT.md`).

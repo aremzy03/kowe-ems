@@ -9,8 +9,11 @@ Infrastructure setup (VPS, Dokploy, Cloudflare, R2) is in
 
 ```
 feature branch ──PR──▶ staging ──merge──▶ deploy.yml → kowe-staging.app
-staging        ──PR──▶ main    ──merge──▶ deploy.yml → kowe.app (+ marketing site)
+staging        ──PR──▶ main    ──merge──▶ deploy.yml → kowe.app
 ```
+
+The marketing site (`kowe.app` apex) is deployed separately by Cloudflare
+Workers Builds; see [Marketing site](#marketing-site-cloudflare-workers-builds).
 
 - **`ci.yml`** runs on every pull request to `staging` or `main`. Make both jobs
   (`API tests`, `Frontend lint and build`) required status checks on both branches.
@@ -26,7 +29,6 @@ staging        ──PR──▶ main    ──merge──▶ deploy.yml → kow
   3. Deploys `worker` and `pdf-worker`, then `tenant` and `platform`.
   4. Smoke test: API ready, platform `/api/health`, and one school host's
      `/api/health`, each retried for up to 3 minutes. Any failure fails the run.
-  5. `main` only: builds the marketing site and runs `wrangler deploy`.
 
 Only one deploy per environment runs at a time. A newer staging push cancels
 the staging deploy in progress; a production deploy is never cancelled.
@@ -69,10 +71,6 @@ required reviewers to `production` as a second gate. Every name below is set in
 | `DOKPLOY_APP_PDF_WORKER` | deploy | " | " |
 | `DOKPLOY_APP_TENANT` | deploy | " | " |
 | `DOKPLOY_APP_PLATFORM` | deploy | " | " |
-| `NEXT_PUBLIC_SCHOOL_DOMAIN` | marketing (production only) | – | `kowe.app` |
-| `NEXT_PUBLIC_TALLY_FORM_URL` | marketing (production only) | – | Tally embed URL |
-| `NEXT_PUBLIC_WHATSAPP_NUMBER` | marketing (production only) | – | `234…` (no `+`) |
-| `NEXT_PUBLIC_CONTACT_EMAIL` | marketing (production only) | – | contact address |
 
 An application id is in the Dokploy app's URL, or from `GET /api/project.all`.
 
@@ -83,8 +81,6 @@ An application id is in the Dokploy app's URL, or from `GET /api/project.all`.
 | `DOKPLOY_API_KEY` | deploy | Generated in the Dokploy panel (profile settings, API/CLI keys). Sent as `x-api-key`. |
 | `CF_ACCESS_CLIENT_ID` | deploy | Cloudflare Zero Trust service token for the `ops.kowe.app` Access app (add a **Service Auth** policy for it). |
 | `CF_ACCESS_CLIENT_SECRET` | deploy | Same service token. |
-| `CLOUDFLARE_API_TOKEN` | marketing (production only) | Token with *Workers Scripts: Edit* on the account. |
-| `CLOUDFLARE_ACCOUNT_ID` | marketing (production only) | |
 
 GHCR pushes use the built-in `GITHUB_TOKEN` (`packages: write`); nothing to add.
 API runtime settings (`SECRET_KEY`, `R2_*`, …) live in Dokploy, not GitHub; see
@@ -93,6 +89,43 @@ API runtime settings (`SECRET_KEY`, `R2_*`, …) live in Dokploy, not GitHub; se
 Before the first run, check the endpoint against the installed Dokploy version
 at `https://ops.kowe.app/swagger`: the workflow calls
 `POST /api/application.deploy` with `{"applicationId": "<id>"}`.
+
+## Marketing site (Cloudflare Workers Builds)
+
+The marketing site (`EMS-frontend/apps/marketing`, Worker `kowe-marketing`) is
+**not** deployed by `deploy.yml`. Cloudflare's Git integration (Workers Builds)
+builds and deploys it on every push. Settings live in the Cloudflare dashboard:
+Workers & Pages → `kowe-marketing` → Settings → Build.
+
+| Setting | Value |
+|---|---|
+| Git repository | `aremzy03/kowe-ems` |
+| Root directory | `EMS-frontend/apps/marketing` |
+| Build command | `npm run build` |
+| Production branch | `main` |
+| Deploy command | `npx wrangler deploy` |
+| Non-production branch deploy command | `npx wrangler versions upload` (preview link, `kowe.app` untouched) |
+| Build watch paths (optional) | include `EMS-frontend/apps/marketing/*`, so API-only pushes don't rebuild it |
+
+**Build variables** (Settings → Build → Variables and secrets). Workers Builds
+does not read GitHub Environments, so these are set here, not in GitHub:
+
+| Variable | Value |
+|---|---|
+| `NEXT_PUBLIC_SCHOOL_DOMAIN` | `kowe.app` |
+| `NEXT_PUBLIC_TALLY_FORM_URL` | Tally embed URL (empty shows a placeholder) |
+| `NEXT_PUBLIC_WHATSAPP_NUMBER` | `234…` (no `+`) |
+| `NEXT_PUBLIC_CONTACT_EMAIL` | contact address |
+
+They apply to every branch, so preview builds of other branches also point at
+`kowe.app`. That is fine: there is no staging marketing site.
+
+Custom domains `kowe.app` and `www.kowe.app` are attached under Settings →
+Domains & Routes (redirect `www` to the apex with a Cloudflare redirect rule).
+Rollback: Deployments tab → pick an earlier version → **Rollback**.
+
+Do not run `wrangler deploy` for this Worker from GitHub Actions as well; two
+pipelines deploying the same Worker race each other.
 
 ## Rollback
 

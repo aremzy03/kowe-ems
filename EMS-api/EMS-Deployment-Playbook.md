@@ -62,7 +62,7 @@
 
 **D4 — TLS.** Both zones are on Cloudflare and proxied (orange cloud). Traefik serves a **Cloudflare Origin Certificate** for `kowe.app, *.kowe.app` and one for `kowe-staging.app, *.kowe-staging.app`. SSL mode is *Full (strict)*. No Let's Encrypt for these hosts.
 
-**D5 — Branches.** `staging` and `main` are protected and only take PRs. A merge into `staging` deploys staging; a merge into `main` deploys production (and the marketing site). Dokploy apps run the floating `:<env>` tag; rollback means pointing the app at an earlier `:<env>-<sha7>` tag (runbook in `EMS-api/DEPLOYMENT.md`).
+**D5 — Branches.** `staging` and `main` are protected and only take PRs. A merge into `staging` deploys staging; a merge into `main` deploys production. The marketing site is deployed separately by Cloudflare Workers Builds on pushes to `main` (see S8 and `EMS-api/DEPLOYMENT.md`). Dokploy apps run the floating `:<env>` tag; rollback means pointing the app at an earlier `:<env>-<sha7>` tag (runbook in `EMS-api/DEPLOYMENT.md`).
 
 **D6 — Image tags.** API: `ghcr.io/<owner>/kowe-api:{staging|prod}` (moving tag) plus `:{env}-<sha>`. Frontends are built separately per environment, because `NEXT_PUBLIC_*` is compiled in: `kowe-tenant:{env}` / `{env}-<sha>` and `kowe-platform:{env}` / `{env}-<sha>`. Each Dokploy app tracks its moving tag; a deploy pulls it again.
 
@@ -681,10 +681,6 @@ Add .github/workflows at the monorepo root (D2, D5, D6).
      Dokploy version's API docs at ${DOKPLOY_URL}/swagger and adjust.)
    - smoke job: curl api health/ready, platform /api/health, one
      tenant host (SMOKE_TENANT_HOST var) /api/health; fail loudly.
-   - marketing job (main only): npm ci, build:marketing with the
-     production vars, cloudflare/wrangler-action deploy in
-     EMS-frontend/apps/marketing with CLOUDFLARE_API_TOKEN and
-     CLOUDFLARE_ACCOUNT_ID secrets.
    - concurrency: one deploy per environment at a time, no cancelling
      an in-flight production deploy.
 
@@ -710,6 +706,7 @@ CF_ACCESS_CLIENT_SECRET) added to every Dokploy API call.
   - Build args are composed in a step from Environment vars, because the matrix is evaluated before the Environment loads.
   - The Dokploy call is a small shell helper that sends `x-api-key` plus the CF Access headers and fails with the HTTP status and body.
   - The smoke job retries each URL for 3 minutes and requires `SMOKE_TENANT_HOST`.
+- **Correction (2026-12-08):** the `marketing` job (wrangler deploy on `main`) was removed. The `kowe-marketing` Worker is connected to the repo through Cloudflare Workers Builds, and two pipelines deploying one Worker would race. `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` are no longer needed in GitHub; the marketing `NEXT_PUBLIC_*` values are Workers Builds build variables.
   - Concurrency: staging cancels in progress, production never does.
   - API and smoke URLs come from `NEXT_PUBLIC_TENANT_API_URL` and `NEXT_PUBLIC_PLATFORM_ORIGIN`, so there are no separate host variables.
 - Docs: new `EMS-api/DEPLOYMENT.md` covers the flow, Dokploy image tags, every Environment variable and secret, rollback and manual checks.
@@ -838,7 +835,7 @@ Do these yourself. Each step ends with a check; don't continue until it passes. 
 1. Repeat S5 as project **`kowe-prod`** with production values and memory limits (`WEB_CONCURRENCY=5`, live Paystack key, WhatsApp cloud token if templates are approved, `SENTRY_ENVIRONMENT=production`, `SECURE_HSTS_SECONDS=300`). DNS goes in the `kowe.app` zone (`api`, `platform`, `*`).
 2. Prod Postgres tuning: `shared_buffers=2GB`, `effective_cache_size=6GB`, `work_mem=16MB`, `maintenance_work_mem=256MB`, `max_connections=100`.
 3. Backups: daily `0 1 * * *`, keep 30, prefix `prod/`. Run one and do a restore drill **before** the first real school.
-4. Marketing: Cloudflare Workers → `kowe-marketing` → custom domains `kowe.app` and `www.kowe.app` (add a redirect rule from www to the apex).
+4. Marketing: Cloudflare Workers → `kowe-marketing` → Settings → Build: connect `aremzy03/kowe-ems` with root `EMS-frontend/apps/marketing`, build `npm run build`, production branch `main`, deploy command `npx wrangler deploy`, non-production deploy command `npx wrangler versions upload`, plus the four marketing `NEXT_PUBLIC_*` build variables (`EMS-api/DEPLOYMENT.md`, "Marketing site"). Then add custom domains `kowe.app` and `www.kowe.app` (and a redirect rule from www to the apex).
 5. GitHub Environment `production`: same set of vars as staging, with production values.
 6. Open a PR `staging → main` and merge it.
 7. Paystack live webhook: `https://api.kowe.app/api/webhooks/paystack/`.

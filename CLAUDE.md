@@ -13,7 +13,7 @@ Single git monorepo rooted at `ems-system/` (merged 2026-11-06 from the former s
 
 - Backend: Django, DRF, `django-tenants`, WeasyPrint (PDFs), Paystack (payments)
 - Frontend: Next.js App Router, Tailwind v4 (CSS-first config)
-- Infra: Docker images built by GitHub Actions → GHCR, deployed by Dokploy (Traefik) on a Contabo VPS behind Cloudflare (DNS/proxy, Access for `ops.kowe.app`, R2 for stored documents, Workers for the marketing site). CapRover is no longer used. Local Postgres on host port 5433.
+- Infra: Docker images built by GitHub Actions → GHCR, deployed by Dokploy (Traefik) on a Contabo VPS behind Cloudflare (DNS/proxy, Access for `ops.kowe.app`, R2 for stored documents, Workers Builds deploys the marketing site). CapRover is no longer used. Local Postgres on host port 5433.
 - Notifications: WhatsApp
 - Coding agents: Cursor and Claude Code, driven by phase playbooks
 

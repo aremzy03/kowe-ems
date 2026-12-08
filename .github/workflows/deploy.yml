@@ -1,4 +1,6 @@
 # Builds the images, pushes them to GHCR and deploys them with Dokploy.
+# The marketing site is not deployed here: Cloudflare Workers Builds (Git
+# integration on the kowe-marketing Worker) builds and deploys it.
 #   push to staging -> GitHub Environment "staging"    (kowe-staging.app)
 #   push to main    -> GitHub Environment "production" (kowe.app)
 # Every variable and secret it reads is listed in EMS-api/DEPLOYMENT.md.
@@ -250,38 +252,3 @@ jobs:
           check "${PLATFORM_ORIGIN%/}/api/health" || failed=1
           check "https://$SMOKE_TENANT_HOST/api/health" || failed=1
           exit "$failed"
-
-  marketing:
-    name: Deploy marketing site
-    needs: setup
-    if: github.ref_name == 'main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment: production
-    defaults:
-      run:
-        working-directory: EMS-frontend
-    env:
-      NEXT_TELEMETRY_DISABLED: "1"
-      NEXT_PUBLIC_SCHOOL_DOMAIN: ${{ vars.NEXT_PUBLIC_SCHOOL_DOMAIN }}
-      NEXT_PUBLIC_TALLY_FORM_URL: ${{ vars.NEXT_PUBLIC_TALLY_FORM_URL }}
-      NEXT_PUBLIC_WHATSAPP_NUMBER: ${{ vars.NEXT_PUBLIC_WHATSAPP_NUMBER }}
-      NEXT_PUBLIC_CONTACT_EMAIL: ${{ vars.NEXT_PUBLIC_CONTACT_EMAIL }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: EMS-frontend/package-lock.json
-
-      - run: npm ci --no-audit --no-fund
-      - run: npm run build:marketing
-
-      - uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: EMS-frontend/apps/marketing
-          command: deploy
