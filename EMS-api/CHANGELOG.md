@@ -24,6 +24,13 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 
 `communications` is no longer an empty app.
 
+## Paystack returns parents to their school (2026-12-08)
+
+- `POST /api/finance/payments/initialize/` (single invoice and combined checkout) now sends Paystack a per-transaction `callback_url`: `https://{slug}.<domain>/parent/fees/result` for the paying school, from `TENANT_FRONTEND_ORIGIN_TEMPLATE` (`finance.services.payment_return_url`). The same URL goes in `metadata.cancel_action`, so cancelling on the checkout page also returns the parent. Before, no callback was sent and parents stayed on Paystack's page.
+- Built only from the current school, never from request headers. On the public schema no callback is sent.
+- Paystack dashboard: leave the Callback URL empty; set only the Webhook URL.
+- Tests in `finance/tests.py`: exact payload, combined checkout, slug-driven URL, a spoofed `Origin` is ignored, no URL on the public schema.
+
 ## Deployment: stored documents on R2, health checks, Dokploy pipeline (2026-12-05 to 2026-12-06)
 
 Playbook: `EMS-Deployment-Playbook.md` (Prompts 1–11); spec: `../DEPLOYMENT_CHANGES.md`; runbook: `DEPLOYMENT.md`. Bruno: `bruno/Health/`, `Assessment/29`, `Communications/15`.

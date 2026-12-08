@@ -425,6 +425,11 @@ OS ≈ 0.5 GB → **≈ 9.2 GB of 12 GB**, leaving room for spikes. No image bui
 - Prod webhook URL: `https://api.kowe.app/api/webhooks/paystack/` with the live secret
   key. Staging: `https://api.kowe-staging.app/api/webhooks/paystack/` with the test key.
   Paystack allows one webhook URL per mode, which fits.
+- Callback URL: leave the dashboard field **empty**. The API sends `callback_url`
+  (and `metadata.cancel_action`) with every transaction, built from the school and
+  `TENANT_FRONTEND_ORIGIN_TEMPLATE`: `https://{slug}.<domain>/parent/fees/result`
+  (`finance.services.payment_return_url`). One dashboard URL can't serve every
+  school's subdomain.
 - WhatsApp Cloud API: production token only in prod; staging keeps
   `WHATSAPP_BACKEND=console` (or a test number).
 

@@ -181,7 +181,9 @@ def kobo_to_naira(kobo):
     return (Decimal(int(kobo)) / _KOBO).quantize(_NAIRA_QUANTUM)
 
 
-def build_initialize_payload(*, email, amount_naira, reference, subaccount, metadata=None):
+def build_initialize_payload(
+    *, email, amount_naira, reference, subaccount, metadata=None, callback_url=None,
+):
     """
     Exact JSON body sent to POST /transaction/initialize.
 
@@ -189,6 +191,12 @@ def build_initialize_payload(*, email, amount_naira, reference, subaccount, meta
     SchoolPaymentAccount.subaccount_code — Paystack splits at their end.
     ``bearer`` is omitted so Paystack's default applies (main/platform
     account bears Paystack fees). Currency is explicit NGN.
+
+    ``callback_url`` is where Paystack sends the parent's browser after
+    paying (it appends ``?trxref=&reference=``). Each school has its own
+    subdomain, so it is set per transaction and overrides the single
+    dashboard callback. The same URL goes in ``metadata.cancel_action`` so
+    a parent who cancels on the checkout page comes back too.
     """
     payload = {
         'email': email,
@@ -197,12 +205,17 @@ def build_initialize_payload(*, email, amount_naira, reference, subaccount, meta
         'reference': reference,
         'subaccount': subaccount,
     }
+    if callback_url:
+        payload['callback_url'] = callback_url
+        metadata = {**(metadata or {}), 'cancel_action': callback_url}
     if metadata:
         payload['metadata'] = metadata
     return payload
 
 
-def initialize_transaction(*, email, amount_naira, reference, subaccount, metadata=None):
+def initialize_transaction(
+    *, email, amount_naira, reference, subaccount, metadata=None, callback_url=None,
+):
     """
     POST /transaction/initialize — returns Paystack ``data``
     (authorization_url, access_code, reference).
@@ -215,6 +228,7 @@ def initialize_transaction(*, email, amount_naira, reference, subaccount, metada
         reference=reference,
         subaccount=subaccount,
         metadata=metadata,
+        callback_url=callback_url,
     )
     # Parent email is deliberately not logged (audit L-6).
     logger.info(
