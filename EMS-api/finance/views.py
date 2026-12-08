@@ -176,7 +176,13 @@ class PaymentAccountLookupView(APIView):
     throttle_classes = [BankResolveThrottle]
 
     def post(self, request):
-        from finance.banks import AccountNotFound, bank_name_for, lookup_account_name
+        from finance.banks import (
+            AccountNotFound,
+            LookupLimited,
+            bank_name_for,
+            lookup_account_name,
+        )
+        from finance.paystack import is_test_key
 
         serializer = PaymentAccountLookupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -202,6 +208,16 @@ class PaymentAccountLookupView(APIView):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        except LookupLimited:
+            if is_test_key():
+                detail = (
+                    "Paystack's test mode only checks 3 real bank accounts a day, "
+                    'and that limit is used up. Choose "Paystack Test Bank (test mode)" '
+                    'to check any number, or try a real bank tomorrow.'
+                )
+            else:
+                detail = 'Paystack is limiting account checks right now. Try again in a few minutes.'
+            return Response({'detail': detail}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         except PaystackError as exc:
             return Response({'detail': exc.message}, status=status.HTTP_502_BAD_GATEWAY)
         return Response(

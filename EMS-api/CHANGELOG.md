@@ -24,6 +24,12 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 
 `communications` is no longer an empty app.
 
+## Account lookup in Paystack test mode (2026-12-08)
+
+- **Daily cap is no longer "account not found".** A test key resolves only 3 real bank accounts a day. Paystack's 429 used to show as "We couldn't find this account". `/payment-account/lookup/` now returns 503 with a message that names the cap (test key) or asks the admin to wait (live key).
+- **Paystack Test Bank (code `001`) is in the bank list whenever the key is `sk_test_`.** It resolves any 10-digit number to `TEST ACCOUNT <number>` with no cap, so local setups can always finish the form. It is never listed with a live key or in stub mode.
+- **A GET to Paystack that can't connect (for example a DNS drop) is tried once more.** Writes are never retried.
+
 ## Bank picker and account-name lookup (2026-12-08)
 
 - **`GET /api/finance/banks/`** (school admin): banks a school can settle to, `[{code, name}]` sorted by name. Paystack's Nigerian list (`GET /bank`, cursor pages), active and not deleted, one row per code, cached for 24 hours in the default cache (a failure isn't cached). Stub mode returns a short fixed list.

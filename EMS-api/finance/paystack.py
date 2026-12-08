@@ -41,6 +41,9 @@ STUB_BANKS = [
     {'name': 'United Bank For Africa', 'code': '033', 'active': True, 'is_deleted': False},
     {'name': 'Zenith Bank', 'code': '057', 'active': True, 'is_deleted': False},
 ]
+# Paystack's test-mode bank: resolves any 10-digit number to "TEST ACCOUNT
+# <number>" with no daily cap (real banks allow 3 resolves a day in test mode).
+TEST_MODE_BANK = {'code': '001', 'name': 'Paystack Test Bank (test mode)'}
 # Cursor pages walked when listing banks (100 a page; Nigeria has ~250).
 _BANK_PAGES_MAX = 10
 
@@ -77,16 +80,38 @@ def _headers():
     }
 
 
+def _send(method, path, *, params, json):
+    """
+    One HTTP call. A GET that cannot connect (DNS blip, refused) is tried
+    once more: nothing reached Paystack, and GETs change nothing anyway.
+    Writes are never retried, so a payment or subaccount is never sent twice.
+    """
+    attempts = 2 if method == 'GET' else 1
+    for attempt in range(1, attempts + 1):
+        try:
+            return requests.request(
+                method,
+                f'{PAYSTACK_BASE_URL}{path}',
+                params=params,
+                json=json,
+                headers=_headers(),
+                timeout=_TIMEOUT_SECONDS,
+            )
+        except requests.ConnectionError:
+            if attempt < attempts:
+                logger.warning('Paystack %s %s could not connect; retrying once', method, path)
+                continue
+            raise
+
+
+def is_test_key():
+    """True when the platform key is a Paystack test-mode key."""
+    return str(getattr(settings, 'PAYSTACK_SECRET_KEY', '') or '').startswith('sk_test_')
+
+
 def _request(method, path, *, params=None, json=None, full=False):
     try:
-        response = requests.request(
-            method,
-            f'{PAYSTACK_BASE_URL}{path}',
-            params=params,
-            json=json,
-            headers=_headers(),
-            timeout=_TIMEOUT_SECONDS,
-        )
+        response = _send(method, path, params=params, json=json)
     except requests.RequestException:
         logger.exception('Paystack request failed: %s %s', method, path)
         raise PaystackError('Payment gateway is unreachable. Try again later.')

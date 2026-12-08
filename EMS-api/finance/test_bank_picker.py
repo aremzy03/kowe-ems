@@ -2,6 +2,8 @@
 
 from unittest import mock
 
+import requests
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import override_settings
@@ -76,6 +78,8 @@ class BankListTests(_Base):
             [
                 {'code': '044', 'name': 'Access Bank'},
                 {'code': '50211', 'name': 'Kuda Bank'},
+                # A test key adds Paystack's uncapped test bank.
+                {'code': '001', 'name': 'Paystack Test Bank (test mode)'},
                 {'code': '057', 'name': 'Zenith Bank'},
             ],
         )
@@ -93,6 +97,30 @@ class BankListTests(_Base):
             response = self.api.get(BANKS)
         self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
         self.assertIsNone(cache.get(BANKS_CACHE_KEY))
+
+    @override_settings(PAYSTACK_SECRET_KEY='sk_live_dummy')
+    def test_live_key_has_no_test_bank(self):
+        self.api.force_authenticate(user=self.admin)
+        with mock.patch(
+            'finance.paystack.requests.request',
+            side_effect=[_response(BANKS_PAGE_1), _response(BANKS_PAGE_2)],
+        ):
+            response = self.api.get(BANKS)
+        self.assertNotIn('001', [bank['code'] for bank in response.data['results']])
+
+    def test_a_dropped_connection_is_retried_once(self):
+        self.api.force_authenticate(user=self.admin)
+        with mock.patch(
+            'finance.paystack.requests.request',
+            side_effect=[
+                requests.ConnectionError('Temporary failure in name resolution'),
+                _response(BANKS_PAGE_1),
+                _response(BANKS_PAGE_2),
+            ],
+        ) as http:
+            response = self.api.get(BANKS)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(http.call_count, 3)
 
     def test_bursar_cannot_list(self):
         self.api.force_authenticate(user=self.bursar)
@@ -141,6 +169,38 @@ class AccountLookupTests(_Base):
             return_value=_response({'status': False, 'message': 'Oops'}, 503),
         ):
             self.assertEqual(self._lookup().status_code, status.HTTP_502_BAD_GATEWAY)
+
+    def test_two_dropped_connections_are_502(self):
+        with mock.patch(
+            'finance.paystack.requests.request',
+            side_effect=requests.ConnectionError('Temporary failure in name resolution'),
+        ) as http:
+            response = self._lookup()
+        self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
+        self.assertEqual(http.call_count, 2)
+
+    def test_test_mode_daily_cap_is_not_account_not_found(self):
+        capped = {
+            'status': False,
+            'message': 'Test mode daily limit of 3 live bank resolves exceeded.',
+        }
+        with mock.patch(
+            'finance.paystack.requests.request', return_value=_response(capped, 429),
+        ):
+            response = self._lookup()
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertNotIn('account_number', response.data)
+        self.assertIn('Paystack Test Bank', response.data['detail'])
+
+    @override_settings(PAYSTACK_SECRET_KEY='sk_live_dummy')
+    def test_live_rate_limit_asks_to_wait(self):
+        with mock.patch(
+            'finance.paystack.requests.request',
+            return_value=_response({'status': False, 'message': 'Too many'}, 429),
+        ):
+            response = self._lookup()
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertIn('Try again in a few minutes', response.data['detail'])
 
     def test_needs_ten_digits_and_a_numeric_bank(self):
         with mock.patch('finance.paystack.requests.request') as http:
