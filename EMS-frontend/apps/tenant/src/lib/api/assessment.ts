@@ -324,7 +324,13 @@ export const assessmentApi = {
       },
     );
     if (!res.ok) throw new Error(`Report card failed (${res.status})`);
-    return res.blob();
+    const blob = await res.blob();
+    const [{ asRole, track }, { getRole }] = await Promise.all([
+      import("@/lib/analytics"),
+      import("@/lib/auth/token-store"),
+    ]);
+    track("report_card_downloaded", { as_role: asRole(getRole()) });
+    return blob;
   },
 };
 

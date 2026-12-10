@@ -84,6 +84,12 @@ jobs:
           ROOT_DOMAIN: ${{ vars.NEXT_PUBLIC_ROOT_DOMAIN }}
           PLATFORM_HOST: ${{ vars.NEXT_PUBLIC_PLATFORM_HOST }}
           PLATFORM_ORIGIN: ${{ vars.NEXT_PUBLIC_PLATFORM_ORIGIN }}
+          # PostHog (playbook Prompt 6). All optional: an empty key builds
+          # with PostHog off, and source maps need the project id plus the
+          # POSTHOG_PERSONAL_API_KEY secret (passed below as a BuildKit secret).
+          POSTHOG_KEY: ${{ vars.NEXT_PUBLIC_POSTHOG_KEY }}
+          POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
+          KOWE_ENVIRONMENT: ${{ needs.setup.outputs.environment }}
         run: |
           {
             echo "list<<EOF"
@@ -101,6 +107,14 @@ jobs:
               platform)
                 echo "NEXT_PUBLIC_PLATFORM_API_URL=$PLATFORM_API_URL"
                 echo "NEXT_PUBLIC_ROOT_DOMAIN=$ROOT_DOMAIN"
+                ;;
+            esac
+            case "$IMAGE" in
+              tenant|platform)
+                echo "NEXT_PUBLIC_POSTHOG_KEY=$POSTHOG_KEY"
+                echo "NEXT_PUBLIC_KOWE_ENVIRONMENT=$KOWE_ENVIRONMENT"
+                echo "NEXT_PUBLIC_KOWE_RELEASE=$SHA"
+                echo "POSTHOG_PROJECT_ID=$POSTHOG_PROJECT_ID"
                 ;;
             esac
             echo "EOF"
@@ -121,6 +135,11 @@ jobs:
           platforms: linux/amd64
           push: true
           build-args: ${{ steps.args.outputs.list }}
+          # Source-map upload key. A BuildKit secret, so it is not in the
+          # image or its history; empty (secret unset) skips the upload.
+          # The api Dockerfile has no mount for it, so it is unused there.
+          secrets: |
+            posthog_personal_api_key=${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           tags: |
             ${{ needs.setup.outputs.registry }}/kowe-${{ matrix.image }}:${{ needs.setup.outputs.env }}
             ${{ needs.setup.outputs.registry }}/kowe-${{ matrix.image }}:${{ needs.setup.outputs.env }}-${{ needs.setup.outputs.sha }}

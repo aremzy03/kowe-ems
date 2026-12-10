@@ -135,6 +135,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django_tenants.utils import get_public_schema_name, schema_exists, tenant_context
+from config import analytics
 
 logger = logging.getLogger(__name__)
 
@@ -311,6 +312,14 @@ def provision_tenant(*, school_name, slug, admin_email, invited_by):
 
     _invite, sent = _send_admin_invite(tenant, email=admin_email, invited_by=invited_by)
     _audit('PROVISIONED', tenant, invited_by, address=_primary_domain(tenant), admin_email=admin_email)
+    # Runs on the public schema: name the new school's group explicitly.
+    analytics.group_identify_school(tenant)
+    analytics.capture_actor_on_commit(
+        'school_provisioned',
+        actor=invited_by,
+        properties={'slug': slug},
+        groups={analytics.SCHOOL_GROUP: slug},
+    )
     return tenant, sent
 
 

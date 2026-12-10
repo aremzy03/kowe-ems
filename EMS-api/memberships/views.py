@@ -14,6 +14,7 @@ from django.db.models import Exists, OuterRef, Q
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from rest_framework.decorators import action
 
+from config import analytics
 from accounts.passwords import revoke_refresh_tokens
 from accounts.session import attach_refresh_cookie, signup_session
 from accounts.throttles import AuthEndpointThrottle
@@ -445,6 +446,9 @@ class StaffInviteAcceptView(APIView):
         result = serializer.save()
         membership = result['membership']
         user = result['user']
+        analytics.capture_actor_on_commit(
+            'staff_invite_accepted', actor=user, role=membership.role,
+        )
         # The serializer checked a password either way (the new one, or an
         # existing account's current one), so sign the invitee straight in.
         session, refresh = signup_session(request, user)
@@ -557,6 +561,12 @@ class ParentSignupConfirmView(APIView):
         result = serializer.save()
         membership = result['membership']
         user = result['user']
+        analytics.capture_actor_on_commit(
+            'parent_signed_up',
+            actor=user,
+            role=membership.role,
+            properties={'linked_count': len(result['linked'])},
+        )
         # Only a brand-new account chose a password here. An existing
         # account was attached from the emailed link alone, so it signs in
         # with its own password rather than getting a session from the link.

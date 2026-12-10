@@ -12,6 +12,7 @@ import logging
 from celery import shared_task
 from django_tenants.utils import schema_context
 
+from config import analytics
 from documents import storage
 from documents.models import StoredDocument
 
@@ -71,6 +72,7 @@ def generate_report_cards(self, summary_ids, schema_name):
 
     stored = 0
     failed = []
+    render_failed = 0
     with schema_context(schema_name):
         summaries = (
             TermResultSummary.objects.filter(pk__in=summary_ids, is_published=True)
@@ -82,6 +84,7 @@ def generate_report_cards(self, summary_ids, schema_name):
                 pdf = render_report_card_pdf(student=summary.student, term=summary.term)
             except Exception:
                 logger.exception('Could not render report card for summary %s', summary.pk)
+                render_failed += 1
                 continue
             try:
                 _doc, created = store_report_card(summary, pdf)
@@ -90,8 +93,18 @@ def generate_report_cards(self, summary_ids, schema_name):
                 failed.append(str(summary.pk))
             else:
                 stored += created
+        retrying = bool(failed) and self.request.retries < self.max_retries
+        # One event per attempt. A storage failure counts only when the task
+        # gives up on it, so the counts add up across retries.
+        failed_count = render_failed + (0 if retrying else len(failed))
+        if stored or failed_count:
+            analytics.capture(
+                'report_card_generated',
+                distinct_id=analytics.SCHOOL,
+                properties={'count': stored, 'failed_count': failed_count},
+            )
     if failed:
-        if self.request.retries >= self.max_retries:
+        if not retrying:
             logger.error('Gave up storing report cards for summaries %s in %s', failed, schema_name)
         else:
             raise self.retry(args=(failed, schema_name), countdown=30 * 2 ** self.request.retries)

@@ -14,7 +14,8 @@ requests==2.34.2
 redis==8.1.0
 psycopg2-binary==2.9.12
 django-ratelimit==4.1.0
-sentry-sdk==2.68.1
+# Analytics, error tracking (config/analytics.py)
+posthog==8.15.6
 pytest-django==4.14.0
 gunicorn==23.0.0
 # Serves collected static files (Django admin CSS/JS) from gunicorn.

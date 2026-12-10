@@ -559,6 +559,7 @@ class PublishClassResultsSerializer(serializers.Serializer):
                 arm=validated_data['arm'],
                 term=validated_data['term'],
                 allow_missing_marks=validated_data.get('allow_missing_marks', False),
+                actor=validated_data.get('actor'),
             )
         except MissingMarksError:
             raise  # the view returns the breakdown

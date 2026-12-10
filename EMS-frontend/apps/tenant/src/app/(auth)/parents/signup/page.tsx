@@ -151,6 +151,12 @@ function ParentSignupForm() {
           <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
             {isSubmitting ? "Sending…" : "Email me a link"}
           </Button>
+          {/* Analytics notice (playbook Prompt 8, D2). There is no privacy
+              page on kowe.app yet; link it here once there is. */}
+          <p className="text-xs text-ink/65">
+            Kowe records how the app is used, with all personal details hidden, to fix problems and improve it. You
+            can turn this off in Account.
+          </p>
         </form>
         </>
         )}

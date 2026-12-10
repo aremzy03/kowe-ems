@@ -467,7 +467,7 @@ class PublishClassResultsView(APIView):
         serializer = PublishClassResultsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            result = serializer.save()
+            result = serializer.save(actor=request.user)
         except MissingMarksError as exc:
             missing = dict(exc.missing)
             missing.pop('by_student', None)

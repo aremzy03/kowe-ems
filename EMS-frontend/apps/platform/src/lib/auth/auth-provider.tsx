@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { identifyFromMe, resetAnalytics } from "@/lib/analytics";
 import {
   displayNameFromMe,
   me as fetchMe,
@@ -44,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const applyMe = useCallback((profile: MeResponse) => {
     setDisplayName(displayNameFromMe(profile));
+    identifyFromMe(profile);
     if (profile.role) {
       setRole(profile.role);
       setRoleState(profile.role);
@@ -106,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(() => {
     clearPlatformSession();
+    resetAnalytics();
     setAccess(null);
     setRoleState(null);
     setDisplayName(null);

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnalyticsPreferenceCard } from "@/components/account/AnalyticsPreferenceCard";
 import { ChangePasswordCard } from "@/components/account/ChangePasswordCard";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, Label, PageHeader } from "@/components/ui";
 import { Toast } from "@/components/ui/client";
@@ -202,6 +203,7 @@ export default function ParentAccountPage() {
       </Card>
 
       <ChangePasswordCard />
+      <AnalyticsPreferenceCard />
       <Toast open={toast !== null} onClose={() => setToast(null)} message={toast ?? ""} />
     </div>
   );

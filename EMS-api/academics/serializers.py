@@ -4,6 +4,8 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
+from config import analytics
+
 from academics.models import (
     Arm,
     ClassLevel,
@@ -76,6 +78,10 @@ def redeem_codes_for_parent(user, codes):
                 'student_id': str(student.pk),
                 'name': f'{student.first_name} {student.last_name}'.strip(),
             })
+    if linked:
+        analytics.capture_actor_on_commit(
+            'students_linked', actor=user, properties={'count': len(linked)},
+        )
     return linked, not_linked
 
 
@@ -140,6 +146,9 @@ class LinkingCodeRedeemSerializer(serializers.Serializer):
                 'relationship_to_student',
                 Guardian.Relationship.GUARDIAN,
             ),
+        )
+        analytics.capture_actor_on_commit(
+            'students_linked', actor=request.user, request=request, properties={'count': 1},
         )
         return linking_code
 

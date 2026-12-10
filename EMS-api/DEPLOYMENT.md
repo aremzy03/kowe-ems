@@ -71,6 +71,8 @@ required reviewers to `production` as a second gate. Every name below is set in
 | `DOKPLOY_APP_PDF_WORKER` | deploy | " | " |
 | `DOKPLOY_APP_TENANT` | deploy | " | " |
 | `DOKPLOY_APP_PLATFORM` | deploy | " | " |
+| `NEXT_PUBLIC_POSTHOG_KEY` | tenant and platform builds (optional; empty = PostHog off) | the project token `phc_...` | same token |
+| `POSTHOG_PROJECT_ID` | tenant and platform builds: source-map upload (optional) | `388270` | `388270` |
 
 An application id is in the Dokploy app's URL, or from `GET /api/project.all`.
 
@@ -81,10 +83,19 @@ An application id is in the Dokploy app's URL, or from `GET /api/project.all`.
 | `DOKPLOY_API_KEY` | deploy | Generated in the Dokploy panel (profile settings, API/CLI keys). Sent as `x-api-key`. |
 | `CF_ACCESS_CLIENT_ID` | deploy | Cloudflare Zero Trust service token for the `ops.kowe.app` Access app (add a **Service Auth** policy for it). |
 | `CF_ACCESS_CLIENT_SECRET` | deploy | Same service token. |
+| `POSTHOG_PERSONAL_API_KEY` | tenant and platform builds (optional) | Personal API key scoped to `error_tracking:write` only. Reaches the Docker build as a BuildKit secret, never a build arg, so it isn't in the image. Without it, builds skip the source-map upload. |
+
+The build also passes `NEXT_PUBLIC_KOWE_ENVIRONMENT` (`staging`/`production`,
+from the Environment) and `NEXT_PUBLIC_KOWE_RELEASE` (the 7-character sha) to
+the frontends; nothing to set for those.
 
 GHCR pushes use the built-in `GITHUB_TOKEN` (`packages: write`); nothing to add.
 API runtime settings (`SECRET_KEY`, `R2_*`, …) live in Dokploy, not GitHub; see
-`.env.production.example`.
+`.env.production.example`. That includes PostHog for the API and both
+workers: `POSTHOG_PROJECT_TOKEN` (the same `phc_...` token; empty = off),
+`POSTHOG_HOST` (`https://eu.i.posthog.com`) and `KOWE_ENVIRONMENT`
+(`staging` or `production`). The release tag comes from the image's
+`GIT_SHA`.
 
 Before the first run, check the endpoint against the installed Dokploy version
 at `https://ops.kowe.app/swagger`: the workflow calls
@@ -133,9 +144,17 @@ does not read GitHub Environments, so these are set here, not in GitHub:
 | `NEXT_PUBLIC_TALLY_FORM_URL` | Tally embed URL (empty shows a placeholder) |
 | `NEXT_PUBLIC_WHATSAPP_NUMBER` | `234…` (no `+`) |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | contact address |
+| `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project token `phc_...` (web analytics; empty = off) |
 
 They apply to every branch, so preview builds of other branches also point at
-`kowe.app`. That is fine: there is no staging marketing site.
+`kowe.app`. That is fine: there is no staging marketing site. Preview builds
+also send PostHog events tagged `environment=production`; filter preview
+traffic out by host (`*.workers.dev`) in Web analytics if it ever matters.
+
+The site also has a small Worker (`apps/marketing/src/worker.ts`, `main` in
+`wrangler.jsonc`) that runs only for `/ingest/*` and proxies it to PostHog EU,
+so ad blockers don't drop analytics. Every other path is served straight from
+the static files, with no Worker invocation.
 
 Custom domains `kowe.app` and `www.kowe.app` are attached under Settings →
 Domains & Routes (redirect `www` to the apex with a Cloudflare redirect rule).
@@ -143,6 +162,24 @@ Rollback: Deployments tab → pick an earlier version → **Rollback**.
 
 Do not run `wrangler deploy` for this Worker from GitHub Actions as well; two
 pipelines deploying the same Worker race each other.
+
+## PostHog (errors, replay, analytics)
+
+One EU project (`https://eu.posthog.com`) for every app, told apart by the
+`environment` property. Each app is off when its key is empty. Plan and
+decisions: `EMS-PostHog-Playbook.md`; event list: `EMS-frontend/docs/analytics.md`.
+
+| App | Where it's set | Variables |
+|---|---|---|
+| `api`, `worker`, `pdf-worker` | Dokploy env (runtime) | `POSTHOG_PROJECT_TOKEN` (`phc_...`), `POSTHOG_HOST` (`https://eu.i.posthog.com`), `KOWE_ENVIRONMENT` (`staging`/`production`). Release = the image's `GIT_SHA`. |
+| `tenant`, `platform` | GitHub Environment (build args) | `NEXT_PUBLIC_POSTHOG_KEY` and `POSTHOG_PROJECT_ID` variables, `POSTHOG_PERSONAL_API_KEY` secret (source maps). `NEXT_PUBLIC_KOWE_ENVIRONMENT` and `NEXT_PUBLIC_KOWE_RELEASE` come from the workflow. |
+| `kowe-marketing` | Cloudflare Workers Builds variables | `NEXT_PUBLIC_POSTHOG_KEY` |
+
+**Turning PostHog off.**
+- **API and workers:** clear `POSTHOG_PROJECT_TOKEN` in Dokploy and redeploy the three apps. Nothing else is needed; the SDK isn't started.
+- **Frontends:** `NEXT_PUBLIC_POSTHOG_KEY` is compiled in, so clear the GitHub variable and run the deploy workflow again; for marketing, clear the Workers Builds variable and retry the latest build.
+- **Faster, for every app at once:** in PostHog, project settings, turn off session replay, autocapture and exception capture (remote config). This applies on the next page load without a deploy, but the API still sends its events.
+- To stop source-map uploads only, delete the `POSTHOG_PERSONAL_API_KEY` secret.
 
 ## Rollback
 

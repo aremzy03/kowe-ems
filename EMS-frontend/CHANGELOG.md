@@ -4,6 +4,18 @@ Status snapshot as of **2026-11-06** (evening: staff directory, guardians/linkin
 
 Apps: `apps/tenant` (`http://{slug}.localhost:3000`) and `apps/platform` (`http://platform.localhost:3001`). API host is `http://localhost:8000`. School calls send `X-Tenant-Slug`. The platform app omits it. Contract: `docs/API_MAPPING.md`, `docs/INTEGRATION.md`.
 
+## PostHog: errors, replay and product analytics (2026-12-10)
+
+Plan and decisions: `EMS-api/EMS-PostHog-Playbook.md`. Event list and how to add one: `docs/analytics.md`.
+
+- **Tenant and platform apps:** `posthog-js` 1.458.5, started in `src/instrumentation-client.ts` only when `NEXT_PUBLIC_POSTHOG_KEY` is set at build time. Traffic goes through `/ingest` (Next rewrites), so ad blockers don't drop it. On sign-in the user is identified by id with `first_name`, `role` and the `school` group; sign-out resets.
+- **Privacy:** all replay text and inputs masked, 2FA setup and the results/marks/import pages blocked from replay, autocapture sends no text or attributes, and URLs keep only allowlisted query params (`scrubUrl`).
+- **Errors:** route and global error boundaries, unhandled exceptions, and React Query failures with status 500+ or no response.
+- **Events:** `report_card_downloaded`, `receipt_downloaded`, `fee_payment_started`, `fee_payment_abandoned`, `setup_step_opened`, `parent_invite_preview_opened`, `login_failed`, `twofa_failed`.
+- **"Help improve Kowe"** on `/parent/account` and `/profile` turns browser analytics and replay off for this browser; parent signup says so under the submit button. An opted-out browser skips `/flags/` too.
+- **Source maps** upload to PostHog in the Docker build when `POSTHOG_PERSONAL_API_KEY` (BuildKit secret) and `POSTHOG_PROJECT_ID` are set, then are deleted so they're never served. A failed upload warns instead of failing the build. The frontend images now need BuildKit.
+- **Marketing site:** anonymous web analytics (no replay), `waitlist_cta_clicked` and `whatsapp_cta_clicked`, proxied by a small Worker (`apps/marketing/src/worker.ts`) that runs only for `/ingest/*`.
+
 ## Guardians drawer on the students list (2026-12-09)
 
 - **`/admin/students`: Guardians opens a drawer from the row** (full screen on phones) instead of a panel at the very bottom of the page that nobody saw. It is titled with the student's name and admission number. Focus moves into it, Escape or ✕ closes it, and focus returns to the row's Guardians button. The guardians are a stacked list (name, primary and account badges, relationship, phone, email) instead of a five-column table, and the add-guardian and edit forms submit on Enter.

@@ -6,6 +6,8 @@ from rest_framework import serializers, status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from config import analytics
+
 from academics.parent_access import (
     filter_queryset_for_parent_student_access,
     parent_has_link_to_student,
@@ -428,6 +430,19 @@ class InvoiceGenerateView(APIView):
         except DjangoValidationError as exc:
             detail = exc.message_dict if hasattr(exc, 'message_dict') else str(exc)
             return Response(detail, status=status.HTTP_400_BAD_REQUEST)
+
+        # Here, not in the services: "all classes" runs the class function
+        # once per class, and this is one admin action.
+        analytics.capture_actor_on_commit(
+            'invoices_generated',
+            actor=request.user,
+            request=request,
+            properties={
+                'term_id': str(term.pk),
+                'invoice_count': len(result['created']),
+                'scope': 'all' if class_level is None else 'class',
+            },
+        )
 
         created = (
             Invoice.objects.filter(pk__in=[inv.pk for inv in result['created']])

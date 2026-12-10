@@ -144,10 +144,17 @@ Refresh and logout require a CSRF header (`X-CSRFToken`) matching Django’s `cs
 
 ---
 
-## CORS, auth throttles, and Sentry (Prompt 7)
+## CORS, auth throttles, and error tracking (Prompt 7)
 
 **CORS:** `CORS_ALLOWED_ORIGINS` is a comma-separated env list; `CORS_ALLOWED_ORIGIN_REGEXES` covers school frontend subdomains (e.g. `^https://[\\w-]+\\.yourapp\\.com$`). Credentials are always allowed so the refresh cookie can be sent. `X-Tenant-Slug` is in `CORS_ALLOW_HEADERS`. Production hard-sets `CORS_ALLOW_ALL_ORIGINS=False`. Local defaults to `CORS_ALLOW_ALL_ORIGINS=True` (convenience); set it `False` in `.env` to use the explicit list / regexes. `CSRF_TRUSTED_ORIGINS` accepts Django wildcards (`https://*.yourapp.com`, `http://*.localhost:3000`).
 
 **Throttles:** DRF `AuthEndpointThrottle` on `POST /api/auth/login/` and `POST /api/auth/refresh/` only — 5 requests per minute per IP (`AUTH_THROTTLE_RATE`). Tunable, not a final policy. Logout and verify are not throttled by this class.
 
-**Sentry:** initialized in `config.settings.production` only, when `SENTRY_DSN` is set, with Django and Celery integrations. Not wired in `local.py`.
+**Error tracking and analytics (PostHog):** on in any environment where `POSTHOG_PROJECT_TOKEN` is set (EU cloud, `POSTHOG_HOST`), off when it is empty, so local dev, tests and CI send nothing. It captures:
+
+- Unhandled view errors and DRF 5xx, through PostHog's Django middleware and DRF exception handler.
+- Celery task failures (final failure only, tagged with the task's `schema_name` and school).
+- Anything logged with `logger.exception(...)`.
+- Product events sent through `config/analytics.py`, the only module that imports the SDK.
+
+Every event carries `environment` (`KOWE_ENVIRONMENT`) and `release` (`KOWE_RELEASE`), plus the `school` group inside a tenant. No child data in events: see `EMS-PostHog-Playbook.md`, D8.

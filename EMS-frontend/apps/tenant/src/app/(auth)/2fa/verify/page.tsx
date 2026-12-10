@@ -18,6 +18,7 @@ import {
 } from "@/lib/api/auth";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
+import { track } from "@/lib/analytics";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { getPreAuthToken, getRole } from "@/lib/auth/token-store";
 
@@ -70,6 +71,9 @@ function TwoFaVerifyForm() {
       }
       setError("Unexpected response from verify.");
     } catch (err) {
+      if (err instanceof ApiRequestError && err.status >= 400 && err.status < 500) {
+        track("twofa_failed");
+      }
       if (err instanceof ApiRequestError) {
         setError(mapDrfErrors(err.data).form ?? err.message);
       } else {

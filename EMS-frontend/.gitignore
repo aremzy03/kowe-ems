@@ -17,6 +17,9 @@ coverage
 .next/
 out/
 
+# wrangler dev state (marketing)
+.wrangler/
+
 # production
 build
 

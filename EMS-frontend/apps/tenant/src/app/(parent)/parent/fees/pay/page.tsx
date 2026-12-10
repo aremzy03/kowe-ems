@@ -14,6 +14,7 @@ import {
   PageHeader,
 } from "@/components/ui";
 import { financeApi } from "@/lib/api/finance";
+import { trackCheckoutStarted } from "@/lib/analytics";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/format-date";
@@ -105,6 +106,7 @@ function PayForm() {
               invoices: payable.map((inv) => inv.id),
             });
       if (res.authorization_url) {
+        trackCheckoutStarted(payable.length, charge ?? 0);
         window.location.assign(res.authorization_url);
         return;
       }

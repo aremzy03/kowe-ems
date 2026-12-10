@@ -12,6 +12,7 @@ import {
   type SetupStepState,
 } from "@/lib/api/academics";
 import { formatApiError } from "@/lib/api/errors";
+import { track } from "@/lib/analytics";
 import { useAppSession } from "@/lib/auth/use-app-session";
 import { cn } from "@/lib/cn";
 
@@ -131,6 +132,7 @@ function StepRow({
         <div className="col-start-2 flex flex-wrap items-center gap-x-4 gap-y-2 sm:col-start-3 sm:row-start-1 sm:flex-col sm:items-end">
           <Link
             href={step.href}
+            onClick={() => track("setup_step_opened", { step: step.key })}
             className={cn(
               "font-semibold focus-visible:outline-accent-1",
               step.state === "done"

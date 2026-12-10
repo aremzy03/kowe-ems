@@ -14,7 +14,7 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 
 | Phase | Scope | Code |
 |---|---|---|
-| 0 | Tenants, shared `User`, JWT cookie auth, Docker Compose, CORS, auth throttle, Sentry in production | Built |
+| 0 | Tenants, shared `User`, JWT cookie auth, Docker Compose, CORS, auth throttle, PostHog error tracking (Sentry until 2026-12-10) | Built |
 | 0.1 | `HeaderTenantMiddleware` | Built |
 | 1 | RBAC, staff invites, admin/bursar TOTP, parent signup, linking codes, academic structure | Built |
 | 2 | Weighted components, idempotent scores, recompute/ranking, broadsheet, WeasyPrint report cards | Built |
@@ -24,6 +24,16 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 
 `communications` is no longer an empty app.
 
+
+## PostHog replaces Sentry (2026-12-10)
+
+Plan and decisions: `EMS-PostHog-Playbook.md`. Event list: `EMS-frontend/docs/analytics.md`.
+
+- **Sentry is gone.** `sentry-sdk` is removed; `posthog==8.15.6` replaces it. Everything lives in `config/analytics.py` and is off unless `POSTHOG_PROJECT_TOKEN` is set (new settings `POSTHOG_PROJECT_TOKEN`, `POSTHOG_HOST`, `KOWE_ENVIRONMENT`; release = `KOWE_RELEASE` from the image's `GIT_SHA`). Local dev, tests and CI send nothing.
+- **Errors:** `PosthogContextMiddleware` after tenant resolution, DRF's handled 5xx via `posthog.integrations.drf.exception_handler`, `logger.exception(...)` records via `PostHogErrorHandler` on the root logger, and final Celery failures via `PosthogCeleryIntegration` (lifecycle events off) in every process. Each carries the user, the `school` group and `schema_name`, and links to the browser's replay through the `X-PostHog-*` tracing headers (now allowed by CORS; analytics context only, never auth).
+- **Business events** (12), sent after commit with the acting user's id and role, no child data: `school_provisioned`, `staff_invite_accepted`, `parent_signed_up`, `students_linked`, `invoices_generated`, `payment_succeeded`, `payment_reversed`, `results_published`, `attendance_marked`, `transcript_issued`, `report_card_generated`, `parent_invites_sent`. `publish_class_term_results` gained an `actor` argument.
+- **Docs:** `DEPLOYMENT.md` has a PostHog section (variables per app, how to turn it off); `.env.example` and `.env.production.example` list the variables.
+- Tests: `config/test_analytics.py`, `config/test_error_tracking.py` and `test_analytics_events.py` in finance, memberships, assessment, attendance, platform_admin and communications, with the shared `config/analytics_testing.AnalyticsCaptureMixin`. Full suite: 805 passed.
 
 ## Parent-link status on students (2026-12-09)
 

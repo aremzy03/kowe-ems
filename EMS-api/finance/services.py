@@ -34,6 +34,7 @@ from django.utils.dateparse import parse_datetime
 from django.utils.timezone import is_naive, make_aware
 
 from academics.models import ClassLevel, Enrollment
+from config import analytics
 from finance.models import (
     FeeStructure,
     FinanceAuditLog,
@@ -1463,6 +1464,11 @@ def reverse_manual_payment(*, payment, reversed_by, reason):
         amount=locked.amount,
         reference=locked.reference,
         reason=reason,
+    )
+    analytics.capture_actor_on_commit(
+        'payment_reversed',
+        actor=reversed_by,
+        properties={'amount_ngn': float(locked.amount)},
     )
     return locked
 

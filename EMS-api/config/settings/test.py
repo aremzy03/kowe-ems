@@ -77,3 +77,9 @@ REST_FRAMEWORK = {
         'report_card': '100000/min',
     },
 }
+
+# PostHog is never called from tests (tests that need it mock the SDK and
+# override POSTHOG_ENABLED).
+POSTHOG_PROJECT_TOKEN = ''
+POSTHOG_ENABLED = False
+POSTHOG_MW_CAPTURE_EXCEPTIONS = False
