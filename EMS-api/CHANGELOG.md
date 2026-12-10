@@ -24,6 +24,10 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 
 `communications` is no longer an empty app.
 
+
+## Parent-link status on students (2026-12-09)
+
+- `GET /api/academics/students/` rows (and student detail) carry `parent_status`: `linked` (a guardian with a parent account), `pending` (a guardian on file, no parent account yet), or `none` (no guardian). The list filters on it with `?parent=linked|pending|none`; other values are ignored. It is one annotated query (`academics/parent_status.py`). Tests: `academics/test_parent_status.py` (4).
 ## Signing up signs you in (2026-12-08)
 
 - **`POST /api/memberships/invites/accept/`** returns `session`, the same body `POST /api/auth/login/` would, and sets the refresh cookie. Teacher: access token. Admin/bursar: `requires_2fa` + `pre_auth_token` (+ `enrollment_required`), no tokens until 2FA. The accept already checks a password for new and existing accounts.

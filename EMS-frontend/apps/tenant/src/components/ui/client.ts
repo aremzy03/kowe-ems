@@ -7,6 +7,7 @@ export {
   type ConfirmDeleteModalProps,
 } from "./confirm-delete";
 export { Toast, type ToastProps } from "./toast";
+export { CopyButton, type CopyButtonProps } from "./copy-button";
 export {
   EntitySearchField,
   type EntitySearchFieldProps,

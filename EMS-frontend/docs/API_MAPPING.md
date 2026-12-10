@@ -102,7 +102,7 @@ No `/me` endpoint for MVP — role comes from login/2FA JSON (and optional clien
 | | CRUD | `/api/academics/class-levels/` | ViewSet |
 | | CRUD | `/api/academics/arms/` | ViewSet |
 | | CRUD | `/api/academics/subjects/` | ViewSet |
-| `/admin/students` | CRUD | `/api/academics/students/` | ViewSet |
+| `/admin/students` | CRUD | `/api/academics/students/` | ViewSet; each row has `parent_status` (`linked` \| `pending` \| `none`), list filter `?parent=` |
 | `/admin/enrollment` | CRUD | `/api/academics/enrollments/` | ViewSet. List filters `term`, `class_level`, `arm`, `status`, `search`; paged (see "List pagination") |
 | `/admin/assignments` | CRUD | `/api/academics/class-subject-assignments/` | ViewSet |
 | | CRUD | `/api/academics/class-teacher-assignments/` | ViewSet |
@@ -305,7 +305,7 @@ Playbook: `EMS-api/EMS-Pagination-Playbook.md`. Every list a screen shows as a t
 
 | UI route | Path | Filters / notes |
 |---|---|---|
-| `/admin/students` | `/api/academics/students/` | `q`, `class` (or `unplaced`), `arm` in the URL |
+| `/admin/students` | `/api/academics/students/` | `q`, `class` (or `unplaced`), `arm`, `parent` in the URL |
 | `/admin/staff` | `/api/memberships/members/`, `/api/memberships/invites/` | **New `search`** (name or email) on both. Members: `mq`, `mrole`, `mpage`; invites: `iq`, `ipage` |
 | `/admin/enrollment` | `/api/academics/enrollments/` | **New filters** `term`, `class_level`, `arm`, `status`, `search` (400 on a bad value). Defaults to the current term; `?term=all` for every term. Enroll picker is `StudentSearchField` |
 | `/admin/notifications` | `/api/communications/notifications/` | `status`, `channel`, `trigger`, `from`, `to` in the URL |

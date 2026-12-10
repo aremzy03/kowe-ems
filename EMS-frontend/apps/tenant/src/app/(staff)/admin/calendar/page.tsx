@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
   Button,
+  DeleteButton,
+  EditButton,
   Card,
   CardBody,
   CardHeader,
@@ -241,18 +243,13 @@ export default function AdminCalendarPage() {
                         </TD>
                         <TD>{e.closes_school ? e.school_days_closed : "—"}</TD>
                         <TD className="whitespace-nowrap text-right">
-                          <Button
-                            variant="ghost"
-                            size="sm"
+                          <EditButton
+                            label={e.title}
                             onClick={() =>
                               setDraft({ id: e.id, title: e.title, kind: e.kind, start_date: e.start_date, end_date: e.end_date, notes: e.notes })
                             }
-                          >
-                            Edit
-                          </Button>
-                          <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(e)}>
-                            Remove
-                          </Button>
+                          />
+                          <DeleteButton label={e.title} onClick={() => setConfirmDelete(e)} />
                         </TD>
                       </TR>
                     ))}

@@ -4,6 +4,29 @@ Status snapshot as of **2026-11-06** (evening: staff directory, guardians/linkin
 
 Apps: `apps/tenant` (`http://{slug}.localhost:3000`) and `apps/platform` (`http://platform.localhost:3001`). API host is `http://localhost:8000`. School calls send `X-Tenant-Slug`. The platform app omits it. Contract: `docs/API_MAPPING.md`, `docs/INTEGRATION.md`.
 
+## Guardians drawer on the students list (2026-12-09)
+
+- **`/admin/students`: Guardians opens a drawer from the row** (full screen on phones) instead of a panel at the very bottom of the page that nobody saw. It is titled with the student's name and admission number. Focus moves into it, Escape or ✕ closes it, and focus returns to the row's Guardians button. The guardians are a stacked list (name, primary and account badges, relationship, phone, email) instead of a five-column table, and the add-guardian and edit forms submit on Enter.
+- **Reissuing a live code asks first** and says what it does: the current code stops working, and parents already linked keep their access. Issuing a code when none is unused goes straight through. **Unlink asks first** and says the parent loses access to the child's results, attendance and fees. Each of these, plus adding, linking, editing and making a guardian primary, ends with a toast. Errors show inside the confirm or the drawer.
+- **Parent column and filter:** each row shows Linked, Code unused or No guardian, and a Parent filter (Any, Linked, Code not used yet, No guardian) sits beside "Class this term". It is kept in the URL (`?parent=`).
+- **List polish:** the table no longer draws a frame inside the card; rows stay on one line at 1280px, stack on phones; "Not placed" and "Used" have readable contrast. Adding a student no longer opens the guardians view.
+- **Edit opens a drawer too**, titled with the name and admission number. Enter saves, a toast confirms, and focus returns to the row's Edit button.
+- **Copy is an icon** (new `CopyButton`) on the list, in the guardians drawer and in the new-student banner. It turns into a tick for two seconds and announces "Copied".
+- **Edit is a pen icon** (`EditButton`, named for screen readers, e.g. "Edit Efe Abubakar") on the same tables, on calendar events and on each guardian in the guardians drawer. The calendar's "Remove" became the trash icon to match. Both buttons share one `IconButton` in `components/ui/icon-button.tsx`.
+- **Delete is a red trash icon** (new `DeleteButton`, named for screen readers, e.g. "Delete Efe Abubakar") everywhere a table row had a Delete button: students, enrollment, assessment components, fee structures, and sessions, terms, classes, arms and subjects. It still opens the same confirm. With the icons, the students list's row actions fit on one line from 1280px.
+- **Shared:** `Modal` has a `drawer` variant and hands focus back to its opener on close; `ConfirmDeleteModal` takes `pendingLabel` and `tone`; `Toast` shows in the top layer so it appears above an open dialog.
+- Verified in headless Chromium at 1280px and 390px: open, focus in and back, reissue confirm (Escape closes only the confirm), add guardian with toast, unlink confirm and toast, and the parent filter. Typecheck and lint clean.
+
+## Payment account page polish (2026-12-08)
+
+- **No dead end without an authenticator.** The page checks your two-factor status first. If you have no authenticator, it says so before you fill anything in and links to Profile to set one up; the save used to fail with a 403 only after a full form and a bank lookup.
+- **Save says what's missing** ("Confirm the name on the account.", "Enter the 6-digit code…") instead of sitting greyed out. The form is a real `<form>`, so Enter submits, and editing any field clears the last save error.
+- **Bank search knows what people call banks:** GTB, UBA, FCMB, FBN, Stanbic, ALAT and others (`lib/finance/bank-aliases.ts`). It filters on every keystroke (262ms → 13ms to results).
+- **Faster first paint of the form:** the bank list and 2FA status now load alongside the account instead of after it.
+- **Saved account:** a ruled label/value list (valid `<dl>`), bank code shown beside the bank name, notes moved out of the list, and the header and card share one column so the status badge sits over the card.
+- **Shared:** badges never wrap (both apps); a picked option in `EntitySearchField` uses the input colour.
+- Verified in headless Chromium at 1280px and 390px: empty, typing, resolved, lookup error, no-authenticator, save error, and the awaiting-approval, configured and change-requested states. Typecheck and lint clean.
+
 ## Signing up signs you in (2026-12-08)
 
 - **`/accept-invite`:** after accepting, staff land on their home page instead of the sign-in page. Admins and bursars go to authenticator setup (or the code step if they already have one), the same as after a password login.

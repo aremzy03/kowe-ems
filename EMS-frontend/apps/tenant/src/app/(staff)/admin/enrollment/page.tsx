@@ -5,6 +5,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { StudentSearchField } from "@/components/academics/StudentSearchField";
 import {
   Button,
+  DeleteButton,
   Card,
   CardBody,
   EmptyState,
@@ -467,14 +468,11 @@ function AdminEnrollmentInner() {
                         </Select>
                       </TD>
                       <TD>
-                        <Button
-                          variant="ghost"
-                          size="sm"
+                        <DeleteButton
+                          label={`enrollment for ${e.student_name ?? "student"}`}
                           disabled={removeEnrollment.isPending}
                           onClick={() => setPendingDelete(e)}
-                        >
-                          Delete
-                        </Button>
+                        />
                       </TD>
                     </TR>
                   );

@@ -13,6 +13,8 @@ import { ClassPresetButton, ClassPresetPanel } from "@/components/academics/Clas
 import {
   Badge,
   Button,
+  EditButton,
+  DeleteButton,
   Card,
   CardBody,
   EmptyState,
@@ -1344,9 +1346,8 @@ export default function AdminAcademicsPage() {
                               >
                                 {flipping ? "Saving…" : session.is_active ? "Deactivate" : "Activate"}
                               </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
+                              <EditButton
+                                label={sessionLabel(session)}
                                 disabled={busy}
                                 aria-expanded={editing}
                                 aria-controls={
@@ -1355,12 +1356,9 @@ export default function AdminAcademicsPage() {
                                 onClick={() => {
                                   if (!editing) startEditSession(session);
                                 }}
-                              >
-                                Edit
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
+                              />
+                              <DeleteButton
+                                label={sessionLabel(session)}
                                 disabled={busy}
                                 onClick={() =>
                                   askDelete({
@@ -1369,9 +1367,7 @@ export default function AdminAcademicsPage() {
                                     label: sessionLabel(session),
                                   })
                                 }
-                              >
-                                Delete
-                              </Button>
+                              />
                             </ActionRow>
                           </TD>
                         </TR>
@@ -1777,21 +1773,17 @@ export default function AdminAcademicsPage() {
                                   {marking ? "Saving…" : "Make current"}
                                 </Button>
                               )}
-                              <Button
-                                variant="ghost"
-                                size="sm"
+                              <EditButton
+                                label={termLabel(term)}
                                 disabled={busy}
                                 aria-expanded={editing}
                                 aria-controls={editing ? `edit-term-${term.id}` : undefined}
                                 onClick={() => {
                                   if (!editing) startEditTerm(term);
                                 }}
-                              >
-                                Edit
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
+                              />
+                              <DeleteButton
+                                label={termLabel(term)}
                                 disabled={busy}
                                 onClick={() =>
                                   askDelete({
@@ -1800,9 +1792,7 @@ export default function AdminAcademicsPage() {
                                     label: termLabel(term),
                                   })
                                 }
-                              >
-                                Delete
-                              </Button>
+                              />
                             </ActionRow>
                           </TD>
                         </TR>
@@ -2180,17 +2170,13 @@ export default function AdminAcademicsPage() {
                                 Add arm
                               </Button>
                             ) : null}
-                            <Button
-                              variant="ghost"
-                              size="sm"
+                            <EditButton
+                              label={levelLabel(level)}
                               disabled={busy}
                               onClick={() => startEditLevel(level)}
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
+                            />
+                            <DeleteButton
+                              label={levelLabel(level)}
                               disabled={busy}
                               onClick={() =>
                                 askDelete({
@@ -2199,9 +2185,7 @@ export default function AdminAcademicsPage() {
                                   label: levelLabel(level),
                                 })
                               }
-                            >
-                              Delete
-                            </Button>
+                            />
                           </ActionRow>
                         )}
                       </div>
@@ -2229,9 +2213,8 @@ export default function AdminAcademicsPage() {
                                         <span style={{ fontFamily: "var(--font-mono)" }}>{arm.name}</span>
                                       </span>
                                       <ActionRow>
-                                        <Button
-                                          variant="ghost"
-                                          size="sm"
+                                        <EditButton
+                                          label={armLabel(arm, levelList)}
                                           disabled={busy}
                                           aria-expanded={editingArm}
                                           aria-controls={
@@ -2240,12 +2223,9 @@ export default function AdminAcademicsPage() {
                                           onClick={() => {
                                             if (!editingArm) startEditArm(arm);
                                           }}
-                                        >
-                                          Edit
-                                        </Button>
-                                        <Button
-                                          variant="ghost"
-                                          size="sm"
+                                        />
+                                        <DeleteButton
+                                          label={armLabel(arm, levelList)}
                                           disabled={busy}
                                           onClick={() =>
                                             askDelete({
@@ -2254,9 +2234,7 @@ export default function AdminAcademicsPage() {
                                               label: armLabel(arm, levelList),
                                             })
                                           }
-                                        >
-                                          Delete
-                                        </Button>
+                                        />
                                       </ActionRow>
                                     </div>
                                     {editingArm ? (
@@ -2546,9 +2524,8 @@ export default function AdminAcademicsPage() {
                           <TD>{subject.name}</TD>
                           <TD>
                             <ActionRow>
-                              <Button
-                                variant="ghost"
-                                size="sm"
+                              <EditButton
+                                label={subjectLabel(subject)}
                                 disabled={busy}
                                 aria-expanded={editing}
                                 aria-controls={
@@ -2557,12 +2534,9 @@ export default function AdminAcademicsPage() {
                                 onClick={() => {
                                   if (!editing) startEditSubject(subject);
                                 }}
-                              >
-                                Edit
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
+                              />
+                              <DeleteButton
+                                label={subjectLabel(subject)}
                                 disabled={busy}
                                 onClick={() =>
                                   askDelete({
@@ -2571,9 +2545,7 @@ export default function AdminAcademicsPage() {
                                     label: subjectLabel(subject),
                                   })
                                 }
-                              >
-                                Delete
-                              </Button>
+                              />
                             </ActionRow>
                           </TD>
                         </TR>

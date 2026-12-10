@@ -17,6 +17,20 @@ export type ModalProps = {
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
+  /** `drawer` slides in from the right edge; full screen on phones. */
+  variant?: "dialog" | "drawer";
+  id?: string;
+};
+
+const SURFACE = {
+  dialog: cn(
+    "fixed inset-0 m-auto max-h-[90vh] w-[min(100%-2rem,28rem)] overflow-auto",
+    "rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink shadow-nb-xl",
+  ),
+  drawer: cn(
+    "fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-none sm:w-[min(100%,40rem)]",
+    "overflow-hidden border-0 border-ink sm:border-l-[3.5px] sm:shadow-nb-xl",
+  ),
 };
 
 export function Modal({
@@ -26,8 +40,11 @@ export function Modal({
   children,
   footer,
   className,
+  variant = "dialog",
+  id,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const titleId = useId();
 
   useEffect(() => {
@@ -35,9 +52,16 @@ export function Modal({
     if (!dialog) return;
 
     if (open && !dialog.open) {
+      opener.current = document.activeElement as HTMLElement | null;
       dialog.showModal();
     } else if (!open && dialog.open) {
       dialog.close();
+    }
+    if (!open && opener.current) {
+      // Hand focus back to whatever opened the dialog, if it is still there.
+      const back = opener.current;
+      opener.current = null;
+      if (back.isConnected) back.focus();
     }
   }, [open]);
 
@@ -48,11 +72,11 @@ export function Modal({
   return (
     <dialog
       ref={dialogRef}
+      id={id}
       aria-labelledby={titleId}
       className={cn(
-        "fixed inset-0 m-auto max-h-[90vh] w-[min(100%-2rem,28rem)] overflow-auto",
-        "rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink bg-paper-card p-0 shadow-nb-xl",
-        "backdrop:bg-ink/50",
+        SURFACE[variant],
+        "bg-paper-card p-0 backdrop:bg-ink/50",
         "open:flex open:flex-col",
         className,
       )}

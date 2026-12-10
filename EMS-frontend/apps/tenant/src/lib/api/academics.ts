@@ -129,13 +129,18 @@ export type Student = {
   /** Current-term class and arm (list only). */
   class_level_name?: string | null;
   arm_name?: string | null;
+  /** linked: a parent account sees this child; pending: guardian on file, code not redeemed; none: no guardian. */
+  parent_status?: ParentStatus;
 };
+
+export type ParentStatus = "linked" | "pending" | "none";
 
 export type StudentListParams = {
   search?: string;
   class_level?: string;
   arm?: string;
   placement?: "unplaced";
+  parent?: ParentStatus;
   page?: number;
   page_size?: number;
 };

@@ -11,6 +11,10 @@ export type ConfirmDeleteModalProps = {
   description: string;
   pending?: boolean;
   confirmLabel?: string;
+  /** Shown on the confirm button while `pending`. */
+  pendingLabel?: string;
+  /** `primary` for a confirm that is not a deletion. */
+  tone?: "destructive" | "primary";
   error?: string | null;
 };
 
@@ -22,6 +26,8 @@ export function ConfirmDeleteModal({
   description,
   pending = false,
   confirmLabel = "Delete",
+  pendingLabel = "Deleting…",
+  tone = "destructive",
   error = null,
 }: ConfirmDeleteModalProps) {
   return (
@@ -35,12 +41,12 @@ export function ConfirmDeleteModal({
             Cancel
           </Button>
           <Button
-            variant="destructive"
+            variant={tone}
             size="sm"
             disabled={pending}
             onClick={onConfirm}
           >
-            {pending ? "Deleting…" : confirmLabel}
+            {pending ? pendingLabel : confirmLabel}
           </Button>
         </>
       }

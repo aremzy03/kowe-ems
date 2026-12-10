@@ -30,6 +30,7 @@ from academics.parent_access import (
     filter_queryset_for_parent_student_access,
     linked_student_ids_for_parent,
 )
+from academics.parent_status import PARENT_STATUSES, annotate_parent_status
 from academics.serializers import (
     ArmSerializer,
     ClassLevelSerializer,
@@ -220,7 +221,8 @@ class StudentViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
         """
         ``?search=`` name or admission number; ``?class_level=&arm=`` placed
         there in the current term; ``?placement=unplaced`` not in any class
-        this term. Every row carries its current-term class and arm.
+        this term; ``?parent=linked|pending|none`` by parent-link status.
+        Every row carries its current-term class, arm and parent status.
         """
         from django.db.models import Exists, OuterRef, Q, Subquery
 
@@ -233,6 +235,7 @@ class StudentViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
             class_level_name=Subquery(placements.values('class_level__name')[:1]),
             arm_name=Subquery(placements.values('arm__name')[:1]),
         ).order_by('last_name', 'first_name')
+        qs = annotate_parent_status(qs)
 
         search = (params.get('search') or '').strip()
         if search:
@@ -252,6 +255,9 @@ class StudentViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
             qs = qs.filter(Exists(here))
         if params.get('placement') == 'unplaced':
             qs = qs.exclude(Exists(Enrollment.objects.filter(student=OuterRef('pk'), term=term)))
+        parent = (params.get('parent') or '').strip()
+        if parent in PARENT_STATUSES:
+            qs = qs.filter(parent_status=parent)
         return qs
 
     @action(detail=True, methods=['get'], url_path='profile')

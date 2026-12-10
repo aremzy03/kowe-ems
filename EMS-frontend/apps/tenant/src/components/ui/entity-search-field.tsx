@@ -165,7 +165,7 @@ export function EntitySearchField({
               setQuery("");
             }}
             className={cn(
-              "flex min-h-[2.5rem] w-full items-center rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card px-3 py-2 text-left",
+              "flex min-h-[2.5rem] w-full items-center rounded-[var(--radius-nb-sm)] border border-ink bg-paper-field px-3 py-2 text-left",
               "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[3px] focus-visible:outline-accent-1",
               disabled && "cursor-not-allowed opacity-50",
             )}
