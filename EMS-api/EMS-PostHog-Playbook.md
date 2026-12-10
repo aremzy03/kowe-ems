@@ -638,7 +638,7 @@ wording is a starting point for the privacy policy.
 - Rename the project to **Kowe**. Timezone **Africa/Lagos**.
 - **Session replay:** turn recording on. Privacy: mask all inputs, mask all text, mask images. URL blocklist: the D10 paths. Retention: 30 days.
 - **Error tracking:** turn on exception autocapture.
-- **Authorized URLs / web app URLs:** `https://*.kowe.app`, `https://platform.kowe.app`, `https://kowe.app`, and the staging equivalents.
+- **Authorized URLs / web app URLs:** concrete URLs only (PostHog rejects wildcards): `https://kowe.app`, `https://platform.kowe.app`, `https://platform.kowe-staging.app`, and one real school host per environment (e.g. `https://demo.kowe-staging.app`). This only gates where the toolbar launches and the Web analytics domain picker; events from unlisted school hosts are still captured.
 - **Test account filter:** exclude `is_internal = true` and the `school` group key `testacademy`; make it the default for new insights.
 - Keep "Discard client IP data" on (already on).
 - **Group analytics:** confirm the `school` group type appears after the first tenant event. Name its singular/plural "School/Schools".
@@ -659,8 +659,11 @@ wording is a starting point for the privacy policy.
 
 ## P5 — Alerts
 
-- Error tracking alert: **new issue** and **issue reopened** → email (and Slack if you add it), filtered to `environment = production`.
-- Spike alert on any issue.
+- Alerts go to Slack, not email: PostHog's error tracking alerts can't deliver by email. Workspace "Kowe EMS" is connected under Settings → Integrations, and all alerts post to **#posthog-inbox**.
+- **Issue created** and **issue reopened**, filtered to `environment = production`. The message shows the environment and has a View Issue button.
+- **Issue spiking** on any issue. Spiking events carry no exception properties, so it can't be filtered by environment and staging spikes post too. It stays silent until spike detection is turned on in the error tracking settings.
+
+**Built as (2026-12-10):** three alerts created through the PostHog connector, named `Issue created · #posthog-inbox (auto)`, `Issue reopened · #posthog-inbox (auto)` and `Issue spiking · #posthog-inbox (auto)`. Pause or edit them under Error tracking → Alerts.
 
 ## P6 — Starter dashboards (after a week of staging data)
 
