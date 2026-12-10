@@ -660,10 +660,10 @@ wording is a starting point for the privacy policy.
 ## P5 — Alerts
 
 - Alerts go to Slack, not email: PostHog's error tracking alerts can't deliver by email. Workspace "Kowe EMS" is connected under Settings → Integrations, and all alerts post to **#posthog-inbox**.
-- **Issue created** and **issue reopened**, filtered to `environment = production`. The message shows the environment and has a View Issue button.
+- **Issue created** and **issue reopened**, filtered to `environment` = `production` or `staging` (local development errors don't post). The message shows the environment and has a View Issue button.
 - **Issue spiking** on any issue. Spiking events carry no exception properties, so it can't be filtered by environment and staging spikes post too. It stays silent until spike detection is turned on in the error tracking settings.
 
-**Built as (2026-12-10):** three alerts created through the PostHog connector, named `Issue created · #posthog-inbox (auto)`, `Issue reopened · #posthog-inbox (auto)` and `Issue spiking · #posthog-inbox (auto)`. Pause or edit them under Error tracking → Alerts.
+**Built as (2026-12-10):** three alerts created through the PostHog connector, named `Issue created · #posthog-inbox (auto)`, `Issue reopened · #posthog-inbox (auto)` and `Issue spiking · #posthog-inbox (auto)`. Pause or edit them under Error tracking → Alerts. Don't add a second alert for the same trigger to the same channel: each error would post twice.
 
 ## P6 — Starter dashboards (after a week of staging data)
 
