@@ -278,6 +278,8 @@ class StudentSerializer(serializers.ModelSerializer):
     # Current-term class, filled on the list (annotated); null elsewhere.
     class_level_name = serializers.SerializerMethodField()
     arm_name = serializers.SerializerMethodField()
+    # linked | pending | none — see academics.parent_status.
+    parent_status = serializers.SerializerMethodField()
 
     class Meta:
         model = Student
@@ -293,6 +295,7 @@ class StudentSerializer(serializers.ModelSerializer):
             'guardian',
             'class_level_name',
             'arm_name',
+            'parent_status',
         )
         read_only_fields = ('id', 'linking_code')
 
@@ -311,6 +314,14 @@ class StudentSerializer(serializers.ModelSerializer):
 
     def get_arm_name(self, obj):
         return getattr(obj, 'arm_name', None)
+
+    def get_parent_status(self, obj):
+        annotated = getattr(obj, 'parent_status', None)
+        if annotated is not None:
+            return annotated
+        from academics.parent_status import parent_status_for
+
+        return parent_status_for(obj)
 
     def get_linking_code(self, obj):
         code = (

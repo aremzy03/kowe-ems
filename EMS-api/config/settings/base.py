@@ -244,6 +244,7 @@ REST_FRAMEWORK = {
         'report_card_regenerate': env('REPORT_CARD_REGENERATE_THROTTLE_RATE', default='5/hour'),
         'receipt': env('RECEIPT_THROTTLE_RATE', default='60/min'),
         'gateway_check': env('GATEWAY_CHECK_THROTTLE_RATE', default='20/min'),
+        'bank_resolve': env('BANK_RESOLVE_THROTTLE_RATE', default='30/hour'),
         'transcript_verify': env('TRANSCRIPT_VERIFY_THROTTLE_RATE', default='30/min'),
     },
     'NUM_PROXIES': NUM_PROXIES,

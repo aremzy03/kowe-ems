@@ -24,6 +24,14 @@ export {
   type PencilBarsProps,
 } from "./pencil-bars";
 export { Money, type MoneyProps } from "./money";
+export { Pager, pagerSummary, type PagerProps } from "./pager";
+export {
+  DeleteButton,
+  EditButton,
+  IconButton,
+  type IconButtonProps,
+  type RowActionProps,
+} from "./icon-button";
 
 // Client-only primitives (Modal, Toast) live in `@/components/ui/client`
 // so server pages can import this barrel without pulling client chunks.

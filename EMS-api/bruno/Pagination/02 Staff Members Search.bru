@@ -1,0 +1,39 @@
+meta {
+  name: 02 Staff Members Search
+  type: http
+  seq: 2
+  tags: [
+    pagination
+  ]
+}
+
+get {
+  url: {{baseUrl}}/api/memberships/members/?search=a&page_size=2
+  body: none
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("paged shape", function () {
+    const body = res.getBody();
+    expect(body).to.have.property("count");
+    expect(body).to.have.property("next");
+    expect(body).to.have.property("previous");
+    expect(Array.isArray(body.results)).to.equal(true);
+    expect(body.results.length).to.be.at.most(2);
+  });
+}
+
+docs {
+  Admin. search matches first/last name or email; role and is_active still apply.
+}

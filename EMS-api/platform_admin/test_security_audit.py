@@ -648,6 +648,16 @@ class SettlementApprovalTests(_FinanceBase):
         connection.set_tenant(self.tenant)
         self.assertEqual(listed.status_code, status.HTTP_200_OK, listed.data)
         self.assertEqual(listed.data['results'][0]['account_name'], 'AUDIT SCHOOL')
+        self.assertEqual(listed.data['count'], 1)
+        none_flagged = self.public.get(
+            '/api/platform/payment-accounts/', {'change_requested': 'true'},
+        )
+        bad_flag = self.public.get(
+            '/api/platform/payment-accounts/', {'change_requested': 'maybe'},
+        )
+        connection.set_tenant(self.tenant)
+        self.assertEqual(none_flagged.data['count'], 0)
+        self.assertEqual(bad_flag.status_code, status.HTTP_400_BAD_REQUEST)
 
         approved = self.public.post(
             f'/api/platform/payment-accounts/{self.tenant.schema_name}/approve/',

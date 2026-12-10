@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button,
+  EditButton,
+  DeleteButton,
   Card,
   CardBody,
   EmptyState,
@@ -267,22 +269,16 @@ export function FeeStructuresPanel({ showHeading = true }: FeeStructuresPanelPro
                     </TD>
                     <TD>
                       <span className="inline-flex flex-wrap gap-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
+                        <EditButton
+                          label={fs.name || "fee structure"}
                           disabled={update.isPending || remove.isPending}
                           onClick={() => startEdit(fs)}
-                        >
-                          Edit
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
+                        />
+                        <DeleteButton
+                          label={fs.name || "fee structure"}
                           disabled={remove.isPending}
                           onClick={() => setPendingDelete(fs)}
-                        >
-                          Delete
-                        </Button>
+                        />
                       </span>
                     </TD>
                   </TR>

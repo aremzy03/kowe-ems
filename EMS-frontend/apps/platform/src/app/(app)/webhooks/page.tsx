@@ -1,6 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { Suspense } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   Badge,
   type BadgeVariant,
@@ -9,6 +10,7 @@ import {
   EmptyState,
   ListCard,
   PageHeader,
+  Pager,
   Table,
   TBody,
   TD,
@@ -17,6 +19,10 @@ import {
   TR,
 } from "@/components/ui";
 import { fetchWebhookLogs } from "@/lib/api/platform";
+import { LIST_PAGE_SIZE } from "@/lib/api/paginate";
+import { useClampPage, useListParams } from "@/lib/list-params";
+
+const NO_FILTERS = {};
 
 const OUTCOME_LABEL: Record<string, string> = {
   applied: "Applied",
@@ -55,10 +61,22 @@ function detailText(errorMessage: string, payloadPreview: string) {
 }
 
 export default function WebhooksPage() {
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["platform", "webhooks"],
-    queryFn: () => fetchWebhookLogs(),
+  return (
+    <Suspense fallback={<p className="text-sm text-ink/70">Loading deliveries…</p>}>
+      <WebhooksList />
+    </Suspense>
+  );
+}
+
+function WebhooksList() {
+  const list = useListParams({ defaults: NO_FILTERS });
+  const webhooks = useQuery({
+    queryKey: ["platform", "webhooks", list.page],
+    queryFn: () => fetchWebhookLogs({ page: list.page }),
+    placeholderData: keepPreviousData,
   });
+  const { data, isLoading, error } = webhooks;
+  useClampPage(list, webhooks);
 
   const logs = data?.results ?? [];
 
@@ -66,7 +84,7 @@ export default function WebhooksPage() {
     <div>
       <PageHeader
         title="Webhooks"
-        description="Recent Paystack deliveries recorded by the API. Replay stays on Django."
+        description="Paystack deliveries recorded by the API, newest first. Replay stays on Django."
       />
 
       {isLoading ? <p className="text-sm text-ink/70">Loading deliveries…</p> : null}
@@ -173,6 +191,18 @@ export default function WebhooksPage() {
             </Table>
           </CardBody>
         </Card>
+      ) : null}
+      {data && data.count > 0 ? (
+        <Pager
+          className="mt-4"
+          label="Webhook deliveries"
+          page={list.page}
+          pageSize={LIST_PAGE_SIZE}
+          count={data.count}
+          onPage={list.setPage}
+          busy={webhooks.isFetching}
+          noun={["delivery", "deliveries"]}
+        />
       ) : null}
     </div>
   );

@@ -1,5 +1,5 @@
 import { apiFetch } from "@/lib/api/client";
-import { fetchAllPages } from "@/lib/api/paginate";
+import { fetchAllPages, fetchPage } from "@/lib/api/paginate";
 
 export type Paginated<T> = {
   count?: number;
@@ -7,10 +7,6 @@ export type Paginated<T> = {
   previous?: string | null;
   results: T[];
 };
-
-function unwrapList<T>(data: Paginated<T> | T[]): T[] {
-  return Array.isArray(data) ? data : (data.results ?? []);
-}
 
 async function listResource<T>(path: string): Promise<T[]> {
   // Follow every page: a school can have more students than one page holds.
@@ -133,17 +129,31 @@ export type Student = {
   /** Current-term class and arm (list only). */
   class_level_name?: string | null;
   arm_name?: string | null;
+  /** linked: a parent account sees this child; pending: guardian on file, code not redeemed; none: no guardian. */
+  parent_status?: ParentStatus;
 };
+
+export type ParentStatus = "linked" | "pending" | "none";
 
 export type StudentListParams = {
   search?: string;
   class_level?: string;
   arm?: string;
   placement?: "unplaced";
+  parent?: ParentStatus;
   page?: number;
   page_size?: number;
 };
 export type EnrollmentStatus = "active" | "withdrawn" | "graduated";
+
+export type EnrollmentListParams = {
+  term?: string;
+  class_level?: string;
+  arm?: string;
+  status?: EnrollmentStatus;
+  search?: string;
+  page?: number;
+};
 
 export type Enrollment = {
   id: string;
@@ -403,6 +413,9 @@ export const academicsApi = {
   },
   enrollments: {
     list: () => listResource<Enrollment>("/api/academics/enrollments/"),
+    /** One page of the enrollment table, filtered on the server. */
+    page: (params: EnrollmentListParams) =>
+      fetchPage<Enrollment>("/api/academics/enrollments/", params),
     create: (body: Partial<Enrollment>) =>
       apiFetch<Enrollment>("/api/academics/enrollments/", {
         method: "POST",
@@ -464,13 +477,7 @@ export const academicsApi = {
       }),
   },
   myStudents: () =>
-    listResource<Student>("/api/academics/my-students/").catch(async () => {
-      const data = await apiFetch<Paginated<Student> | Student[]>(
-        "/api/academics/my-students/",
-        { auth: true },
-      );
-      return unwrapList(data);
-    }),
+    listResource<Student>("/api/academics/my-students/"),
   myContact: () => apiFetch<MyContact>("/api/academics/my-contact/", { auth: true }),
   updateMyContact: (body: Partial<MyContact>) =>
     apiFetch<MyContact>("/api/academics/my-contact/", { method: "PATCH", body, auth: true }),

@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api/client";
+import { fetchPage } from "@/lib/api/paginate";
 
 export type PlatformTenant = {
   id: string;
@@ -68,11 +69,9 @@ export type PlatformWebhookList = {
   results: PlatformWebhookLog[];
 };
 
-export async function fetchTenants() {
-  return apiFetch<PlatformTenantList>("/api/platform/tenants/", {
-    auth: true,
-    scope: "platform",
-  });
+/** One page of schools, with ``search`` on name, slug or schema. */
+export async function fetchTenants(params: { search?: string; page?: number } = {}) {
+  return fetchPage<PlatformTenant, { root_domain: string }>("/api/platform/tenants/", params);
 }
 
 export async function fetchTenant(id: string) {
@@ -129,11 +128,9 @@ export async function deleteTenant(id: string, input: StepUp) {
   );
 }
 
-export async function fetchWebhookLogs() {
-  return apiFetch<PlatformWebhookList>("/api/platform/webhooks/", {
-    auth: true,
-    scope: "platform",
-  });
+/** One page of webhook deliveries, newest first. */
+export async function fetchWebhookLogs(params: { page?: number } = {}) {
+  return fetchPage<PlatformWebhookLog>("/api/platform/webhooks/", params);
 }
 
 /** Settlement bank account a school submitted (audit C-2 approval flow). */
@@ -164,12 +161,11 @@ export type PlatformPaymentAccountList = {
   results: PlatformPaymentAccount[];
 };
 
-export async function fetchPaymentAccounts(status?: PaymentAccountStatus) {
-  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
-  return apiFetch<PlatformPaymentAccountList>(`/api/platform/payment-accounts/${qs}`, {
-    auth: true,
-    scope: "platform",
-  });
+/** One page of settlement accounts across schools. */
+export async function fetchPaymentAccounts(
+  params: { status?: PaymentAccountStatus; change_requested?: boolean; page?: number } = {},
+) {
+  return fetchPage<PlatformPaymentAccount>("/api/platform/payment-accounts/", params);
 }
 
 export async function approvePaymentAccount(schemaName: string) {

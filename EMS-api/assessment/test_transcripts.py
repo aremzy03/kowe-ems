@@ -158,7 +158,7 @@ class TranscriptTests(TranscriptFixture):
         self.assertEqual(again.status_code, 400)
         self.assertIn('already waiting', again.data['detail'])
 
-        rows = self.as_user(self.admin).get(f'{BASE}/requests/').data
+        rows = self.as_user(self.admin).get(f'{BASE}/requests/').data['results']
         self.assertEqual(rows[0]['status'], 'pending')
         self.assertEqual(rows[0]['published_terms'], 3)
         self.assertEqual(rows[0]['requested_by'], 'Mum-Tr')
@@ -176,7 +176,7 @@ class TranscriptTests(TranscriptFixture):
         )
         self.assertTrue(ActivityLog.objects.filter(action='transcript_issued').exists())
 
-        mine = self.as_user(self.parent).get(f'{BASE}/requests/').data
+        mine = self.as_user(self.parent).get(f'{BASE}/requests/').data['results']
         self.assertEqual(mine[0]['issued']['code'], issued.data['code'])
         self.assertNotIn('owed', mine[0])
 
@@ -207,7 +207,7 @@ class TranscriptTests(TranscriptFixture):
                 f'{BASE}/requests/{row.pk}/decline/', {'reason': 'Please collect in person.'}, format='json',
             )
         self.assertEqual(response.status_code, 200)
-        mine = self.as_user(self.parent).get(f'{BASE}/requests/').data
+        mine = self.as_user(self.parent).get(f'{BASE}/requests/').data['results']
         self.assertEqual(mine[0]['status'], 'declined')
         self.assertEqual(mine[0]['decline_reason'], 'Please collect in person.')
         self.assertTrue(NotificationLog.objects.filter(trigger_type='transcript_declined').exists())

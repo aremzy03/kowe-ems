@@ -9,7 +9,6 @@ SchoolMembership). School staff JWTs are 403 here.
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
 from decimal import Decimal
-from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.db import connection
@@ -319,6 +318,23 @@ class PlatformDirectoryListTests(TenantTestCase):
         on_school = self.tenant_api.get(TENANTS_URL)
         self.assertEqual(on_school.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_tenant_list_pages_and_searches(self):
+        self.public.force_authenticate(user=self.operator)
+        first = self.public.get(TENANTS_URL, {'page_size': 1})
+        found = self.public.get(TENANTS_URL, {'search': 'inactive'})
+        by_domain = self.public.get(TENANTS_URL, {'search': 'extra.example'})
+        connection.set_tenant(self.tenant)
+        self.assertEqual(first.status_code, status.HTTP_200_OK, first.data)
+        self.assertEqual(first.data['count'], 2)
+        self.assertEqual(len(first.data['results']), 1)
+        self.assertIsNotNone(first.data['next'])
+        self.assertIn('root_domain', first.data)
+        self.assertEqual(
+            [row['schema_name'] for row in found.data['results']], ['inactive_list_school'],
+        )
+        self.assertEqual(by_domain.data['count'], 1)
+        self.assertEqual(by_domain.data['results'][0]['schema_name'], 'test')
+
     def test_platform_admin_lists_webhooks_school_user_cannot(self):
         long_error = 'e' * (ERROR_MESSAGE_LIMIT + 40)
         long_payload = 'p' * (PAYLOAD_PREVIEW_LIMIT + 80)
@@ -383,7 +399,7 @@ class PlatformDirectoryListTests(TenantTestCase):
         connection.set_tenant(self.tenant)
         self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_webhook_list_returns_newest_within_cap(self):
+    def test_webhook_list_pages_newest_first(self):
         first = WebhookLog.record(
             signature_valid=True,
             outcome=WebhookLog.Outcome.IGNORED_EVENT,
@@ -405,9 +421,13 @@ class PlatformDirectoryListTests(TenantTestCase):
         connection.set_tenant(self.tenant)
 
         self.public.force_authenticate(user=self.operator)
-        with patch('platform_admin.views.WEBHOOK_LIST_LIMIT', 1):
-            response = self.public.get(WEBHOOKS_URL)
+        response = self.public.get(WEBHOOKS_URL, {'page_size': 1})
+        older = self.public.get(WEBHOOKS_URL, {'page_size': 1, 'page': 2})
         connection.set_tenant(self.tenant)
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-        self.assertEqual(response.data['count'], 1)
+        self.assertEqual(response.data['count'], 2)
+        self.assertEqual(len(response.data['results']), 1)
+        self.assertIsNotNone(response.data['next'])
         self.assertEqual(response.data['results'][0]['id'], str(second.pk))
+        # Older deliveries are reachable (no 100-row cap any more).
+        self.assertEqual(older.data['results'][0]['id'], str(first.pk))

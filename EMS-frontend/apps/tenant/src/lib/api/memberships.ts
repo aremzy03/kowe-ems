@@ -1,9 +1,5 @@
 import { apiFetch } from "@/lib/api/client";
-import type { Paginated } from "@/lib/api/academics";
-
-function unwrapList<T>(data: Paginated<T> | T[]): T[] {
-  return Array.isArray(data) ? data : (data.results ?? []);
-}
+import { fetchAllPages, fetchPage } from "@/lib/api/paginate";
 
 export type StaffRole = "admin" | "teacher" | "bursar";
 export type MembershipRole = StaffRole | "parent";
@@ -77,13 +73,14 @@ function membersPath(params?: MembershipListParams): string {
 
 export const membershipsApi = {
   members: {
-    list: async (params?: MembershipListParams) => {
-      const data = await apiFetch<Paginated<SchoolMembership> | SchoolMembership[]>(
-        membersPath(params),
-        { auth: true },
-      );
-      return unwrapList(data);
-    },
+    /** Every member (all pages): for pickers and lookups. */
+    list: (params?: MembershipListParams) => fetchAllPages<SchoolMembership>(membersPath(params)),
+    /** One page of the staff table, with ``search`` (name or email). */
+    page: (params: MembershipListParams & { search?: string; page?: number }) =>
+      fetchPage<SchoolMembership>(membersPath(params), {
+        search: params.search,
+        page: params.page,
+      }),
     get: (id: string) =>
       apiFetch<SchoolMembership>(`/api/memberships/members/${id}/`, {
         auth: true,
@@ -113,16 +110,18 @@ export const membershipsApi = {
       }),
   },
   invites: {
-    list: async (params?: { status?: StaffInvite["status"] }) => {
+    /** Every invite with this status (all pages). */
+    list: (params?: { status?: StaffInvite["status"] }) => {
       const search = new URLSearchParams();
       if (params?.status) search.set("status", params.status);
       const qs = search.toString();
-      const data = await apiFetch<Paginated<StaffInvite> | StaffInvite[]>(
+      return fetchAllPages<StaffInvite>(
         qs ? `/api/memberships/invites/?${qs}` : "/api/memberships/invites/",
-        { auth: true },
       );
-      return unwrapList(data);
     },
+    /** One page of the invites table, with ``search`` (email or name). */
+    page: (params: { status?: StaffInvite["status"]; search?: string; page?: number }) =>
+      fetchPage<StaffInvite>("/api/memberships/invites/", params),
     create: (email: string, role: StaffRole) =>
       apiFetch<StaffInvite>("/api/memberships/invites/", {
         method: "POST",

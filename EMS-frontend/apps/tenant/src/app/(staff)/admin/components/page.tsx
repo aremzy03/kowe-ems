@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
   Button,
+  EditButton,
+  DeleteButton,
   Card,
   CardBody,
   CardHeader,
@@ -651,20 +653,14 @@ export default function AdminAssessmentSchemePage() {
                           </div>
                         ) : (
                           <div className="flex flex-wrap gap-2">
-                            <Button
-                              size="sm"
-                              variant="ghost"
+                            <EditButton
+                              label={row.name || "component"}
                               onClick={() => startEdit(row)}
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
+                            />
+                            <DeleteButton
+                              label={row.name || "component"}
                               onClick={() => setPendingDelete(row)}
-                            >
-                              Delete
-                            </Button>
+                            />
                           </div>
                         )}
                       </TD>

@@ -1,10 +1,5 @@
 import { apiFetch } from "@/lib/api/client";
-import { fetchAllPages } from "@/lib/api/paginate";
-import type { Paginated } from "@/lib/api/academics";
-
-function unwrapList<T>(data: Paginated<T> | T[]): T[] {
-  return Array.isArray(data) ? data : (data.results ?? []);
-}
+import { fetchAllPages, fetchPage } from "@/lib/api/paginate";
 
 export type FeeStructure = {
   id: string;
@@ -308,6 +303,24 @@ export type FinanceAuditEntry = {
   created_at: string;
 };
 
+export type SettlementBank = { code: string; name: string };
+
+export type AccountLookup = {
+  account_name: string;
+  account_number: string;
+  bank_code: string;
+  bank_name: string | null;
+};
+
+export type InvoiceListParams = {
+  term?: string;
+  class_level?: string;
+  balance?: "outstanding";
+  student?: string;
+  /** Student name or admission number. */
+  search?: string;
+};
+
 export type Invoice = {
   id: string;
   student?: string;
@@ -344,11 +357,7 @@ function query(params: Record<string, string | undefined>) {
 export const financeApi = {
   feeStructures: {
     list: async () => {
-      const data = await apiFetch<Paginated<FeeStructure> | FeeStructure[]>(
-        "/api/finance/fee-structures/",
-        { auth: true },
-      );
-      return unwrapList(data);
+      return fetchAllPages<FeeStructure>("/api/finance/fee-structures/");
     },
     create: (body: unknown) =>
       apiFetch<FeeStructure>("/api/finance/fee-structures/", {
@@ -370,6 +379,18 @@ export const financeApi = {
   },
   paymentAccount: {
     get: () => apiFetch("/api/finance/payment-account/", { auth: true }),
+    /** Banks a school can settle to (Paystack's list, cached a day). Admin. */
+    banks: () =>
+      apiFetch<{ results: SettlementBank[] }>("/api/finance/banks/", { auth: true }).then(
+        (data) => data.results,
+      ),
+    /** The name the bank holds for this account. Saves nothing. Admin. */
+    lookup: (body: { bank_code: string; account_number: string }) =>
+      apiFetch<AccountLookup>("/api/finance/payment-account/lookup/", {
+        method: "POST",
+        body,
+        auth: true,
+      }),
     save: (body: unknown) =>
       apiFetch("/api/finance/payment-account/", {
         method: "POST",
@@ -395,14 +416,18 @@ export const financeApi = {
       body,
       auth: true,
     }),
-  listInvoices: async (params?: { term?: string; class_level?: string; balance?: "outstanding" }) => {
+  /** Every matching invoice (all pages): only for short lists, e.g. one student's. */
+  listInvoices: async (params?: InvoiceListParams) => {
     const search = new URLSearchParams();
-    if (params?.term) search.set("term", params.term);
-    if (params?.class_level) search.set("class_level", params.class_level);
-    if (params?.balance) search.set("balance", params.balance);
+    for (const [key, value] of Object.entries(params ?? {})) {
+      if (value) search.set(key, String(value));
+    }
     const qs = search.toString();
     return fetchAllPages<Invoice>(`/api/finance/invoices/${qs ? `?${qs}` : ""}`);
   },
+  /** One page of the invoices table, filtered on the server. */
+  invoicesPage: (params: InvoiceListParams & { page?: number }) =>
+    fetchPage<Invoice>("/api/finance/invoices/", params),
   getInvoice: (id: string) =>
     apiFetch<Invoice>(`/api/finance/invoices/${id}/`, { auth: true }),
   /** Admin: cancel an invoice billed in error (no successful payments). */
@@ -474,14 +499,13 @@ export const financeApi = {
     const qs = search.toString();
     return fetchAllPages<Payment>(`/api/finance/payments/${qs ? `?${qs}` : ""}`);
   },
+  /** One page of the payment ledger. */
+  paymentsPage: (params: { invoice?: string; status?: string; term?: string; page?: number }) =>
+    fetchPage<Payment>("/api/finance/payments/", params),
   getPayment: (id: string) =>
     apiFetch<Payment>(`/api/finance/payments/${id}/`, { auth: true }),
   myInvoices: async () => {
-    const data = await apiFetch<Paginated<Invoice> | Invoice[]>(
-      "/api/finance/my-invoices/",
-      { auth: true },
-    );
-    return unwrapList(data);
+    return fetchAllPages<Invoice>("/api/finance/my-invoices/");
   },
   initializePayment: (body: unknown) =>
     apiFetch<{ authorization_url?: string; reference?: string }>(
@@ -522,18 +546,9 @@ export const financeApi = {
       body: { reason },
       auth: true,
     }),
-  auditLogs: async (params?: { action?: string; invoice?: string; payment?: string }) => {
-    const search = new URLSearchParams();
-    if (params?.action) search.set("action", params.action);
-    if (params?.invoice) search.set("invoice", params.invoice);
-    if (params?.payment) search.set("payment", params.payment);
-    search.set("page_size", "200");
-    const data = await apiFetch<Paginated<FinanceAuditEntry> | FinanceAuditEntry[]>(
-      `/api/finance/audit-logs/?${search}`,
-      { auth: true },
-    );
-    return unwrapList(data);
-  },
+  /** One page of the finance audit log (newest first). */
+  auditLogs: (params?: { action?: string; invoice?: string; payment?: string; page?: number }) =>
+    fetchPage<FinanceAuditEntry>("/api/finance/audit-logs/", params ?? {}),
   // ---- Items 10d–10i ----
   overpayments: () =>
     apiFetch<{ count: number; total: string; results: OverpaidInvoiceRow[] }>(

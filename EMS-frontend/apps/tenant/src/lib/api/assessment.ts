@@ -1,9 +1,5 @@
 import { apiFetch } from "@/lib/api/client";
-import type { Paginated } from "@/lib/api/academics";
-
-function unwrapList<T>(data: Paginated<T> | T[]): T[] {
-  return Array.isArray(data) ? data : (data.results ?? []);
-}
+import { fetchAllPages } from "@/lib/api/paginate";
 
 export type AssessmentComponent = {
   id: string;
@@ -177,15 +173,11 @@ export const assessmentApi = {
       if (params?.class_level) search.set("class_level", params.class_level);
       if (params?.term) search.set("term", params.term);
       const qs = search.toString();
-      const data = await apiFetch<
-        Paginated<AssessmentComponent> | AssessmentComponent[]
-      >(
+      return fetchAllPages<AssessmentComponent>(
         qs
           ? `/api/assessment/components/?${qs}`
           : "/api/assessment/components/",
-        { auth: true },
       );
-      return unwrapList(data);
     },
     create: (body: ComponentWrite) =>
       apiFetch<AssessmentComponent>("/api/assessment/components/", {
@@ -223,10 +215,7 @@ export const assessmentApi = {
     term: string;
   }) => {
     const q = new URLSearchParams(params).toString();
-    return apiFetch<AssessmentComponent[] | Paginated<AssessmentComponent>>(
-      `/api/assessment/my-components/?${q}`,
-      { auth: true },
-    ).then(unwrapList);
+    return fetchAllPages<AssessmentComponent>(`/api/assessment/my-components/?${q}`);
   },
   bulkUpsertScores: (body: unknown) =>
     apiFetch("/api/assessment/scores/bulk-upsert/", {

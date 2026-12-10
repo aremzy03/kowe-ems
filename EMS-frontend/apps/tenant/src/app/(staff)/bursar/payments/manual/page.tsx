@@ -14,6 +14,7 @@ import {
   Select,
 } from "@/components/ui";
 import Link from "next/link";
+import { StudentSearchField } from "@/components/academics/StudentSearchField";
 import { ReceiptButton } from "@/components/finance/ReceiptButton";
 import { financeApi, type Invoice, type ManualPaymentResult } from "@/lib/api/finance";
 import { useFinanceBase } from "@/lib/finance/use-finance-base";
@@ -33,12 +34,16 @@ function feeNames(inv: Invoice): string {
     .join(", ");
 }
 
-function invoiceLabel(inv: Invoice): string {
+function studentLabel(inv: Invoice): string {
   const who = inv.student_name || "Student";
-  const admission = inv.admission_number ? ` (${inv.admission_number})` : "";
+  return inv.admission_number ? `${who} (${inv.admission_number})` : who;
+}
+
+/** The student is already chosen, so the option names the term, fees and balance. */
+function invoiceLabel(inv: Invoice): string {
   const term = [inv.session_name, inv.term_name].filter(Boolean).join(" ");
   const due = formatNaira(moneyAmount(inv.outstanding_amount ?? inv.total_amount));
-  return [who + admission, feeNames(inv), term, `${due} outstanding`].filter(Boolean).join(" · ");
+  return [term || "Invoice", feeNames(inv), `${due} outstanding`].filter(Boolean).join(" · ");
 }
 
 /** "50,000" and "₦ 50,000.00" are what people type; the API wants 50000.00. */
@@ -52,9 +57,19 @@ function ManualPaymentForm() {
   const appliedPreset = useRef(false);
   const qc = useQueryClient();
 
+  // Pick the student first (type-to-search, D6), then one of their invoices.
+  const [student, setStudent] = useState("");
+  const [studentName, setStudentName] = useState<string | undefined>(undefined);
+  const preset = useQuery({
+    queryKey: ["finance", "invoice", presetInvoice],
+    queryFn: () => financeApi.getInvoice(presetInvoice),
+    enabled: Boolean(presetInvoice),
+  });
   const invoices = useQuery({
-    queryKey: ["finance", "invoices"],
-    queryFn: () => financeApi.listInvoices(),
+    queryKey: ["finance", "invoices", "student", student],
+    // A student has a handful of invoices: read them all.
+    queryFn: () => financeApi.listInvoices({ student }),
+    enabled: Boolean(student),
   });
 
   const [invoice, setInvoice] = useState("");
@@ -73,13 +88,15 @@ function ManualPaymentForm() {
     setAmount(due && due !== "0.00" ? due : "");
   }, []);
 
+  // A "Record" link from an invoice: select its student, then the invoice.
   useEffect(() => {
-    if (appliedPreset.current || !presetInvoice) return;
-    const rows = invoices.data ?? [];
-    if (!rows.some((row) => row.id === presetInvoice)) return;
+    const row = preset.data;
+    if (appliedPreset.current || !row?.student) return;
     appliedPreset.current = true;
-    chooseInvoice(presetInvoice, rows);
-  }, [presetInvoice, invoices.data, chooseInvoice]);
+    setStudent(row.student);
+    setStudentName(studentLabel(row));
+    chooseInvoice(row.id, [row]);
+  }, [preset.data, chooseInvoice]);
 
   const selected = (invoices.data ?? []).find((row) => row.id === invoice);
 
@@ -97,7 +114,7 @@ function ManualPaymentForm() {
       }),
     onSuccess: (result) => {
       idempotencyKey.current = newIdempotencyKey();
-      setRecorded({ ...result, who: selected ? invoiceLabel(selected).split(" · ")[0] : "" });
+      setRecorded({ ...result, who: selected ? studentLabel(selected) : (studentName ?? "") });
       setError(null);
       setReference("");
       setInvoice("");
@@ -153,19 +170,35 @@ function ManualPaymentForm() {
     <Card>
       <CardBody className="space-y-3">
         <div>
+          <Label htmlFor="manual-student">Student</Label>
+          <StudentSearchField
+            id="manual-student"
+            value={student}
+            selectedLabel={studentName}
+            onChange={(id) => {
+              setStudent(id);
+              setStudentName(undefined);
+              setInvoice("");
+              setAmount("");
+            }}
+          />
+        </div>
+        <div>
           <Label htmlFor="manual-invoice">Invoice</Label>
           <Select
             id="manual-invoice"
             value={invoice}
-            disabled={invoices.isLoading || (invoices.data?.length ?? 0) === 0}
+            disabled={!student || invoices.isLoading || (invoices.data?.length ?? 0) === 0}
             onChange={(e) => chooseInvoice(e.target.value, invoices.data ?? [])}
           >
             <option value="">
-              {invoices.isLoading
-                ? "Loading invoices…"
-                : (invoices.data?.length ?? 0) === 0
-                  ? "No invoices yet"
-                  : "Choose an invoice"}
+              {!student
+                ? "Choose the student first"
+                : invoices.isLoading
+                  ? "Loading invoices…"
+                  : (invoices.data?.length ?? 0) === 0
+                    ? "No invoices for this student"
+                    : "Choose an invoice"}
             </option>
             {(invoices.data ?? []).map((row) => (
               <option key={row.id} value={row.id}>

@@ -39,6 +39,7 @@ Single git monorepo rooted at `ems-system/` (merged 2026-11-06 from the former s
   - Health endpoints and a non-root API image.
   - CI/CD in `.github/workflows/`; runbook in `EMS-api/DEPLOYMENT.md`.
   - Still open: Part B (infrastructure runbook S1 onward) and the first green CI run.
+- Pagination playbook (`EMS-api/EMS-Pagination-Playbook.md`) built (2026-12-08): every table pages on the server at 50 rows with a shared `<Pager>` (both UI kits) and URL list state (`useListParams`, `lib/list-params.ts`); pickers use `fetchAllPages` or the type-to-search `StudentSearchField`; enrollment, invoices and payments default to the current term. Dev seed: `seed_list_volume --schema <schema>`.
 - Branding: name "Kowe"; logo concept C, the "Ọ Tile" (ring + subdot ọ on an indigo tile), full kit built on the Paper Brutalism palette.
 
 Strategic note (LLM council review): real market pain exists (fee leakage, transcript delays), but over-scoping is a risk. Path: narrow wedge → real institution → then expand.

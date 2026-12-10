@@ -30,6 +30,22 @@ _TIMEOUT_SECONDS = 30
 # Local Bruno / HMAC-fixture only. Never on in production (DEBUG is False).
 STUB_SUBACCOUNT_CODE = 'ACCT_bruno_local_stub'
 STUB_ACCOUNT_NAME = 'PAYSTACK TEST ACCOUNT'
+# A few real Nigerian bank codes so the picker works in stub mode.
+STUB_BANKS = [
+    {'name': 'Access Bank', 'code': '044', 'active': True, 'is_deleted': False},
+    {'name': 'First Bank of Nigeria', 'code': '011', 'active': True, 'is_deleted': False},
+    {'name': 'Guaranty Trust Bank', 'code': '058', 'active': True, 'is_deleted': False},
+    {'name': 'Kuda Bank', 'code': '50211', 'active': True, 'is_deleted': False},
+    {'name': 'Moniepoint MFB', 'code': '50515', 'active': True, 'is_deleted': False},
+    {'name': 'OPay Digital Services Limited (OPay)', 'code': '999992', 'active': True, 'is_deleted': False},
+    {'name': 'United Bank For Africa', 'code': '033', 'active': True, 'is_deleted': False},
+    {'name': 'Zenith Bank', 'code': '057', 'active': True, 'is_deleted': False},
+]
+# Paystack's test-mode bank: resolves any 10-digit number to "TEST ACCOUNT
+# <number>" with no daily cap (real banks allow 3 resolves a day in test mode).
+TEST_MODE_BANK = {'code': '001', 'name': 'Paystack Test Bank (test mode)'}
+# Cursor pages walked when listing banks (100 a page; Nigeria has ~250).
+_BANK_PAGES_MAX = 10
 
 
 def gateway_stub_enabled():
@@ -64,16 +80,38 @@ def _headers():
     }
 
 
-def _request(method, path, *, params=None, json=None):
+def _send(method, path, *, params, json):
+    """
+    One HTTP call. A GET that cannot connect (DNS blip, refused) is tried
+    once more: nothing reached Paystack, and GETs change nothing anyway.
+    Writes are never retried, so a payment or subaccount is never sent twice.
+    """
+    attempts = 2 if method == 'GET' else 1
+    for attempt in range(1, attempts + 1):
+        try:
+            return requests.request(
+                method,
+                f'{PAYSTACK_BASE_URL}{path}',
+                params=params,
+                json=json,
+                headers=_headers(),
+                timeout=_TIMEOUT_SECONDS,
+            )
+        except requests.ConnectionError:
+            if attempt < attempts:
+                logger.warning('Paystack %s %s could not connect; retrying once', method, path)
+                continue
+            raise
+
+
+def is_test_key():
+    """True when the platform key is a Paystack test-mode key."""
+    return str(getattr(settings, 'PAYSTACK_SECRET_KEY', '') or '').startswith('sk_test_')
+
+
+def _request(method, path, *, params=None, json=None, full=False):
     try:
-        response = requests.request(
-            method,
-            f'{PAYSTACK_BASE_URL}{path}',
-            params=params,
-            json=json,
-            headers=_headers(),
-            timeout=_TIMEOUT_SECONDS,
-        )
+        response = _send(method, path, params=params, json=json)
     except requests.RequestException:
         logger.exception('Paystack request failed: %s %s', method, path)
         raise PaystackError('Payment gateway is unreachable. Try again later.')
@@ -92,7 +130,33 @@ def _request(method, path, *, params=None, json=None):
         )
         raise PaystackError(message, status_code=response.status_code)
 
+    if full:
+        return body
     return body.get('data') or {}
+
+
+def list_banks():
+    """
+    GET /bank — every Nigerian (NGN) bank Paystack can settle to.
+
+    Walks the cursor pages. Returns Paystack's rows as-is
+    (``name``, ``code``, ``active``, ``is_deleted``…); callers filter.
+    """
+    if gateway_stub_enabled():
+        logger.warning('PAYSTACK_STUB_GATEWAY: skipping live GET /bank')
+        return [dict(bank) for bank in STUB_BANKS]
+    banks = []
+    cursor = None
+    for _ in range(_BANK_PAGES_MAX):
+        params = {'country': 'nigeria', 'currency': 'NGN', 'perPage': 100, 'use_cursor': 'true'}
+        if cursor:
+            params['next'] = cursor
+        body = _request('GET', '/bank', params=params, full=True)
+        banks.extend(body.get('data') or [])
+        cursor = (body.get('meta') or {}).get('next')
+        if not cursor:
+            break
+    return banks
 
 
 def resolve_bank_account(account_number, bank_code):

@@ -24,6 +24,43 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 
 `communications` is no longer an empty app.
 
+
+## Parent-link status on students (2026-12-09)
+
+- `GET /api/academics/students/` rows (and student detail) carry `parent_status`: `linked` (a guardian with a parent account), `pending` (a guardian on file, no parent account yet), or `none` (no guardian). The list filters on it with `?parent=linked|pending|none`; other values are ignored. It is one annotated query (`academics/parent_status.py`). Tests: `academics/test_parent_status.py` (4).
+## Signing up signs you in (2026-12-08)
+
+- **`POST /api/memberships/invites/accept/`** returns `session`, the same body `POST /api/auth/login/` would, and sets the refresh cookie. Teacher: access token. Admin/bursar: `requires_2fa` + `pre_auth_token` (+ `enrollment_required`), no tokens until 2FA. The accept already checks a password for new and existing accounts.
+- **`POST /api/memberships/parents/signup/confirm/`** returns `session` only when it created the account (the parent just chose a password). An existing account attached from the emailed link gets `session: null` and signs in with its password, so a signup link never works as a password-free login.
+- New `accounts/session.py` (`signup_session`, `attach_refresh_cookie`). Tests: `memberships/test_signup_session.py`.
+
+## Account lookup in Paystack test mode (2026-12-08)
+
+- **Daily cap is no longer "account not found".** A test key resolves only 3 real bank accounts a day. Paystack's 429 used to show as "We couldn't find this account". `/payment-account/lookup/` now returns 503 with a message that names the cap (test key) or asks the admin to wait (live key).
+- **Paystack Test Bank (code `001`) is in the bank list whenever the key is `sk_test_`.** It resolves any 10-digit number to `TEST ACCOUNT <number>` with no cap, so local setups can always finish the form. It is never listed with a live key or in stub mode.
+- **A GET to Paystack that can't connect (for example a DNS drop) is tried once more.** Writes are never retried.
+
+## Bank picker and account-name lookup (2026-12-08)
+
+- **`GET /api/finance/banks/`** (school admin): banks a school can settle to, `[{code, name}]` sorted by name. Paystack's Nigerian list (`GET /bank`, cursor pages), active and not deleted, one row per code, cached for 24 hours in the default cache (a failure isn't cached). Stub mode returns a short fixed list.
+- **`POST /api/finance/payment-account/lookup/`** (school admin) `{bank_code, account_number}`: the name the bank holds, from Paystack `/bank/resolve`. Saves nothing. Account numbers must be 10 digits. 400 on `account_number` when the bank can't find it, 502 when Paystack fails, 409 once the school already has an account. New throttle scope `bank_resolve` (`BANK_RESOLVE_THROTTLE_RATE`, default `30/hour` per user).
+- Saving an account uses the cached bank name when Paystack's subaccount reply has none, instead of the bare code.
+- Tests: `finance/test_bank_picker.py`.
+
+## List pagination and filters (2026-12-08)
+
+Playbook: `EMS-Pagination-Playbook.md` (Prompts 1 and 9). Every list endpoint a screen pages through returns `{count, next, previous, results}`.
+
+- **Enrollments** (`/api/academics/enrollments/`): new list filters `term`, `class_level`, `arm` (uuids), `status` (`active|withdrawn|graduated`), `search` (student first/last name or admission number). A malformed value is a 400. Ordered by student last name, first name.
+- **Staff** (`/api/memberships/members/`, `/invites/`): new `search` (name or email; invites also match the stored name).
+- **Staff invoices** (`/api/finance/invoices/`, and its CSV export): new `student` (uuid, 400 if malformed) and `search` (student name or admission number).
+- **Announcements** (`GET /api/communications/announcements/`): paginated, newest first. The 100-row cap is gone.
+- **Transcripts** (`/api/assessment/transcripts/requests/`, `/issued/`): paginated for every role (were bare arrays capped at 200). Row scoping unchanged. Issued `student` must be a uuid.
+- **Platform**: `/api/platform/tenants/` pages with `search` (name, schema or domain) and keeps `root_domain` in the body; `/api/platform/webhooks/` pages through every row (`WEBHOOK_LIST_LIMIT` removed); `/api/platform/payment-accounts/` pages and gains `change_requested=true|false`.
+- **`seed_list_volume --schema <schema> [--tag lv]`** (dev only, refuses when `DEBUG` is False): ~260 staff + invites, ~1,200 students enrolled in 3 terms, invoices and payments, ~600 notification logs, ~260 finance audit rows, ~120 announcements, ~60 transcript requests. A second run with the same tag adds nothing.
+- Bruno: `bruno/Pagination/` (one `page_size=2` request per changed endpoint; platform ones use `platformAccessToken`).
+- Tests: `finance/test_list_pagination.py`, `academics/test_seed_list_volume.py`, platform list tests. **710 passed** on 2026-12-08.
+
 ## Paystack returns parents to their school (2026-12-08)
 
 - `POST /api/finance/payments/initialize/` (single invoice and combined checkout) now sends Paystack a per-transaction `callback_url`: `https://{slug}.<domain>/parent/fees/result` for the paying school, from `TENANT_FRONTEND_ORIGIN_TEMPLATE` (`finance.services.payment_return_url`). The same URL goes in `metadata.cancel_action`, so cancelling on the checkout page also returns the parent. Before, no callback was sent and parents stayed on Paystack's page.

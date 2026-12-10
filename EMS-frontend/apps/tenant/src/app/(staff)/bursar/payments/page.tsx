@@ -1,9 +1,8 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo } from "react";
 import { ExportButton } from "@/components/exports/ExportButton";
-import { useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { PaymentsTable } from "@/components/finance/PaymentsTable";
 import { ReversalRequestsPanel } from "@/components/finance/ReversalRequestsPanel";
 import {
@@ -12,39 +11,48 @@ import {
   EmptyState,
   Label,
   PageHeader,
+  Pager,
   Select,
 } from "@/components/ui";
-import { academicsApi } from "@/lib/api/academics";
+import { academicsApi, currentTerm } from "@/lib/api/academics";
 import { financeApi } from "@/lib/api/finance";
+import { LIST_PAGE_SIZE } from "@/lib/api/paginate";
+import { useClampPage, useListParams } from "@/lib/list-params";
+
+/** ``term`` absent = the current term (D6); ``all`` = every term. */
+const ALL_TERMS = "all";
+const PAYMENT_FILTERS = { status: "", term: "", invoice: "" };
 
 function termOptionLabel(name?: string, session?: string) {
   return [session, name].filter(Boolean).join(" · ") || "Term";
 }
 
 function LedgerBody() {
-  const searchParams = useSearchParams();
-  const presetInvoice = searchParams.get("invoice") ?? "";
-  const [status, setStatus] = useState("");
-  const [termId, setTermId] = useState("");
-  const [invoiceId, setInvoiceId] = useState(presetInvoice);
-
-  useEffect(() => {
-    setInvoiceId(presetInvoice);
-  }, [presetInvoice]);
+  const list = useListParams({ defaults: PAYMENT_FILTERS });
+  const { status, invoice: invoiceId } = list.filters;
 
   const terms = useQuery({
     queryKey: ["academics", "terms"],
     queryFn: () => academicsApi.terms.list(),
   });
+  const current = currentTerm(terms.data);
+  // An invoice link shows that invoice's payments whatever the term.
+  const termChoice = list.filters.term || (invoiceId ? ALL_TERMS : current?.id || "");
+  const termId = termChoice === ALL_TERMS ? "" : termChoice;
+  const listParams = {
+    ...(invoiceId ? { invoice: invoiceId } : {}),
+    ...(status ? { status } : {}),
+    ...(termId ? { term: termId } : {}),
+    page: list.page,
+  };
   const payments = useQuery({
-    queryKey: ["finance", "payments", invoiceId, status, termId],
-    queryFn: () =>
-      financeApi.listPayments({
-        ...(invoiceId ? { invoice: invoiceId } : {}),
-        ...(status ? { status } : {}),
-        ...(termId ? { term: termId } : {}),
-      }),
+    queryKey: ["finance", "payments", "page", listParams],
+    queryFn: () => financeApi.paymentsPage(listParams),
+    enabled: terms.isSuccess || terms.isError,
+    placeholderData: keepPreviousData,
   });
+  useClampPage(list, payments);
+  const total = payments.data?.count ?? 0;
 
   const termOptions = useMemo(() => {
     return (terms.data ?? []).map((term) => ({
@@ -63,7 +71,7 @@ function LedgerBody() {
             kind="payments"
             name={status ? `payments-${status}` : "payments"}
             params={{ invoice: invoiceId, status, term: termId }}
-            disabled={(payments.data?.length ?? 0) === 0}
+            disabled={total === 0}
           />
         }
       />
@@ -77,7 +85,7 @@ function LedgerBody() {
             <Select
               id="ledger-status"
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
+              onChange={(e) => list.setFilter("status", e.target.value)}
             >
               <option value="">All statuses</option>
               <option value="success">Success</option>
@@ -90,22 +98,24 @@ function LedgerBody() {
             <Label htmlFor="ledger-term">Term</Label>
             <Select
               id="ledger-term"
-              value={termId}
-              onChange={(e) => setTermId(e.target.value)}
+              value={termChoice}
+              onChange={(e) => list.setFilter("term", e.target.value)}
             >
-              <option value="">All terms</option>
+              {!current && !invoiceId ? <option value="">Choose a term</option> : null}
               {termOptions.map((term) => (
                 <option key={term.id} value={term.id}>
                   {term.label}
+                  {term.id === current?.id ? " (current)" : ""}
                 </option>
               ))}
+              <option value={ALL_TERMS}>All terms</option>
             </Select>
           </div>
           {invoiceId ? (
             <button
               type="button"
               className="text-sm font-medium text-ink underline"
-              onClick={() => setInvoiceId("")}
+              onClick={() => list.setFilter("invoice", "")}
             >
               Clear invoice filter
             </button>
@@ -115,7 +125,7 @@ function LedgerBody() {
 
       <Card>
         <CardBody className="p-0">
-          {payments.isLoading ? (
+          {payments.isPending ? (
             <p className="p-4 text-sm text-ink/70">Loading payments…</p>
           ) : payments.error ? (
             <p className="p-4 text-sm text-danger">
@@ -123,7 +133,7 @@ function LedgerBody() {
                 ? payments.error.message
                 : "Failed to load payments"}
             </p>
-          ) : (payments.data ?? []).length === 0 ? (
+          ) : total === 0 ? (
             <div className="p-4">
               <EmptyState
                 headline="No payments match"
@@ -131,9 +141,22 @@ function LedgerBody() {
               />
             </div>
           ) : (
-            <PaymentsTable payments={payments.data ?? []} showStudent />
+            <PaymentsTable payments={payments.data?.results ?? []} showStudent />
           )}
         </CardBody>
+        {total > 0 ? (
+          <div className="border-t border-ink/15 px-4 py-3">
+            <Pager
+              label="Payments"
+              page={list.page}
+              pageSize={LIST_PAGE_SIZE}
+              count={total}
+              onPage={list.setPage}
+              busy={payments.isFetching}
+              noun={["payment", "payments"]}
+            />
+          </div>
+        ) : null}
       </Card>
     </div>
   );

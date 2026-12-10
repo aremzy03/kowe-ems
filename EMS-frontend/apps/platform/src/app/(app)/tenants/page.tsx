@@ -3,15 +3,18 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
   Button,
   Card,
   CardBody,
   EmptyState,
+  Input,
+  Label,
   ListCard,
   PageHeader,
+  Pager,
   Table,
   TBody,
   TD,
@@ -22,6 +25,10 @@ import {
 import { Toast } from "@/components/ui/client";
 import { CreateTenantModal } from "@/components/tenants/CreateTenantModal";
 import { fetchTenants } from "@/lib/api/platform";
+import { LIST_PAGE_SIZE } from "@/lib/api/paginate";
+import { useClampPage, useListParams } from "@/lib/list-params";
+
+const TENANT_FILTERS = { q: "" };
 
 function formatWhen(value: string) {
   const date = new Date(value);
@@ -41,12 +48,17 @@ function TenantsList() {
   );
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["platform", "tenants"],
-    queryFn: () => fetchTenants(),
+  const list = useListParams({ defaults: TENANT_FILTERS });
+  const tenantsQuery = useQuery({
+    queryKey: ["platform", "tenants", list.filters.q, list.page],
+    queryFn: () => fetchTenants({ search: list.filters.q, page: list.page }),
+    placeholderData: keepPreviousData,
   });
+  const { data, isLoading, error } = tenantsQuery;
+  useClampPage(list, tenantsQuery);
 
   const tenants = data?.results ?? [];
+  const searching = Boolean(list.filters.q);
   const rootDomain = data?.root_domain ?? "localhost";
 
   const newButton = (
@@ -70,7 +82,23 @@ function TenantsList() {
         </p>
       ) : null}
 
-      {data && tenants.length === 0 ? (
+      <div className="mb-4 w-full sm:w-80">
+        <Label htmlFor="tenant-search">Search</Label>
+        <Input
+          id="tenant-search"
+          type="search"
+          placeholder="School name, address or schema"
+          autoComplete="off"
+          value={list.searchInput}
+          onChange={(e) => list.setSearch(e.target.value)}
+        />
+      </div>
+
+      {data && tenants.length === 0 && searching ? (
+        <p className="text-sm text-ink/70">No school matches “{list.filters.q}”.</p>
+      ) : null}
+
+      {data && tenants.length === 0 && !searching ? (
         <EmptyState
           headline="No schools yet"
           body="Create the first school, and its admin gets an email invite to set it up."
@@ -141,6 +169,19 @@ function TenantsList() {
             </Table>
           </CardBody>
         </Card>
+      ) : null}
+
+      {data && data.count > 0 ? (
+        <Pager
+          className="mt-4"
+          label="Schools"
+          page={list.page}
+          pageSize={LIST_PAGE_SIZE}
+          count={data.count}
+          onPage={list.setPage}
+          busy={tenantsQuery.isFetching}
+          noun={["school", "schools"]}
+        />
       ) : null}
 
       <CreateTenantModal

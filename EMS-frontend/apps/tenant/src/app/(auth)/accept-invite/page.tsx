@@ -8,9 +8,10 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AuthShell } from "@/components/layout/AuthShell";
 import { Button, Input, Label } from "@/components/ui";
-import { acceptInvite } from "@/lib/api/auth";
+import { acceptInvite, startSignupSession } from "@/lib/api/auth";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
+import { useAuth } from "@/lib/auth/auth-provider";
 
 const schema = z.object({
   first_name: z.string().min(1, "First name is required"),
@@ -23,6 +24,7 @@ type FormValues = z.infer<typeof schema>;
 function InviteAcceptForm() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { setSession } = useAuth();
   const token = searchParams.get("token") ?? "";
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -42,13 +44,14 @@ function InviteAcceptForm() {
       return;
     }
     try {
-      await acceptInvite({
+      const result = await acceptInvite({
         token,
         password: values.password,
         first_name: values.first_name,
         last_name: values.last_name,
       });
-      router.push("/login");
+      // Signed straight in: home, or the 2FA step for admin and bursar.
+      router.push(startSignupSession(result.session, setSession) ?? "/login");
     } catch (err) {
       if (err instanceof ApiRequestError) {
         const mapped = mapDrfErrors(err.data);

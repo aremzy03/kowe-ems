@@ -82,7 +82,7 @@ Django emails `{TENANT_FRONTEND_ORIGIN_TEMPLATE}/accept-invite?token=` (local de
 | (client refresh) | POST | `/api/auth/refresh/` | tenant | Cookie + CSRF; returns new `access` |
 | (logout) | POST | `/api/auth/logout/` | tenant | Cookie + CSRF |
 | `/dev/api-ping` | POST | `/api/auth/verify/` | tenant | Body `{ token }`; ping with header visible |
-| `/accept-invite` (was `/invite/accept`) | POST | `/api/memberships/invites/accept/` | tenant | `{ token, password, first_name, last_name }` — header required |
+| `/accept-invite` (was `/invite/accept`) | POST | `/api/memberships/invites/accept/` | tenant | `{ token, password, first_name, last_name }` — header required. Response `session` is login-shaped (access + refresh cookie, or the 2FA hand-off for admin/bursar); the page signs straight in |
 | `/parents/signup` | POST | `/api/memberships/parents/signup/` | tenant | Header required |
 | `/admin/staff` (invite) | POST | `/api/memberships/invites/` | tenant | Auth admin; `{ email, role }` |
 | `/link-student` | POST | `/api/academics/linking-codes/redeem/` | tenant | Parent redeem linking code |
@@ -102,13 +102,13 @@ No `/me` endpoint for MVP — role comes from login/2FA JSON (and optional clien
 | | CRUD | `/api/academics/class-levels/` | ViewSet |
 | | CRUD | `/api/academics/arms/` | ViewSet |
 | | CRUD | `/api/academics/subjects/` | ViewSet |
-| `/admin/students` | CRUD | `/api/academics/students/` | ViewSet |
-| `/admin/enrollment` | CRUD | `/api/academics/enrollments/` | ViewSet |
+| `/admin/students` | CRUD | `/api/academics/students/` | ViewSet; each row has `parent_status` (`linked` \| `pending` \| `none`), list filter `?parent=` |
+| `/admin/enrollment` | CRUD | `/api/academics/enrollments/` | ViewSet. List filters `term`, `class_level`, `arm`, `status`, `search`; paged (see "List pagination") |
 | `/admin/assignments` | CRUD | `/api/academics/class-subject-assignments/` | ViewSet |
 | | CRUD | `/api/academics/class-teacher-assignments/` | ViewSet |
 | `/admin/staff` | POST | `/api/memberships/invites/` | Create invite only (no staff list API in MVP) |
 | `/admin/attendance` | GET | `/api/attendance/admin/overview/` | `?date=` or `?term=` |
-| `/admin/notifications` | GET | `/api/communications/notifications/` | School admin + confirmed TOTP. Filters: `status`, `trigger_type`, `channel`, `created_from`, `created_to`. Unpaginated, newest first. Bursar is 403. |
+| `/admin/notifications` | GET | `/api/communications/notifications/` | School admin + confirmed TOTP. Filters: `status`, `trigger_type`, `channel`, `created_from`, `created_to`. Paged, newest first. Bursar is 403. |
 | | POST | `/api/communications/notifications/{id}/resend/` | Failed rows only. Re-queues the same log (does not insert a second row). Sent/queued → 400. |
 | `/admin/fees` | GET | `/api/finance/dashboard/collections/?term=` | Collections visibility |
 
@@ -140,6 +140,8 @@ No `/me` endpoint for MVP — role comes from login/2FA JSON (and optional clien
 | `/bursar` | GET | `/api/finance/dashboard/collections/?term=` | Dashboard |
 | `/bursar/fee-structures` | CRUD | `/api/finance/fee-structures/` | ViewSet |
 | `/bursar/payment-account` | GET/PUT/PATCH | `/api/finance/payment-account/` | Bank / Paystack subaccount |
+| `/admin/payment-account` (form) | GET | `/api/finance/banks/` | Admin. `{results: [{code, name}]}` sorted by name: Paystack's NGN banks, active only, cached 24 h. 502 if Paystack is down |
+| | POST | `/api/finance/payment-account/lookup/` `{bank_code, account_number}` | Admin. Returns `{account_name, account_number, bank_code, bank_name}`; saves nothing. 10-digit number; 400 `account_number` when the bank can't find it; 409 once the school has an account; throttled (`BANK_RESOLVE_THROTTLE_RATE`, default 30/hour per admin). The form then POSTs `/payment-account/` with `account_name` so the server re-checks the name |
 | `/bursar/invoices` | — | — | **Gap:** no bursar invoice list endpoint; parent-only `my-invoices/`. UI may show generate result / empty until API adds list |
 | `/bursar/invoices/generate` | POST | `/api/finance/invoices/generate/` | Generate for class/term |
 | `/bursar/payments` | GET | `/api/finance/dashboard/collections/?term=` | Recent activity via dashboard if exposed |
@@ -174,17 +176,17 @@ No `/me` endpoint for MVP — role comes from login/2FA JSON (and optional clien
 | `/forgot-password` | POST | `/api/auth/password/reset/` | platform — same response whether or not the email exists |
 | `/reset-password?uid=&token=` | POST | `/api/auth/password/reset/confirm/` | platform — link from the reset email (`PLATFORM_FRONTEND_ORIGIN`) |
 | `/` (revenue) | GET | `/api/platform/revenue/?from=&to=` | platform — optional inclusive ISO dates |
-| `/tenants` | GET | `/api/platform/tenants/` | platform — school name, schema, slug, primary domain, `is_active`, `created_at`, plus `root_domain` for new schools |
+| `/tenants` | GET | `/api/platform/tenants/?search=&page=` | platform — paged; `search` on school name, schema or domain. School name, schema, slug, primary domain, `is_active`, `created_at`, plus `root_domain` beside the page fields |
 | `/tenants` (New school) | POST | `/api/platform/tenants/` `{school_name, slug, admin_email}` | platform — creates schema + migrations + `{slug}.{TENANT_ROOT_DOMAIN}`, emails the first-admin invite. A few seconds |
 | `/tenants/[id]` | GET | `/api/platform/tenants/{id}/` | platform — members by role, students, admins, pending admin invites, bank account, revenue, last webhook |
 | `/tenants/[id]` | PATCH | `/api/platform/tenants/{id}/` `{school_name?, is_active?}` | platform — inactive locks every user out and stops webhook routing |
 | `/tenants/[id]` | POST | `/api/platform/tenants/{id}/admin-invites/` `{email}` | platform — emails a school-admin invite; replaces a pending one for the same email |
 | `/tenants/[id]` (Danger zone) | POST | `/api/platform/tenants/{id}/change-address/` `{new_slug, confirm_slug, password, totp_code?, keep_old_address}` | platform — `confirm_slug` must equal the current address; password (+ TOTP when the operator has a device) re-verified; wrong passwords count toward lockout. Old address kept as an alias by default; school admins emailed. Auth throttle |
 | `/tenants/[id]` (Danger zone) | POST | `/api/platform/tenants/{id}/delete/` `{confirm_slug, password, totp_code?}` | platform — only for an **inactive** school with **no online payment records**; same re-verification; drops the schema. Auth throttle |
-| `/bank-accounts` | GET | `/api/platform/payment-accounts/?status=pending_approval\|approved` | platform — school settlement accounts across schools. The shell also polls `pending_approval` for the nav badge |
+| `/bank-accounts` | GET | `/api/platform/payment-accounts/?status=pending_approval\|approved&change_requested=true\|false&page=` | platform — paged school settlement accounts across schools. The shell also polls `pending_approval` for the nav badge (reads `count`) |
 | `/bank-accounts` | POST | `/api/platform/payment-accounts/{schema}/approve/` | platform — turns on online payments for that school |
 | `/bank-accounts` | POST | `/api/platform/payment-accounts/{schema}/reject/` `{reason}` | platform — removes the pending account; school admins are emailed the reason |
-| `/webhooks` | GET | `/api/platform/webhooks/` | platform — recent `WebhookLog` rows (newest first). Truncated error and payload preview. No replay |
+| `/webhooks` | GET | `/api/platform/webhooks/?page=` | platform — every `WebhookLog` row, newest first, paged (the 100-row cap is gone). Truncated error and payload preview. No replay |
 | `/account` | POST | `/api/auth/password/change/` | platform — signs out every session |
 
 Paystack webhooks: `POST /api/webhooks/paystack/` on Django only — never in Next.
@@ -281,9 +283,40 @@ See `EMS-api/EMS-Onboarding-Playbook.md`. All admin endpoints are 403 for teache
 | | GET | `/api/communications/parent-invites/slips.pdf` | `?class_arm_ids=a,b&only_without_contact=true`. PDF, `Accept: */*`; 8 slips per A4 page; records printed invites. 400 JSON when no one needs a slip |
 | `/admin/students` | — | — | Header link "Invite parents" → `/admin/setup/parents` |
 | `/parents/signup?codes=A,B` | POST | `/api/memberships/parents/signup/` | Optional `codes` (list or comma string, max 10, dashes ignored) ride in the signed token. An existing member gets a login link with `?codes=` |
-| `/parents/signup/confirm` | POST | `/api/memberships/parents/signup/confirm/` | Response adds `linked: [{student_id, name}]` and `not_linked: [{code, reason}]`; a bad code doesn't stop the signup |
+| `/parents/signup/confirm` | POST | `/api/memberships/parents/signup/confirm/` | Response adds `linked: [{student_id, name}]` and `not_linked: [{code, reason}]`; a bad code doesn't stop the signup. `session` (login-shaped) only when the account was just created; `null` for an existing account, which signs in with its own password |
 | `/login?codes=A,B` → `/parent` | POST | `/api/academics/linking-codes/redeem/` | Codes kept in sessionStorage (`kowe.pendingCodes`) and redeemed one by one by `PendingCodes` on the parent home |
 | `/link-student?code=` | POST | `/api/academics/linking-codes/redeem/` | Accepts `ABCD-EFGH`; response adds `student_name` |
 
 Bruno: `EMS-api/bruno/Onboarding/`, run with `scripts/run-onboarding.sh`.
+
+---
+
+## List pagination (2026-12-08)
+
+Playbook: `EMS-api/EMS-Pagination-Playbook.md`. Every list a screen shows as a table pages on the server.
+
+**Shape everywhere:** `{count, next, previous, results}` (`StandardPagination`; `?page=`, `?page_size=` up to 1000, default 200). Table screens always send `page_size=50` (`LIST_PAGE_SIZE` in `lib/api/paginate.ts`, one per app). Pickers and lookups read every page with `fetchAllPages`; `unwrapList` (first page only) is gone from the tenant app.
+
+**Frontend plumbing (both apps):**
+- `components/ui/pager.tsx` `<Pager label page pageSize count onPage busy noun>`: "Showing 51–100 of 1,240" · Previous · Page n of m · Next. Controls hide when one page holds everything.
+- `lib/list-params.ts` `useListParams({ prefix?, defaults })`: page and filters in the URL (`router.replace`, `scroll: false`), search (`q`) debounced 300 ms, filter changes reset to page 1, prefixes for two lists on one page (`mpage`/`ipage`). Pages using it render under `<Suspense>`. `useClampPage` fixes the URL when `fetchPage` clamped an out-of-range page.
+- `fetchPage(path, params)` returns `{count, results, page}`; an out-of-range page (API 404) falls back to the last page.
+- `components/academics/StudentSearchField.tsx`: type-to-search student picker (20 server matches on name or admission number). `EntitySearchField` gained `onQueryChange` for server search.
+
+| UI route | Path | Filters / notes |
+|---|---|---|
+| `/admin/students` | `/api/academics/students/` | `q`, `class` (or `unplaced`), `arm`, `parent` in the URL |
+| `/admin/staff` | `/api/memberships/members/`, `/api/memberships/invites/` | **New `search`** (name or email) on both. Members: `mq`, `mrole`, `mpage`; invites: `iq`, `ipage` |
+| `/admin/enrollment` | `/api/academics/enrollments/` | **New filters** `term`, `class_level`, `arm`, `status`, `search` (400 on a bad value). Defaults to the current term; `?term=all` for every term. Enroll picker is `StudentSearchField` |
+| `/admin/notifications` | `/api/communications/notifications/` | `status`, `channel`, `trigger`, `from`, `to` in the URL |
+| `/admin/finance/audit` | `/api/finance/audit-logs/` | `action`; the hard `page_size=200` is gone |
+| `/admin/announcements` | `/api/communications/announcements/` | **Now paged** (was the newest 100). Sending returns to page 1 |
+| `/admin/transcripts` | `/api/assessment/transcripts/requests/`, `/issued/` | **Now paged** (were bare arrays capped at 200). `rpage` / `ipage`; the waiting count comes from `?status=pending` `count`. Issued `student` must be a uuid (400) |
+| `/bursar/invoices` | `/api/finance/invoices/` | **New** `student` (uuid) and `search` (student name or admission number); term defaults to the current term (`?term=all`), `class`, `balance=outstanding`, `q`. The term list comes from `terms.list()` |
+| `/bursar/payments` | `/api/finance/payments/` | `term` (current by default; all terms when opened for one `invoice`), `status`, `invoice` |
+| `/bursar/payments/manual` | `/api/finance/invoices/?student=` | Pick the student (`StudentSearchField`), then that student's invoices. `?invoice=` preselects both |
+| Parent transcripts, student profile card | `/api/assessment/transcripts/requests/`, `/issued/?student=` | Read every page (`fetchAllPages`) |
+| platform `/tenants`, `/webhooks`, `/bank-accounts` | see Platform | `q` + page; page; `show` + page |
+
+Seed data for checking pagers (dev only): `python manage.py seed_list_volume --schema testacademy`. Bruno: `EMS-api/bruno/Pagination/`.
 

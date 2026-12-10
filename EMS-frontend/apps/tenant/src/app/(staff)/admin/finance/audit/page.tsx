@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { Suspense } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   Card,
   CardBody,
@@ -10,6 +10,7 @@ import {
   Label,
   Money,
   PageHeader,
+  Pager,
   Select,
   Table,
   TBody,
@@ -21,6 +22,10 @@ import {
 import { formatApiError } from "@/lib/api/errors";
 import { financeApi, type FinanceAuditEntry } from "@/lib/api/finance";
 import { useFinanceBase } from "@/lib/finance/use-finance-base";
+import { LIST_PAGE_SIZE } from "@/lib/api/paginate";
+import { useClampPage, useListParams } from "@/lib/list-params";
+
+const AUDIT_FILTERS = { action: "" };
 
 const ACTIONS: Record<string, string> = {
   manual_payment_recorded: "Manual payment recorded",
@@ -146,13 +151,24 @@ function describe(entry: FinanceAuditEntry): string {
 }
 
 export default function FinanceAuditPage() {
+  return (
+    <Suspense fallback={null}>
+      <FinanceAuditInner />
+    </Suspense>
+  );
+}
+
+function FinanceAuditInner() {
   const financeBase = useFinanceBase();
-  const [action, setAction] = useState("");
+  const list = useListParams({ defaults: AUDIT_FILTERS });
+  const { action } = list.filters;
   const logs = useQuery({
-    queryKey: ["finance", "audit", action],
-    queryFn: () => financeApi.auditLogs(action ? { action } : undefined),
+    queryKey: ["finance", "audit", action, list.page],
+    queryFn: () => financeApi.auditLogs({ action: action || undefined, page: list.page }),
+    placeholderData: keepPreviousData,
   });
-  const rows = logs.data ?? [];
+  useClampPage(list, logs);
+  const rows = logs.data?.results ?? [];
 
   return (
     <div className="space-y-6">
@@ -164,7 +180,7 @@ export default function FinanceAuditPage() {
         <CardBody className="flex flex-wrap items-end gap-3">
           <div className="min-w-[14rem]">
             <Label htmlFor="audit-action">Show</Label>
-            <Select id="audit-action" value={action} onChange={(e) => setAction(e.target.value)}>
+            <Select id="audit-action" value={action} onChange={(e) => list.setFilter("action", e.target.value)}>
               <option value="">Everything</option>
               {Object.entries(ACTIONS).map(([value, label]) => (
                 <option key={value} value={value}>{label}</option>
@@ -218,6 +234,19 @@ export default function FinanceAuditPage() {
             </Table>
           )}
         </CardBody>
+        {(logs.data?.count ?? 0) > 0 ? (
+          <div className="border-t border-ink/15 px-4 py-3">
+            <Pager
+              label="Finance log"
+              page={list.page}
+              pageSize={LIST_PAGE_SIZE}
+              count={logs.data?.count ?? 0}
+              onPage={list.setPage}
+              busy={logs.isFetching}
+              noun={["entry", "entries"]}
+            />
+          </div>
+        ) : null}
       </Card>
     </div>
   );

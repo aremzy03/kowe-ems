@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Suspense, useMemo, useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
   type BadgeVariant,
@@ -12,6 +12,7 @@ import {
   Input,
   Label,
   PageHeader,
+  Pager,
   Select,
   Table,
   TBody,
@@ -21,6 +22,10 @@ import {
   TR,
 } from "@/components/ui";
 import { Toast } from "@/components/ui/client";
+import { LIST_PAGE_SIZE } from "@/lib/api/paginate";
+import { useClampPage, useListParams } from "@/lib/list-params";
+
+const LOG_FILTERS = { status: "", channel: "", trigger: "", from: "", to: "" };
 import {
   communicationsApi,
   type NotificationChannel,
@@ -88,12 +93,23 @@ function relatedLabel(log: NotificationLog) {
 }
 
 export default function AdminNotificationsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminNotificationsInner />
+    </Suspense>
+  );
+}
+
+function AdminNotificationsInner() {
   const queryClient = useQueryClient();
-  const [status, setStatus] = useState("");
-  const [channel, setChannel] = useState("");
-  const [triggerType, setTriggerType] = useState("");
-  const [createdFrom, setCreatedFrom] = useState("");
-  const [createdTo, setCreatedTo] = useState("");
+  const list = useListParams({ defaults: LOG_FILTERS });
+  const {
+    status,
+    channel,
+    trigger: triggerType,
+    from: createdFrom,
+    to: createdTo,
+  } = list.filters;
   const [toast, setToast] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
 
@@ -114,14 +130,17 @@ export default function AdminNotificationsPage() {
         : {}),
       ...(createdFrom ? { created_from: createdFrom } : {}),
       ...(createdTo ? { created_to: createdTo } : {}),
+      page: list.page,
     };
-  }, [status, channel, triggerType, createdFrom, createdTo, dateRangeInvalid]);
+  }, [status, channel, triggerType, createdFrom, createdTo, dateRangeInvalid, list.page]);
 
   const logs = useQuery({
-    queryKey: ["communications", "notifications", listParams],
-    queryFn: () => communicationsApi.notifications.list(listParams ?? undefined),
+    queryKey: ["communications", "notifications", "page", listParams],
+    queryFn: () => communicationsApi.notifications.page(listParams ?? {}),
     enabled: listParams !== null,
+    placeholderData: keepPreviousData,
   });
+  useClampPage(list, logs);
 
   const stuck = useQuery({
     queryKey: ["communications", "notifications", "stuck"],
@@ -152,11 +171,7 @@ export default function AdminNotificationsPage() {
   });
 
   function clearFilters() {
-    setStatus("");
-    setChannel("");
-    setTriggerType("");
-    setCreatedFrom("");
-    setCreatedTo("");
+    list.setFilters({ status: "", channel: "", trigger: "", from: "", to: "" });
   }
 
   return (
@@ -183,7 +198,7 @@ export default function AdminNotificationsPage() {
             messages go out once it is running again.
           </p>
           {status !== "queued" ? (
-            <Button size="sm" variant="secondary" onClick={() => setStatus("queued")}>
+            <Button size="sm" variant="secondary" onClick={() => list.setFilter("status", "queued")}>
               Show queued
             </Button>
           ) : null}
@@ -197,7 +212,7 @@ export default function AdminNotificationsPage() {
             <Select
               id="notify-status"
               value={status}
-              onChange={(event) => setStatus(event.target.value)}
+              onChange={(event) => list.setFilter("status", event.target.value)}
             >
               <option value="">All statuses</option>
               <option value="queued">Queued</option>
@@ -210,7 +225,7 @@ export default function AdminNotificationsPage() {
             <Select
               id="notify-channel"
               value={channel}
-              onChange={(event) => setChannel(event.target.value)}
+              onChange={(event) => list.setFilter("channel", event.target.value)}
             >
               <option value="">All channels</option>
               <option value="email">Email</option>
@@ -222,7 +237,7 @@ export default function AdminNotificationsPage() {
             <Select
               id="notify-trigger"
               value={triggerType}
-              onChange={(event) => setTriggerType(event.target.value)}
+              onChange={(event) => list.setFilter("trigger", event.target.value)}
             >
               <option value="">All triggers</option>
               <option value="invoice_generated">Invoice generated</option>
@@ -238,7 +253,7 @@ export default function AdminNotificationsPage() {
               id="notify-from"
               type="date"
               value={createdFrom}
-              onChange={(event) => setCreatedFrom(event.target.value)}
+              onChange={(event) => list.setFilter("from", event.target.value)}
             />
           </div>
           <div className="min-w-[9rem] flex-1">
@@ -247,7 +262,7 @@ export default function AdminNotificationsPage() {
               id="notify-to"
               type="date"
               value={createdTo}
-              onChange={(event) => setCreatedTo(event.target.value)}
+              onChange={(event) => list.setFilter("to", event.target.value)}
             />
           </div>
           {filtersActive ? (
@@ -278,7 +293,7 @@ export default function AdminNotificationsPage() {
             <p className="p-4 text-sm text-danger">
               {formatApiError(logs.error, "Failed to load notifications")}
             </p>
-          ) : (logs.data ?? []).length === 0 ? (
+          ) : (logs.data?.count ?? 0) === 0 ? (
             <div className="p-4">
               <EmptyState
                 headline={filtersActive ? "No notifications match" : "No notifications yet"}
@@ -310,7 +325,7 @@ export default function AdminNotificationsPage() {
                 </TR>
               </THead>
               <TBody>
-                {(logs.data ?? []).map((log) => {
+                {(logs.data?.results ?? []).map((log) => {
                   const error = log.error_message?.trim() || "";
                   const recipient = recipientParts(log);
                   const resending =
@@ -381,6 +396,19 @@ export default function AdminNotificationsPage() {
             </Table>
           )}
         </CardBody>
+        {(logs.data?.count ?? 0) > 0 ? (
+          <div className="border-t border-ink/15 px-4 py-3">
+            <Pager
+              label="Notifications"
+              page={list.page}
+              pageSize={LIST_PAGE_SIZE}
+              count={logs.data?.count ?? 0}
+              onPage={list.setPage}
+              busy={logs.isFetching}
+              noun={["notification", "notifications"]}
+            />
+          </div>
+        ) : null}
       </Card>
 
       <Toast

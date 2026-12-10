@@ -42,7 +42,7 @@ export function PlatformShell({ children }: { children: ReactNode }) {
   // Shares the page's query key, so approving on that page updates the count.
   const pending = useQuery({
     queryKey: ["platform", "payment-accounts", "pending_approval"],
-    queryFn: () => fetchPaymentAccounts("pending_approval"),
+    queryFn: () => fetchPaymentAccounts({ status: "pending_approval" }),
     enabled: signedIn,
     refetchInterval: 60_000,
   });

@@ -191,13 +191,17 @@ class AnnouncementListView(APIView):
     permission_classes = [IsSchoolAdmin]
 
     def get(self, request):
-        items = list(
-            Announcement.objects.select_related(
-                'term__session', 'class_level', 'arm__class_level', 'sent_by',
-            )[:100]
-        )
+        from config.pagination import StandardPagination
+
+        qs = Announcement.objects.select_related(
+            'term__session', 'class_level', 'arm__class_level', 'sent_by',
+        ).order_by('-sent_at', '-id')
+        paginator = StandardPagination()
+        items = list(paginator.paginate_queryset(qs, request, view=self))
         stats = delivery_stats([a.id for a in items])
-        return Response({'results': [_announcement_payload(a, stats) for a in items]})
+        return paginator.get_paginated_response(
+            [_announcement_payload(a, stats) for a in items]
+        )
 
     def post(self, request):
         ser = AnnouncementSerializer(data=request.data)

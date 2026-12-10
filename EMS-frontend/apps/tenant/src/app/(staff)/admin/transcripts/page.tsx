@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Suspense, useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
   Button,
@@ -13,6 +13,7 @@ import {
   Label,
   Money,
   PageHeader,
+  Pager,
   Table,
   TBody,
   TD,
@@ -30,6 +31,11 @@ import {
   type TranscriptRequest,
 } from "@/lib/api/transcripts";
 import { formatDateTime, formatDay } from "@/lib/format-date";
+import { LIST_PAGE_SIZE } from "@/lib/api/paginate";
+import { useClampPage, useListParams } from "@/lib/list-params";
+
+const TAB_PARAMS = { tab: "requests" };
+const NO_FILTERS = {};
 
 type Tab = "requests" | "issued";
 type ReasonFor = { kind: "decline"; row: TranscriptRequest } | { kind: "revoke"; row: IssuedTranscriptRow };
@@ -38,20 +44,48 @@ const STATUS_VARIANT = { pending: "warning", issued: "success", declined: "defau
 
 /** Transcript requests from parents and every transcript issued (item 13). */
 export default function AdminTranscriptsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminTranscriptsInner />
+    </Suspense>
+  );
+}
+
+function AdminTranscriptsInner() {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<Tab>("requests");
+  // Requests and issued page separately: ?rpage= and ?ipage=.
+  const view = useListParams({ defaults: TAB_PARAMS });
+  const tab: Tab = view.filters.tab === "issued" ? "issued" : "requests";
+  const setTab = (next: Tab) => view.setFilter("tab", next);
+  const requestList = useListParams({ prefix: "r", defaults: NO_FILTERS });
+  const issuedList = useListParams({ prefix: "i", defaults: NO_FILTERS });
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [reasonFor, setReasonFor] = useState<ReasonFor | null>(null);
   const [reason, setReason] = useState("");
 
-  const requests = useQuery({ queryKey: ["transcripts", "requests"], queryFn: () => transcriptsApi.requests() });
-  const issued = useQuery({ queryKey: ["transcripts", "issued"], queryFn: () => transcriptsApi.issued() });
+  const requests = useQuery({
+    queryKey: ["transcripts", "requests", "page", requestList.page],
+    queryFn: () => transcriptsApi.requestsPage({ page: requestList.page }),
+    placeholderData: keepPreviousData,
+  });
+  const issued = useQuery({
+    queryKey: ["transcripts", "issued", "page", issuedList.page],
+    queryFn: () => transcriptsApi.issuedPage({ page: issuedList.page }),
+    placeholderData: keepPreviousData,
+  });
+  useClampPage(requestList, requests);
+  useClampPage(issuedList, issued);
+  // The count comes from the server so it stays right past one page.
+  const pending = useQuery({
+    queryKey: ["transcripts", "requests", "pending-count"],
+    queryFn: () => transcriptsApi.requestsPage({ status: "pending" }),
+  });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["transcripts"] });
   };
-  const waiting = (requests.data ?? []).filter((r) => r.status === "pending").length;
+  const waiting = pending.data?.count ?? 0;
 
   const issue = useMutation({
     mutationFn: (row: TranscriptRequest) => transcriptsApi.issueRequest(row.id),
@@ -130,7 +164,7 @@ export default function AdminTranscriptsPage() {
       {tab === "requests" ? (
         requests.isLoading ? (
           <p className="text-sm text-ink/70">Loading…</p>
-        ) : !requests.data?.length ? (
+        ) : !requests.data?.count ? (
           <EmptyState headline="No requests yet" body="Requests from parents show here, waiting ones first." />
         ) : (
           <Card>
@@ -148,7 +182,7 @@ export default function AdminTranscriptsPage() {
                   </TR>
                 </THead>
                 <TBody>
-                  {requests.data.map((row) => {
+                  {requests.data.results.map((row) => {
                     const owed = Number(row.owed ?? 0);
                     return (
                       <TR key={row.id}>
@@ -251,11 +285,22 @@ export default function AdminTranscriptsPage() {
                 </TBody>
               </Table>
             </CardBody>
+            <div className="border-t border-ink/15 px-4 py-3">
+              <Pager
+                label="Transcript requests"
+                page={requestList.page}
+                pageSize={LIST_PAGE_SIZE}
+                count={requests.data.count}
+                onPage={requestList.setPage}
+                busy={requests.isFetching}
+                noun={["request", "requests"]}
+              />
+            </div>
           </Card>
         )
       ) : issued.isLoading ? (
         <p className="text-sm text-ink/70">Loading…</p>
-      ) : !issued.data?.length ? (
+      ) : !issued.data?.count ? (
         <EmptyState headline="Nothing issued yet" body="Every transcript the school issues is listed here with its check code." />
       ) : (
         <Card>
@@ -274,7 +319,7 @@ export default function AdminTranscriptsPage() {
                 </TR>
               </THead>
               <TBody>
-                {issued.data.map((t) => (
+                {issued.data.results.map((t) => (
                   <TR key={t.id}>
                     <TD className="whitespace-nowrap" style={{ fontFamily: "var(--font-mono)" }}>
                       {t.code}
@@ -331,6 +376,17 @@ export default function AdminTranscriptsPage() {
               </TBody>
             </Table>
           </CardBody>
+          <div className="border-t border-ink/15 px-4 py-3">
+            <Pager
+              label="Issued transcripts"
+              page={issuedList.page}
+              pageSize={LIST_PAGE_SIZE}
+              count={issued.data.count}
+              onPage={issuedList.setPage}
+              busy={issued.isFetching}
+              noun={["transcript", "transcripts"]}
+            />
+          </div>
         </Card>
       )}
 

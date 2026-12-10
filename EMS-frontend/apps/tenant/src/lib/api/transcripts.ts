@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api/client";
+import { fetchAllPages, fetchPage } from "@/lib/api/paginate";
 
 /** Transcripts (item 13). */
 
@@ -65,7 +66,11 @@ async function pdf(path: string): Promise<Blob> {
 }
 
 export const transcriptsApi = {
-  requests: () => apiFetch<TranscriptRequest[]>(`${BASE}/requests/`, { auth: true }),
+  /** Every request the caller can see (all pages): a parent's short list. */
+  requests: () => fetchAllPages<TranscriptRequest>(`${BASE}/requests/`),
+  /** Admin table: one page, waiting requests first. */
+  requestsPage: (params: { status?: TranscriptRequest["status"]; page?: number }) =>
+    fetchPage<TranscriptRequest>(`${BASE}/requests/`, params),
   createRequest: (body: { student: string; purpose: string; recipient?: string }) =>
     apiFetch<TranscriptRequest>(`${BASE}/requests/`, { method: "POST", body, auth: true }),
   issueRequest: (id: string) =>
@@ -74,11 +79,14 @@ export const transcriptsApi = {
     apiFetch(`${BASE}/requests/${id}/decline/`, { method: "POST", body: { reason }, auth: true }),
   issueDirect: (student: string) =>
     apiFetch<IssuedTranscript>(`${BASE}/issue/`, { method: "POST", body: { student }, auth: true }),
+  /** Every issued transcript, optionally for one student (all pages). */
   issued: (student?: string) =>
-    apiFetch<IssuedTranscriptRow[]>(
+    fetchAllPages<IssuedTranscriptRow>(
       `${BASE}/issued/${student ? `?student=${encodeURIComponent(student)}` : ""}`,
-      { auth: true },
     ),
+  /** Admin table: one page, newest first. */
+  issuedPage: (params: { student?: string; page?: number }) =>
+    fetchPage<IssuedTranscriptRow>(`${BASE}/issued/`, params),
   revoke: (id: string, reason: string) =>
     apiFetch<IssuedTranscript>(`${BASE}/issued/${id}/revoke/`, { method: "POST", body: { reason }, auth: true }),
   previewPdf: (student: string) => pdf(`${BASE}/preview/${student}/`),

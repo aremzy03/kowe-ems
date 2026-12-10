@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Suspense, useMemo, useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
   Button,
@@ -13,6 +13,7 @@ import {
   Input,
   Label,
   PageHeader,
+  Pager,
   Select,
   Table,
   TBody,
@@ -24,6 +25,10 @@ import {
 } from "@/components/ui";
 import { Modal, Toast } from "@/components/ui/client";
 import { academicsApi, currentTerm } from "@/lib/api/academics";
+import { LIST_PAGE_SIZE } from "@/lib/api/paginate";
+import { useClampPage, useListParams } from "@/lib/list-params";
+
+const NO_FILTERS = {};
 import {
   announcementsApi,
   type Announcement,
@@ -85,7 +90,16 @@ function hasFailures(a: Announcement) {
 }
 
 export default function AnnouncementsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AnnouncementsInner />
+    </Suspense>
+  );
+}
+
+function AnnouncementsInner() {
   const queryClient = useQueryClient();
+  const list = useListParams({ defaults: NO_FILTERS });
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [audience, setAudience] = useState<AnnouncementAudience>("school");
@@ -103,16 +117,19 @@ export default function AnnouncementsPage() {
   });
   const arms = useQuery({ queryKey: ["academics", "arms"], queryFn: academicsApi.arms.list });
   const sent = useQuery({
-    queryKey: ["announcements"],
-    queryFn: announcementsApi.list,
+    queryKey: ["announcements", "list", list.page],
+    queryFn: () => announcementsApi.page(list.page),
+    placeholderData: keepPreviousData,
     // Keep delivery counts live while messages are still being sent.
     refetchInterval: (query) =>
-      (query.state.data ?? []).some((a) =>
+      (query.state.data?.results ?? []).some((a) =>
         Object.values(a.delivery).some((d) => (d?.queued ?? 0) > 0),
       )
         ? 5000
         : false,
   });
+  useClampPage(list, sent);
+  const sentRows = sent.data?.results ?? [];
   const detail = useQuery({
     queryKey: ["announcements", viewing],
     queryFn: () => announcementsApi.detail(viewing!),
@@ -164,6 +181,8 @@ export default function AnnouncementsPage() {
           ? `Posted to the parent app for ${plural(n, "guardian")}.`
           : `Sending to ${plural(n, "guardian")}. Delivery updates below.`,
       );
+      // Back to page 1 so the new announcement is in view.
+      list.setPage(1);
       void queryClient.invalidateQueries({ queryKey: ["announcements"] });
     },
   });
@@ -297,13 +316,13 @@ export default function AnnouncementsPage() {
             {formatApiError(sent.error, "Could not load announcements")}
           </p>
         ) : null}
-        {sent.data && sent.data.length === 0 ? (
+        {sent.data && sent.data.count === 0 ? (
           <EmptyState
             headline="Nothing sent yet"
             body="Announcements you send appear here with how many parents they reached."
           />
         ) : null}
-        {sent.data && sent.data.length > 0 ? (
+        {sent.data && sent.data.count > 0 ? (
           <Card>
             <div className="overflow-x-auto">
               <Table>
@@ -320,7 +339,7 @@ export default function AnnouncementsPage() {
                   </TR>
                 </THead>
                 <TBody>
-                  {sent.data.map((a) => (
+                  {sentRows.map((a) => (
                     <TR key={a.id}>
                       <TD className="whitespace-nowrap">{formatDateTime(a.sent_at)}</TD>
                       <TD className="font-semibold">{a.title}</TD>
@@ -341,6 +360,17 @@ export default function AnnouncementsPage() {
                   ))}
                 </TBody>
               </Table>
+            </div>
+            <div className="border-t border-ink/15 px-4 py-3">
+              <Pager
+                label="Sent announcements"
+                page={list.page}
+                pageSize={LIST_PAGE_SIZE}
+                count={sent.data.count}
+                onPage={list.setPage}
+                busy={sent.isFetching}
+                noun={["announcement", "announcements"]}
+              />
             </div>
           </Card>
         ) : null}

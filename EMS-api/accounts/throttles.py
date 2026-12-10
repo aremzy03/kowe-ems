@@ -96,6 +96,12 @@ class GatewayCheckThrottle(_ScopedUserThrottle):
     scope = 'gateway_check'
 
 
+class BankResolveThrottle(_ScopedUserThrottle):
+    """Each account-name lookup calls Paystack's /bank/resolve."""
+
+    scope = 'bank_resolve'
+
+
 class ReceiptThrottle(_ScopedUserThrottle):
     """Receipt PDFs are rendered on request, like report cards."""
 
