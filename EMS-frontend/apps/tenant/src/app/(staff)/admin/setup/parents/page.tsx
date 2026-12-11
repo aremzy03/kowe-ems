@@ -32,6 +32,7 @@ import {
   type InviteSummary,
 } from "@/lib/api/communications";
 import { formatApiError } from "@/lib/api/errors";
+import { track } from "@/lib/analytics";
 import { useAppSession } from "@/lib/auth/use-app-session";
 import { cn } from "@/lib/cn";
 import { formatDateTime } from "@/lib/format-date";
@@ -279,7 +280,11 @@ function InviteParentsInner() {
       setError(null);
       setNotice(null);
     },
-    onSuccess: setPlan,
+    onSuccess: (data) => {
+      // Several channels can be ticked: "email+whatsapp".
+      track("parent_invite_preview_opened", { channel: [...channels].sort().join("+") });
+      setPlan(data);
+    },
     onError: (err) => setError(formatApiError(err, "Something went wrong. Try again.")),
   });
 

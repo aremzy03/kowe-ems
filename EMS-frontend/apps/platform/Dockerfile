@@ -12,6 +12,17 @@
 # they are build arguments, not runtime env vars. Rebuild to change them.
 # Production and staging values: EMS-frontend/.env.production.example
 # (GitHub Actions passes them as build args).
+#
+# PostHog (all optional; empty = off, see EMS-api/EMS-PostHog-Playbook.md):
+#   --build-arg NEXT_PUBLIC_POSTHOG_KEY=phc_...      project token (public)
+#   --build-arg NEXT_PUBLIC_KOWE_ENVIRONMENT=staging
+#   --build-arg NEXT_PUBLIC_KOWE_RELEASE=<git sha>
+#   --build-arg POSTHOG_PROJECT_ID=388270
+#   --secret id=posthog_personal_api_key,env=POSTHOG_PERSONAL_API_KEY
+# Source maps are uploaded only with both the project id and the secret. The
+# personal API key is a BuildKit secret, so it never lands in an image layer
+# or the build history. That RUN --mount needs BuildKit (docker buildx, the
+# default in Docker Desktop and in CI); the legacy builder rejects it.
 
 FROM node:22-bookworm-slim AS deps
 WORKDIR /repo
@@ -29,16 +40,28 @@ COPY . .
 ARG NEXT_PUBLIC_PLATFORM_API_URL
 ARG NEXT_PUBLIC_ROOT_DOMAIN
 ARG NEXT_PUBLIC_USE_MOCKS=false
+ARG NEXT_PUBLIC_POSTHOG_KEY=
+ARG NEXT_PUBLIC_KOWE_ENVIRONMENT=
+ARG NEXT_PUBLIC_KOWE_RELEASE=
+ARG POSTHOG_PROJECT_ID=
 ENV NEXT_PUBLIC_PLATFORM_API_URL=$NEXT_PUBLIC_PLATFORM_API_URL \
     NEXT_PUBLIC_ROOT_DOMAIN=$NEXT_PUBLIC_ROOT_DOMAIN \
-    NEXT_PUBLIC_USE_MOCKS=$NEXT_PUBLIC_USE_MOCKS
+    NEXT_PUBLIC_USE_MOCKS=$NEXT_PUBLIC_USE_MOCKS \
+    NEXT_PUBLIC_POSTHOG_KEY=$NEXT_PUBLIC_POSTHOG_KEY \
+    NEXT_PUBLIC_KOWE_ENVIRONMENT=$NEXT_PUBLIC_KOWE_ENVIRONMENT \
+    NEXT_PUBLIC_KOWE_RELEASE=$NEXT_PUBLIC_KOWE_RELEASE \
+    POSTHOG_PROJECT_ID=$POSTHOG_PROJECT_ID
 ENV NEXT_TELEMETRY_DISABLED=1 \
     NEXT_OUTPUT=standalone
 # An empty NEXT_PUBLIC_* would be baked in as "" (which bypasses the
 # code's localhost defaults), so fail the build instead.
 RUN test -n "$NEXT_PUBLIC_PLATFORM_API_URL" || { echo "Missing --build-arg NEXT_PUBLIC_PLATFORM_API_URL" >&2; exit 1; }; \
     test -n "$NEXT_PUBLIC_ROOT_DOMAIN" || { echo "Missing --build-arg NEXT_PUBLIC_ROOT_DOMAIN" >&2; exit 1; }
-RUN npm run build --workspace=@ems/platform
+# The secret file exists only during this RUN. Without it the key is empty
+# and next.config.ts skips the source-map upload.
+RUN --mount=type=secret,id=posthog_personal_api_key,required=false \
+    POSTHOG_PERSONAL_API_KEY="$(cat /run/secrets/posthog_personal_api_key 2>/dev/null || true)" \
+    npm run build --workspace=@ems/platform
 
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app

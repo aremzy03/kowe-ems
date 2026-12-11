@@ -111,7 +111,7 @@ Two-step: `migrate_schemas --shared` (once, public schema) and `migrate_schemas 
 
 ## 7. Tech Stack
 
-**Backend:** Django 5.2, Django REST Framework, `django-tenants`, `djangorestframework-simplejwt`, `django-environ`, `django-cors-headers`, `django-ratelimit` (or DRF throttling), Celery + Redis (async: invoicing, notifications), Paystack SDK (existing skill), Sentry SDK
+**Backend:** Django 5.2, Django REST Framework, `django-tenants`, `djangorestframework-simplejwt`, `django-environ`, `django-cors-headers`, `django-ratelimit` (or DRF throttling), Celery + Redis (async: invoicing, notifications), Paystack SDK (existing skill), PostHog SDK (errors and analytics)
 
 **Frontend:** Next.js 15 (App Router), Tailwind v4, shadcn/ui, TanStack Query, `react-hook-form` + `zod`
 

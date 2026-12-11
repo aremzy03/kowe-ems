@@ -23,6 +23,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from academics.models import Enrollment
+from config import analytics
 from academics.teacher_assignments import teacher_has_assignment
 from assessment.models import (
     WEIGHT_TOTAL_REQUIRED,
@@ -1120,7 +1121,26 @@ def _queue_result_published_notifications(summary_ids):
                     )
 
 
-def publish_class_term_results(*, class_level, arm, term, allow_missing_marks=False):
+def _capture_results_published(*, actor, class_level_id, term_id, count):
+    if not analytics.is_enabled():
+        return
+    from academics.models import ClassLevel
+
+    name = ClassLevel.objects.filter(pk=class_level_id).values_list('name', flat=True).first()
+    analytics.capture_actor_on_commit(
+        'results_published',
+        actor=actor,
+        properties={
+            'class_level': name,
+            'term_id': str(term_id),
+            'newly_published_count': count,
+        },
+    )
+
+
+def publish_class_term_results(
+    *, class_level, arm, term, allow_missing_marks=False, actor=None,
+):
     """
     Publish every TermResultSummary for the active class arm in this term.
 
@@ -1186,6 +1206,12 @@ def publish_class_term_results(*, class_level, arm, term, allow_missing_marks=Fa
             transaction.on_commit(
                 lambda ids=tuple(notify_ids): _queue_result_published_notifications(ids),
                 robust=True,
+            )
+            _capture_results_published(
+                actor=actor,
+                class_level_id=class_level_id,
+                term_id=term_id,
+                count=len(notify_ids),
             )
         published_ids = [row.pk for row in summaries]
         summarized_student_ids = {row.student_id for row in summaries}

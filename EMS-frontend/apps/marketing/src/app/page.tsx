@@ -72,6 +72,8 @@ function SiteNav() {
           </span>
           <a
             href="#waitlist"
+            data-ph-event="waitlist_cta_clicked"
+            data-ph-location="nav"
             className="nb-interactive rounded-nb border-2 border-ink bg-accent-1 px-3.5 py-2 font-heading text-[15px] font-bold text-white shadow-nb hover:shadow-nb-lg sm:px-4"
           >
             Join the waitlist
@@ -116,7 +118,14 @@ function ContactLinks({ dark = false }: { dark?: boolean }) {
     <ul className={`mt-4 flex flex-col gap-1.5 ${dark ? "md:items-end" : ""}`}>
       {wa && (
         <li>
-          <a href={wa} className={`font-medium underline ${link}`} rel="noopener" target="_blank">
+          <a
+            href={wa}
+            data-ph-event="whatsapp_cta_clicked"
+            data-ph-location="footer"
+            className={`font-medium underline ${link}`}
+            rel="noopener"
+            target="_blank"
+          >
             WhatsApp: +{WHATSAPP_NUMBER}
           </a>
         </li>
@@ -161,10 +170,12 @@ function H2({ children, className = "" }: { children: React.ReactNode; className
   );
 }
 
-function WaitlistButton({ className = "" }: { className?: string }) {
+function WaitlistButton({ className = "", location }: { className?: string; location: string }) {
   return (
     <a
       href="#waitlist"
+      data-ph-event="waitlist_cta_clicked"
+      data-ph-location={location}
       className={`nb-interactive inline-flex items-center gap-2 rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg ${className}`}
     >
       Join the waitlist
@@ -191,7 +202,7 @@ function Hero() {
             once; Kowe does the totals, report cards, parent messages and fees.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <WaitlistButton />
+            <WaitlistButton location="hero" />
             <span className="text-[15px] font-medium">Not live yet. Be the first to know when it opens.</span>
           </div>
         </div>
@@ -484,6 +495,8 @@ function Waitlist() {
                   {wa && (
                     <a
                       href={wa}
+                      data-ph-event="whatsapp_cta_clicked"
+                      data-ph-location="waitlist"
                       target="_blank"
                       rel="noopener"
                       className="nb-interactive inline-flex items-center gap-2 rounded-nb border-2 border-ink bg-paper-field px-4 py-2.5 font-heading font-bold shadow-nb"

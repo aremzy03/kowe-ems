@@ -53,7 +53,7 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD ["./scripts/healthcheck.sh"]
 
-# Short git sha from CI (--build-arg GIT_SHA=...). /api/health/ and Sentry
+# Short git sha from CI (--build-arg GIT_SHA=...). /api/health/ and PostHog
 # report it; the deploy workflow waits until the API serves this release.
 # Last, so a new sha never invalidates the dependency layers above.
 ARG GIT_SHA=dev

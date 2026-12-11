@@ -73,6 +73,9 @@ MIDDLEWARE = [
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'platform_admin.middleware.HeaderTenantMiddleware',
     'corsheaders.middleware.CorsMiddleware',
+    # After tenant resolution, so events and exceptions carry the school.
+    # Off (no capture) when POSTHOG_PROJECT_TOKEN is empty.
+    'posthog.integrations.django.PosthogContextMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -201,7 +204,15 @@ CORS_ALLOWED_ORIGINS = env.list('CORS_ALLOWED_ORIGINS', default=[])
 # Wildcard frontend subdomains, e.g. ^https://[\\w-]+\\.yourapp\\.com$
 CORS_ALLOWED_ORIGIN_REGEXES = env.list('CORS_ALLOWED_ORIGIN_REGEXES', default=[])
 # Browser preflight must allow the tenant header.
-CORS_ALLOW_HEADERS = (*default_headers, 'x-tenant-slug')
+# posthog-js adds the three x-posthog-* headers to API calls (tracing headers),
+# so API errors link to the user and their session replay.
+CORS_ALLOW_HEADERS = (
+    *default_headers,
+    'x-tenant-slug',
+    'x-posthog-distinct-id',
+    'x-posthog-session-id',
+    'x-posthog-window-id',
+)
 
 # Cross-origin POSTs to cookie endpoints (refresh/logout) need a trusted
 # frontend origin. Django 5 accepts ``https://*.yourapp.com`` wildcards.
@@ -248,6 +259,9 @@ REST_FRAMEWORK = {
         'transcript_verify': env('TRANSCRIPT_VERIFY_THROTTLE_RATE', default='30/min'),
     },
     'NUM_PROXIES': NUM_PROXIES,
+    # Reports handled 5xx to PostHog (DRF turns exceptions into responses
+    # before middleware sees them). Same as DRF's default otherwise.
+    'EXCEPTION_HANDLER': 'posthog.integrations.drf.exception_handler',
     # Every list is capped (audit M-10). Responses are
     # {count, next, previous, results}; ``?page=`` / ``?page_size=``.
     'DEFAULT_PAGINATION_CLASS': 'config.pagination.StandardPagination',
@@ -321,10 +335,31 @@ PAYSTACK_SECRET_KEY = env('PAYSTACK_SECRET_KEY', default='')
 # transaction retained by the platform account via Paystack subaccount
 # percentage_charge). Deliberately NOT settable by school admins.
 PLATFORM_COMMISSION_PCT = Decimal(env('PLATFORM_COMMISSION_PCT', default='5.00'))
-SENTRY_DSN = env('SENTRY_DSN', default='')
 # Short git sha baked into the image (Dockerfile ARG GIT_SHA). /api/health/
 # reports it so the deploy pipeline can tell the new container is serving.
 KOWE_RELEASE = env('KOWE_RELEASE', default='dev')
+
+# --- PostHog: analytics and error tracking (config/analytics.py) ---
+# Off when the project token is empty: local dev, tests and CI send nothing.
+POSTHOG_PROJECT_TOKEN = env('POSTHOG_PROJECT_TOKEN', default='')
+POSTHOG_HOST = env('POSTHOG_HOST', default='https://eu.i.posthog.com')
+# Sent on every event as `environment`; dashboards filter on production.
+KOWE_ENVIRONMENT = env('KOWE_ENVIRONMENT', default='development')
+POSTHOG_ENABLED = bool(POSTHOG_PROJECT_TOKEN.strip())
+
+from config.analytics import (  # noqa: E402 — needs nothing from settings at import
+    middleware_extra_properties,
+    middleware_properties_map,
+    middleware_request_filter,
+)
+
+POSTHOG_MW_CAPTURE_EXCEPTIONS = POSTHOG_ENABLED
+# The browser's X-PostHog-Distinct-Id / X-PostHog-Session-Id headers are
+# analytics context only. Any client can set them: never use them for auth.
+POSTHOG_MW_CAPTURE_TRACING_HEADERS = True
+POSTHOG_MW_REQUEST_FILTER = middleware_request_filter
+POSTHOG_MW_EXTRA_PROPERTIES = middleware_extra_properties
+POSTHOG_MW_PROPERTIES_MAP = middleware_properties_map
 
 # --- Email / staff invites ---
 # Local (config.settings.local) forces the console backend so messages
@@ -412,8 +447,11 @@ LOGGING = {
     },
     'handlers': {
         'console': {'class': 'logging.StreamHandler', 'formatter': 'plain'},
+        # logger.exception(...) records to PostHog error tracking. A no-op
+        # while PostHog is off.
+        'posthog': {'class': 'config.analytics.PostHogErrorHandler', 'level': 'ERROR'},
     },
-    'root': {'handlers': ['console'], 'level': env('LOG_LEVEL', default='INFO')},
+    'root': {'handlers': ['console', 'posthog'], 'level': env('LOG_LEVEL', default='INFO')},
     'loggers': {
         'django.security': {'handlers': ['console'], 'level': 'WARNING', 'propagate': False},
     },

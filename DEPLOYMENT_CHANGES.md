@@ -75,7 +75,7 @@ before handing it to Cursor / Claude Code.
   (`start.sh`, `docker-compose.yml:71`), so they consume Celery's default `celery` queue.
 - **Branches**: only `main` exists; there is no `staging` branch yet.
 - **No health endpoint** exists (`config/urls.py`).
-- Production already has WhiteNoise, Redis cache, HSTS, `NUM_PROXIES`, Sentry, SMTP,
+- Production already has WhiteNoise, Redis cache, HSTS, `NUM_PROXIES`, error tracking, SMTP,
   mandatory 2FA, `JWT_SIGNING_KEY` check (`config/settings/production.py`).
 - Frontend Dockerfiles exist for `tenant` and `platform` (standalone output, build-time
   `NEXT_PUBLIC_*` args). Their `deps` stage copies only `apps/tenant` and `apps/platform`
@@ -254,7 +254,8 @@ migration.
   - `DATABASES['default']['CONN_MAX_AGE'] = env.int('DB_CONN_MAX_AGE', 60)` and
     `CONN_HEALTH_CHECKS = True`. `django-tenants` sets `search_path` per request, so
     persistent connections are safe. **Never** put a transaction-mode pooler in front.
-  - `sentry_sdk.init(..., environment=env('SENTRY_ENVIRONMENT', default='production'))`.
+  - Error tracking tagged with the environment: PostHog, `KOWE_ENVIRONMENT`
+    (see `EMS-api/EMS-PostHog-Playbook.md`).
   - `SECURE_REDIRECT_EXEMPT` (B7).
 - `platform_admin/services.py` `RESERVED_SLUGS`: add `staging`, `ops`, `dokploy`,
   `cdn`, `files`, `assets`, `traefik`, `www2` (`status`, `www`, `api`, `platform` are
@@ -434,13 +435,15 @@ OS ≈ 0.5 GB → **≈ 9.2 GB of 12 GB**, leaving room for spikes. No image bui
   `WHATSAPP_BACKEND=console` (or a test number).
 
 ### I12. Monitoring
-- Sentry: one project, `SENTRY_ENVIRONMENT=production|staging`.
+- PostHog (errors, replay, analytics): one EU project, `KOWE_ENVIRONMENT=production|staging`
+  on the API and `NEXT_PUBLIC_KOWE_ENVIRONMENT` on the frontends. See
+  `EMS-api/EMS-PostHog-Playbook.md`.
 - UptimeRobot (free): `https://api.kowe.app/api/health/ready/`,
   `https://platform.kowe.app/api/health`, one real school host (`/api/health`),
   `https://kowe.app/`.
 - Dokploy container metrics, with alerts on restarts.
-- Celery: alert when the `pdf` queue grows past a threshold (Sentry cron monitor, or a
-  simple beat task that reports queue length to Sentry).
+- Celery: alert when the `pdf` queue grows past a threshold (a simple beat task that
+  reports queue length as a PostHog event, with a PostHog alert on it).
 
 ---
 
@@ -531,13 +534,13 @@ DEFAULT_FROM_EMAIL=Kowe <noreply@kowe.app>
 WHATSAPP_BACKEND=cloud
 WHATSAPP_ACCESS_TOKEN=<…>  WHATSAPP_PHONE_NUMBER_ID=<…>  WHATSAPP_BUSINESS_ACCOUNT_ID=<…>
 
-SENTRY_DSN=<…>
-SENTRY_ENVIRONMENT=production
+POSTHOG_PROJECT_TOKEN=<phc_…>  POSTHOG_HOST=https://eu.i.posthog.com
+KOWE_ENVIRONMENT=production
 ```
 Per service: `SERVICE_ROLE`, `WEB_CONCURRENCY`, `CELERY_BEAT`, `CELERY_QUEUES`,
 `CELERY_CONCURRENCY`, `CELERY_MAX_TASKS_PER_CHILD`, `PORT=8000`.
 Staging: the same keys with `kowe-staging.app`, `kowe-staging-files`, `sk_test_…`,
-`WHATSAPP_BACKEND=console`, `SENTRY_ENVIRONMENT=staging`, `WEB_CONCURRENCY=2`.
+`WHATSAPP_BACKEND=console`, `KOWE_ENVIRONMENT=staging`, `WEB_CONCURRENCY=2`.
 
 ---
 

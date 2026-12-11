@@ -105,7 +105,7 @@ def _image_data_uri(profile: SchoolProfile, kind: str) -> str | None:
 
     The cache key includes the object key and upload time, so a new upload
     is never served from a stale entry. If storage fails, the error is
-    logged (reaches Sentry) and None is returned: the PDF still renders,
+    logged (reaches PostHog) and None is returned: the PDF still renders,
     just without that image.
     """
     key = getattr(profile, f'{kind}_key')

@@ -4,10 +4,6 @@ from .base import *  # noqa: F401, F403
 
 from django.core.exceptions import ImproperlyConfigured
 
-import sentry_sdk
-from sentry_sdk.integrations.celery import CeleryIntegration
-from sentry_sdk.integrations.django import DjangoIntegration
-
 DEBUG = False
 
 # Never reflect arbitrary Origins in production. Set CORS_ALLOWED_ORIGINS
@@ -134,17 +130,5 @@ EMAIL_TIMEOUT = env.int('EMAIL_TIMEOUT', default=30)  # noqa: F405
 # communications/whatsapp_templates.py are approved in WhatsApp Manager.
 WHATSAPP_BACKEND = env('WHATSAPP_BACKEND', default='cloud')  # noqa: F405
 
-# Observability: production only. Skip init when SENTRY_DSN is empty.
-# traces_sample_rate is a starting value (10%), not a final SLO.
-if SENTRY_DSN:  # noqa: F405 — imported via base
-    sentry_sdk.init(
-        dsn=SENTRY_DSN,
-        integrations=[
-            DjangoIntegration(),
-            CeleryIntegration(),
-        ],
-        traces_sample_rate=0.1,
-        send_default_pii=False,
-        environment=env('SENTRY_ENVIRONMENT', default='production'),  # noqa: F405
-        release=KOWE_RELEASE,  # noqa: F405
-    )
+# Error tracking and analytics: PostHog, set up in base.py and
+# config/analytics.py, on in any environment with POSTHOG_PROJECT_TOKEN set.

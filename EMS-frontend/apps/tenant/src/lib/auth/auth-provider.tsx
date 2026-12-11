@@ -26,6 +26,7 @@ import {
   setRole,
   type SchoolRole,
 } from "@/lib/auth/token-store";
+import { identifyFromMe, resetAnalytics } from "@/lib/analytics";
 
 type AuthContextValue = {
   accessToken: string | null;
@@ -67,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const applyMe = useCallback((profile: MeResponse) => {
     setProfile(profile);
+    identifyFromMe(profile);
     setDisplayName(displayNameFromMe(profile));
     setSchoolName(schoolNameFromMe(profile));
     if (isSchoolRole(profile.role)) {
@@ -136,6 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(() => {
     clearSchoolSession();
+    resetAnalytics();
     setAccess(null);
     setRoleState(null);
     setDisplayName(null);

@@ -24,6 +24,7 @@ from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
 
+from config import analytics
 from academics.models import ActivityLog, Enrollment, Student
 from assessment.grading import grade_for, grading_scale, ordinal, scale_rows
 from assessment.models import IssuedTranscript, TermResult, TermResultSummary, TranscriptRequest
@@ -361,6 +362,11 @@ def issue_transcript(*, student: Student, actor, request_obj: TranscriptRequest 
         )
         if request_obj is not None and request_obj.requested_by_id:
             transaction.on_commit(lambda: _notify(request_obj.pk, issued=True))
+        analytics.capture_actor_on_commit(
+            'transcript_issued',
+            actor=actor,
+            properties={'from_request': request_obj is not None},
+        )
     return issued
 
 

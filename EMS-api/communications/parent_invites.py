@@ -31,6 +31,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from communications.exceptions import PermanentNotificationError
+from config import analytics
 from communications.models import ParentInvite
 
 WHATSAPP = ParentInvite.Channel.WHATSAPP
@@ -391,6 +392,18 @@ def queue_invites(groups, *, sent_by):
             batches.append((batch, countdown))
         schema_name = connection.schema_name
         transaction.on_commit(lambda: _publish(batches, schema_name), robust=True)
+        if groups:
+            # One event per send the admin starts. Delivery outcomes are on
+            # the invites page; each batch is one message to one parent.
+            analytics.capture_actor_on_commit(
+                'parent_invites_sent',
+                actor=sent_by,
+                properties={
+                    'whatsapp_count': sum(1 for g in groups if g['channel'] == WHATSAPP),
+                    'email_count': sum(1 for g in groups if g['channel'] == EMAIL),
+                    'student_count': sum(len(g['students']) for g in groups),
+                },
+            )
     return [str(b) for b, _c in batches]
 
 

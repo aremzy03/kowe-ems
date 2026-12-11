@@ -25,6 +25,7 @@ from django.db import transaction
 from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 
+from config import analytics
 from finance.models import Invoice, Payment
 from finance.notifications import queue_invoice_generated, queue_payment_confirmed
 
@@ -84,4 +85,28 @@ def payment_confirmed_notification(sender, instance, created, raw=False, **kwarg
     transaction.on_commit(
         lambda payment_id=payment_id: queue_payment_confirmed(payment_id),
         robust=True,
+    )
+    _capture_payment_succeeded(instance)
+
+
+def _capture_payment_succeeded(payment):
+    """
+    ``payment_succeeded``, behind the same dedup as the notification. A
+    carried-over credit is not new money, so it sends nothing.
+    """
+    if payment.gateway == Payment.Gateway.CREDIT or not analytics.is_enabled():
+        return
+    from finance.services import successful_paid_total
+
+    invoice = payment.invoice
+    actor = payment.initiated_by or payment.recorded_by
+    analytics.capture_actor_on_commit(
+        'payment_succeeded',
+        actor=actor,
+        properties={
+            'gateway': payment.gateway,
+            'method': payment.method,
+            'amount_ngn': float(payment.amount),
+            'is_partial': successful_paid_total(invoice) < invoice.total_amount,
+        },
     )

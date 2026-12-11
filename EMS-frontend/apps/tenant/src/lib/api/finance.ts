@@ -1,3 +1,4 @@
+import { track } from "@/lib/analytics";
 import { apiFetch } from "@/lib/api/client";
 import { fetchAllPages, fetchPage } from "@/lib/api/paginate";
 
@@ -287,6 +288,8 @@ async function receiptPdf(paymentId: string, mine = false): Promise<Blob> {
     : `/api/finance/payments/${paymentId}/receipt/`;
   // DRF only advertises JSON, so a strict application/pdf Accept gets 406.
   const bytes = await apiFetch<ArrayBuffer>(path, { auth: true, headers: { Accept: "*/*" } });
+  // Only parents use the `mine` route.
+  track("receipt_downloaded", { as_role: mine ? "parent" : "staff" });
   return new Blob([bytes], { type: "application/pdf" });
 }
 

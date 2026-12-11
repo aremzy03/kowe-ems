@@ -6,9 +6,14 @@
 {
   "name": "kowe-marketing",
   "compatibility_date": "2026-12-01",
+  // Only /ingest/* runs the Worker (the PostHog proxy, src/worker.ts);
+  // everything else is served straight from the static files.
+  "main": "./src/worker.ts",
   "assets": {
     "directory": "./out",
-    "not_found_handling": "404-page"
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/ingest/*"]
   },
   "observability": {
     "logs": {

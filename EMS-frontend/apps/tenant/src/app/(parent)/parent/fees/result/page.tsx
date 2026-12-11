@@ -8,6 +8,7 @@ import { financeApi, type VerifyReceipt } from "@/lib/api/finance";
 import { ReceiptButton } from "@/components/finance/ReceiptButton";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
+import { trackCheckoutReturned } from "@/lib/analytics";
 
 function ResultPanel() {
   const searchParams = useSearchParams();
@@ -32,6 +33,7 @@ function ResultPanel() {
       try {
         const result = await financeApi.verifyPayment({ reference });
         if (!cancelled) {
+          trackCheckoutReturned(true);
           setReceipts(result?.receipts ?? []);
           setStatus("success");
           setMessage("Payment verified with the school ledger.");
@@ -44,6 +46,7 @@ function ResultPanel() {
             `We couldn't find a payment with reference ${reference} on your account. If money left your account, don't pay again: give this reference to the school's bursar.`,
           );
         } else if (err instanceof ApiRequestError && err.status >= 400 && err.status < 500) {
+          trackCheckoutReturned(false);
           setStatus("failed");
           setMessage(mapDrfErrors(err.data).form ?? err.message);
         } else {

@@ -8,6 +8,8 @@ from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from config import analytics
+
 from academics.class_teacher_assignments import (
     IsAssignedClassTeacherOrAdmin,
     filter_queryset_for_class_teacher_assignments,
@@ -136,6 +138,20 @@ class DailyAttendanceViewSet(viewsets.ReadOnlyModelViewSet):
         results = serializer.save()
         succeeded = sum(1 for r in results if r.get('success'))
         failed = len(results) - succeeded
+        if succeeded:
+            analytics.capture_actor_on_commit(
+                'attendance_marked',
+                actor=request.user,
+                request=request,
+                properties={
+                    'date': serializer.validated_data['date'].isoformat(),
+                    'record_count': succeeded,
+                    'changed_count': sum(
+                        1 for r in results
+                        if r.get('success') and (r.get('created') or r.get('changed'))
+                    ),
+                },
+            )
         http_status = (
             status.HTTP_200_OK
             if failed == 0
