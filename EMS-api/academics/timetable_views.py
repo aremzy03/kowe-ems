@@ -427,15 +427,14 @@ def _grid_rows(grid):
 
 
 def _render(pages, title, filename):
-    from weasyprint import HTML
-
     from academics.school_profile import branding_context
+    from documents.pdf import render_pdf
 
     html = render_to_string(
         'academics/timetable.html',
         {**branding_context(), 'pages': pages, 'title': title, 'generated_at': timezone.now()},
     )
-    response = HttpResponse(HTML(string=html, base_url=None).write_pdf(), content_type='application/pdf')
+    response = HttpResponse(render_pdf(html), content_type='application/pdf')
     response['Content-Disposition'] = f'attachment; filename="{filename}"'
     response['Cache-Control'] = 'no-store'
     return response

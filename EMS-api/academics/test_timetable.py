@@ -1,6 +1,7 @@
 """Timetable (item 14): bell times, placing lessons, clashes, copy, access."""
 
 from datetime import date, time
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.db import connection
@@ -34,6 +35,10 @@ API = '/api/academics'
 class TimetableTests(TenantTestCase):
     def setUp(self):
         super().setUp()
+        # Inside the 1st term below, so these tests don't change with the calendar.
+        today = mock.patch('django.utils.timezone.localdate', return_value=date(2026, 10, 1))
+        today.start()
+        self.addCleanup(today.stop)
         connection.set_tenant(self.tenant)
         session = Session.objects.create(name='2026/2027', start_date=date(2026, 9, 1), end_date=date(2027, 7, 20))
         self.term = Term.objects.create(

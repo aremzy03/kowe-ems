@@ -44,6 +44,9 @@ from memberships.permissions import IsSchoolAdmin, IsSchoolMember
 logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 1024 * 1024
+# Checked before decoding: a tiny file can declare a huge picture, and decoding
+# costs about 4 bytes a pixel (QA finding S-5).
+MAX_PIXELS = 25_000_000
 ALLOWED_FORMATS = {'PNG': 'image/png', 'JPEG': 'image/jpeg'}
 # Longest side after resizing. Report cards print the logo at ~25 mm and the
 # signature at ~45 mm wide, so this is plenty for print.
@@ -67,11 +70,15 @@ def clean_image(raw: bytes, kind: str) -> tuple[bytes, str]:
     try:
         with Image.open(io.BytesIO(raw)) as probe:
             fmt = probe.format
+            if probe.width * probe.height > MAX_PIXELS:
+                raise ImageUploadError('The image is too large. Use one under 25 megapixels.')
             probe.verify()
         if fmt not in ALLOWED_FORMATS:
             raise ImageUploadError('Upload a PNG or JPEG image.')
         image = Image.open(io.BytesIO(raw))
         image.load()
+    except Image.DecompressionBombError as exc:
+        raise ImageUploadError('The image is too large. Use one under 25 megapixels.') from exc
     except (UnidentifiedImageError, OSError, SyntaxError) as exc:
         raise ImageUploadError('That file is not a readable PNG or JPEG image.') from exc
     if image.width < 16 or image.height < 16:

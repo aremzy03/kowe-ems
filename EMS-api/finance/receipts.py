@@ -184,10 +184,10 @@ def receipt_payment_queryset():
 
 
 def render_receipt_pdf(payment: Payment) -> bytes:
-    from weasyprint import HTML
+    from documents.pdf import render_pdf
 
     html = render_to_string('finance/receipt.html', build_receipt_context(payment))
-    return HTML(string=html, base_url=None).write_pdf()
+    return render_pdf(html)
 
 
 def receipt_pdf_bytes(payment: Payment, *, created_by=None) -> bytes:

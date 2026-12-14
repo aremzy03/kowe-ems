@@ -1,2 +1,10 @@
 # Windows/WSL download metadata
 *:Zone.Identifier
+
+# QA credentials and artifacts (staging)
+qa/.env*
+!qa/.env.example
+qa/**/test-results/
+qa/**/playwright-report/
+qa/.sessions/
+qa/**/__pycache__/

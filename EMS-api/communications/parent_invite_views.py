@@ -299,9 +299,9 @@ class ParentInviteSlipsView(APIView):
             'communications/parent_invite_slips.html',
             {**branding_context(), 'pages': pages, 'signup_short_url': short_url},
         )
-        from weasyprint import HTML
+        from documents.pdf import render_pdf
 
-        response = HttpResponse(HTML(string=html, base_url=None).write_pdf(), content_type='application/pdf')
+        response = HttpResponse(render_pdf(html), content_type='application/pdf')
         response['Content-Disposition'] = 'attachment; filename="parent-code-slips.pdf"'
         response['Cache-Control'] = 'no-store'
         return response

@@ -25,6 +25,13 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 `communications` is no longer an empty app.
 
 
+## Security fixes from staging QA (2026-12-14)
+
+- Upgraded for published CVEs: Django 5.2.20, DRF 3.18.2, WeasyPrint 70.0, Pillow 13.0.0.
+- Every PDF renders through `documents.pdf.render_pdf`, which loads only `data:` URIs (no `file://` or `http(s)://`).
+- Logo and signature uploads over 25 megapixels return 400 before decoding; a tiny file declaring a huge picture used to return 500.
+- The timetable tests pin today's date, because one failed once the fixture term ended (2026-12-11).
+
 ## PostHog replaces Sentry (2026-12-10)
 
 Plan and decisions: `EMS-PostHog-Playbook.md`. Event list: `EMS-frontend/docs/analytics.md`.
