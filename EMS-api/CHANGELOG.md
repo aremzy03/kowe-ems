@@ -27,6 +27,8 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 
 ## Fixes from staging E2E tests (2026-12-14)
 
+- **Stored PDFs no longer delete each other.** The PDF task and the receipt email both stored a new receipt as `v1.pdf`; the one that lost the race deleted the shared file, leaving a record with no PDF. Every stored report card, receipt and transcript now has its own file name.
+- **A missing stored PDF is written back on the next download.** Before, an identical re-render was assumed to be stored already, so the file stayed missing and every download logged `FileNotFoundError` and rendered again.
 - **Search matches full names.** Every `?search=` on students, enrollments, invoices, fees owed, the student export, staff and invites now needs each word to match some field, so "Ada Okafor" and "Okafor, Ada" both work. Shared helper: `config/search.py`.
 - A failed login says "Incorrect email or password." The `no_active_account` code is unchanged.
 

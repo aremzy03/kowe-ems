@@ -90,7 +90,7 @@ class ReceiptStorageTests(FinanceInvoicingTestCase):
         payment = self._manual()
         self.assertEqual(self._store(payment), 1)
         doc = self._current(payment)
-        self.assertEqual(doc.storage_key, f'{self.tenant.schema_name}/receipts/{payment.pk}/v1.pdf')
+        self.assertTrue(doc.storage_key.startswith(f'{self.tenant.schema_name}/receipts/{payment.pk}/v1-'))
         self.assertEqual((doc.student_id, doc.term_id), (self.invoice.student_id, self.invoice.term_id))
         self.assertEqual(storage.read_bytes(doc.storage_key), render_receipt_pdf(self._full(payment)))
 
@@ -105,7 +105,7 @@ class ReceiptStorageTests(FinanceInvoicingTestCase):
         v2 = self._current(payment)
         self.assertFalse(v1.is_current)
         self.assertTrue(storage.exists(v1.storage_key))
-        self.assertEqual(v2.storage_key, f'{self.tenant.schema_name}/receipts/{payment.pk}/v2.pdf')
+        self.assertTrue(v2.storage_key.startswith(f'{self.tenant.schema_name}/receipts/{payment.pk}/v2-'))
         self.assertNotEqual(v1.sha256, v2.sha256)
 
     def test_staff_and_parent_downloads_serve_the_stored_copy_without_rendering(self):
@@ -146,6 +146,24 @@ class ReceiptStorageTests(FinanceInvoicingTestCase):
         self.assertEqual((doc.version, doc.created_by), (1, self.parent))
         self.assertEqual(storage.read_bytes(doc.storage_key), response.content)
         self.assertEqual(self._store(payment), 1)  # the task then finds identical bytes
+
+    def test_a_lost_file_is_put_back_on_the_next_download(self):
+        payment = self._manual()
+        self._store(payment)
+        doc = self._current(payment)
+        stored = storage.read_bytes(doc.storage_key)
+        storage.delete(doc.storage_key)
+        self.api.force_authenticate(user=self.bursar)
+        url = f'/api/finance/payments/{payment.id}/receipt/'
+        with self.assertLogs('finance.receipts', level='ERROR') as logs:
+            response = self.api.get(url)
+        self.assertEqual((response.status_code, response.content), (status.HTTP_200_OK, stored))
+        self.assertEqual(len(logs.records), 1)
+        restored = self._current(payment)
+        self.assertEqual((restored.pk, restored.version), (doc.pk, 1))  # same bytes, same version
+        self.assertEqual(storage.read_bytes(restored.storage_key), stored)
+        with self.assertNoLogs('finance.receipts', level='ERROR'):
+            self.assertEqual(self.api.get(url).content, stored)
 
     def test_a_reversed_payment_never_serves_the_pre_reversal_copy(self):
         payment = self._manual()
