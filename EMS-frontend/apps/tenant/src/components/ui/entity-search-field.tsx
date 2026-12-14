@@ -11,6 +11,7 @@ import {
 import { cn } from "@/lib/cn";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { Input } from "./input";
+import { matchesSearch } from "@/lib/matches-search";
 
 export type EntitySearchOption = {
   id: string;
@@ -45,11 +46,7 @@ function normalize(s: string) {
 }
 
 function optionMatches(option: EntitySearchOption, query: string) {
-  if (!query) return true;
-  const haystack = normalize(
-    `${option.label} ${option.keywords ?? ""} ${option.id}`,
-  );
-  return haystack.includes(query);
+  return matchesSearch(`${option.label} ${option.keywords ?? ""} ${option.id}`, query);
 }
 
 /**

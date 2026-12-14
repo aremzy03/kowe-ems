@@ -173,6 +173,7 @@ function ManualPaymentForm() {
           <Label htmlFor="manual-student">Student</Label>
           <StudentSearchField
             id="manual-student"
+            source="finance"
             value={student}
             selectedLabel={studentName}
             onChange={(id) => {

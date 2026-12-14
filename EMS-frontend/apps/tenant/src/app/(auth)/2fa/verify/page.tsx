@@ -130,7 +130,7 @@ function TwoFaVerifyForm() {
               />
             ))}
           </div>
-          {error ? <p className="text-sm font-medium text-danger">{error}</p> : null}
+          {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
           <Button type="submit" className="w-full" size="lg" disabled={busy}>
             {busy ? "Verifying…" : "Verify"}
           </Button>

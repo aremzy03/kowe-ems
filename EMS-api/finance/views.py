@@ -1,7 +1,7 @@
 import uuid
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Exists, F, OuterRef, Prefetch, ProtectedError, Q
+from django.db.models import Exists, F, OuterRef, Prefetch, ProtectedError
 from rest_framework import serializers, status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -19,6 +19,7 @@ from accounts.throttles import (
     ReceiptThrottle,
 )
 from config.pagination import paginate_list
+from config.search import student_search_q
 from finance.models import (
     FeeStructure,
     FinanceAuditLog,
@@ -541,11 +542,7 @@ def filtered_staff_invoices(request):
 
     search = (request.query_params.get('search') or '').strip()
     if search:
-        qs = qs.filter(
-            Q(student__first_name__icontains=search)
-            | Q(student__last_name__icontains=search)
-            | Q(student__admission_number__icontains=search)
-        )
+        qs = qs.filter(student_search_q(search, prefix='student__'))
 
     # ?balance=outstanding — only invoices with something still to pay (arrears links).
     if (request.query_params.get('balance') or '').strip() == 'outstanding':

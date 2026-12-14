@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -18,6 +18,7 @@ from academics.models import (
     StudentGuardianLink,
     Term,
 )
+from config.search import student_search_q
 from memberships.permissions import IsSchoolAdmin
 
 
@@ -92,11 +93,7 @@ class StudentExportView(APIView):
 
         search = (params.get('search') or '').strip()
         if search:
-            students = students.filter(
-                Q(first_name__icontains=search)
-                | Q(last_name__icontains=search)
-                | Q(admission_number__icontains=search)
-            )
+            students = students.filter(student_search_q(search))
         if class_level or arm:
             placed = Enrollment.objects.filter(term=term, status=Enrollment.Status.ACTIVE)
             if class_level:

@@ -26,6 +26,7 @@ import {
   type Term,
 } from "@/lib/api/academics";
 import { formatApiError } from "@/lib/api/errors";
+import { matchesSearch } from "@/lib/matches-search";
 
 type MapState = Record<string, { to: string | null; arm_map: Record<string, string> }>;
 
@@ -144,10 +145,9 @@ export default function RolloverPage() {
 
   const isPromotion = plan?.mode === "promotion";
   const promoteLabel = isPromotion ? "Promote" : "Continue";
-  const students = (plan?.students ?? []).filter((s) => {
-    const q = filter.trim().toLowerCase();
-    return !q || s.name.toLowerCase().includes(q) || s.admission_number.toLowerCase().includes(q);
-  });
+  const students = (plan?.students ?? []).filter((s) =>
+    matchesSearch(`${s.name} ${s.admission_number}`, filter),
+  );
   const byClass = new Map<string, typeof students>();
   for (const s of students) {
     const key = `${s.from_class_name}`;

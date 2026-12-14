@@ -118,7 +118,7 @@ function PlatformLoginForm() {
             />
           </div>
           {formError ? (
-            <p className="rounded-[var(--radius-nb-sm)] border-[1.5px] border-danger bg-danger/10 px-3 py-2 text-sm">
+            <p role="alert" className="rounded-[var(--radius-nb-sm)] border-[1.5px] border-danger bg-danger/10 px-3 py-2 text-sm">
               {formError}
             </p>
           ) : null}

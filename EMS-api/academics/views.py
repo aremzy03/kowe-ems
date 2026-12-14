@@ -47,6 +47,7 @@ from academics.serializers import (
     TermSerializer,
 )
 from academics.teacher_assignments import assignments_for_teacher
+from config.search import student_search_q
 from memberships.permissions import (
     IsAdminOrTeacher,
     IsAdminOrTeacherOrBursar,
@@ -224,7 +225,7 @@ class StudentViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
         this term; ``?parent=linked|pending|none`` by parent-link status.
         Every row carries its current-term class, arm and parent status.
         """
-        from django.db.models import Exists, OuterRef, Q, Subquery
+        from django.db.models import Exists, OuterRef, Subquery
 
         params = self.request.query_params
         term = Term.objects.filter(is_active=True).first()
@@ -239,11 +240,7 @@ class StudentViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
 
         search = (params.get('search') or '').strip()
         if search:
-            qs = qs.filter(
-                Q(first_name__icontains=search)
-                | Q(last_name__icontains=search)
-                | Q(admission_number__icontains=search)
-            )
+            qs = qs.filter(student_search_q(search))
         class_level = (params.get('class_level') or '').strip()
         arm = (params.get('arm') or '').strip()
         if class_level or arm:
@@ -385,8 +382,6 @@ class EnrollmentViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
         ``?search=`` student name or admission number. A malformed value is a
         400, never a silently empty page.
         """
-        from django.db.models import Q
-
         params = self.request.query_params
         errors = {}
         for field in ('term', 'class_level', 'arm'):
@@ -407,11 +402,7 @@ class EnrollmentViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
             raise serializers.ValidationError(errors)
         search = (params.get('search') or '').strip()
         if search:
-            qs = qs.filter(
-                Q(student__first_name__icontains=search)
-                | Q(student__last_name__icontains=search)
-                | Q(student__admission_number__icontains=search)
-            )
+            qs = qs.filter(student_search_q(search, prefix='student__'))
         return qs.order_by('student__last_name', 'student__first_name', 'id')
 
 

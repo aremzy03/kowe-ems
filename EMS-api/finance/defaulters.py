@@ -32,6 +32,7 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from config.search import student_search_q
 from finance.models import FinanceAuditLog, Invoice, InvoiceLineItem, Payment
 from finance.services import current_active_term, paid_amount_annotation
 from memberships.permissions import IsAdminOrBursar
@@ -129,11 +130,7 @@ def defaulter_rows(term, *, class_level_id=None, arm_id=None, min_balance=None, 
     )
     if search:
         term_q = search.strip()
-        invoices = invoices.filter(
-            Q(student__first_name__icontains=term_q)
-            | Q(student__last_name__icontains=term_q)
-            | Q(student__admission_number__icontains=term_q)
-        )
+        invoices = invoices.filter(student_search_q(term_q, prefix='student__'))
 
     enrollments = {
         e['student_id']: e

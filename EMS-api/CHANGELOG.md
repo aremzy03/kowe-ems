@@ -25,6 +25,11 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 `communications` is no longer an empty app.
 
 
+## Fixes from staging E2E tests (2026-12-14)
+
+- **Search matches full names.** Every `?search=` on students, enrollments, invoices, fees owed, the student export, staff and invites now needs each word to match some field, so "Ada Okafor" and "Okafor, Ada" both work. Shared helper: `config/search.py`.
+- A failed login says "Incorrect email or password." The `no_active_account` code is unchanged.
+
 ## Security fixes from staging QA (2026-12-14)
 
 - Upgraded for published CVEs: Django 5.2.20, DRF 3.18.2, WeasyPrint 70.0, Pillow 13.0.0.
