@@ -9,7 +9,7 @@ from platform_admin.permissions import IsPlatformAdmin
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers, status
 
-from accounts.throttles import AuthEndpointThrottle
+from accounts.throttles import AuthUserThrottle
 from platform_admin.services import (
     InvalidRevenuePeriod,
     change_tenant_address,
@@ -287,7 +287,7 @@ class PlatformTenantChangeAddressView(APIView):
     """
 
     permission_classes = [IsPlatformAdmin]
-    throttle_classes = [AuthEndpointThrottle]
+    throttle_classes = [AuthUserThrottle]
 
     def post(self, request, pk):
         tenant = _school_or_404(pk)
@@ -312,7 +312,7 @@ class PlatformTenantDeleteView(APIView):
     """
 
     permission_classes = [IsPlatformAdmin]
-    throttle_classes = [AuthEndpointThrottle]
+    throttle_classes = [AuthUserThrottle]
 
     def post(self, request, pk):
         tenant = _school_or_404(pk)

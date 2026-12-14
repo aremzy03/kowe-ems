@@ -65,7 +65,8 @@ WHATSAPP_BACKEND = 'console'
 PAYSTACK_STUB_GATEWAY = False
 
 # Default throttles are exercised by dedicated tests; keep the suite from
-# tripping them by volume. Auth-scope throttles keep their real rate.
+# tripping them by volume. Auth-scope throttles keep their production rate,
+# pinned so a developer .env can't change what the tests check.
 REST_FRAMEWORK = {
     **REST_FRAMEWORK,  # noqa: F405
     'DEFAULT_THROTTLE_RATES': {
@@ -75,6 +76,10 @@ REST_FRAMEWORK = {
         'payment_init': '100000/min',
         'linking_code': '100000/min',
         'report_card': '100000/min',
+        'auth': '60/min',
+        'auth_email': '5/hour',
+        'auth_user': '5/min',
+        'auth_refresh': '300/min',
     },
 }
 

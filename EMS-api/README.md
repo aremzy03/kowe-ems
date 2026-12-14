@@ -148,7 +148,17 @@ Refresh and logout require a CSRF header (`X-CSRFToken`) matching Django’s `cs
 
 **CORS:** `CORS_ALLOWED_ORIGINS` is a comma-separated env list; `CORS_ALLOWED_ORIGIN_REGEXES` covers school frontend subdomains (e.g. `^https://[\\w-]+\\.yourapp\\.com$`). Credentials are always allowed so the refresh cookie can be sent. `X-Tenant-Slug` is in `CORS_ALLOW_HEADERS`. Production hard-sets `CORS_ALLOW_ALL_ORIGINS=False`. Local defaults to `CORS_ALLOW_ALL_ORIGINS=True` (convenience); set it `False` in `.env` to use the explicit list / regexes. `CSRF_TRUSTED_ORIGINS` accepts Django wildcards (`https://*.yourapp.com`, `http://*.localhost:3000`).
 
-**Throttles:** DRF `AuthEndpointThrottle` on `POST /api/auth/login/` and `POST /api/auth/refresh/` only — 5 requests per minute per IP (`AUTH_THROTTLE_RATE`). Tunable, not a final policy. Logout and verify are not throttled by this class.
+**Throttles:** see `accounts/throttles.py`. A school shares one IP, so the per-IP limits only stop floods; guessing is limited per account.
+
+| Limit | Default | Setting |
+|---|---|---|
+| Login, 2FA verify, signup, invite accept, password reset (shared), per IP | 60/min | `AUTH_THROTTLE_RATE` |
+| Token refresh, per IP | 300/min | `AUTH_REFRESH_THROTTLE_RATE` |
+| Wrong passwords per account, then locked for 15 minutes | 10 | `LOGIN_MAX_FAILURES`, `LOGIN_LOCKOUT_SECONDS` |
+| Reset or signup emails per address, per endpoint | 5/hour | `AUTH_EMAIL_THROTTLE_RATE` |
+| Password and authenticator checks per signed-in user | 5/min | `AUTH_USER_THROTTLE_RATE` |
+
+Wrong authenticator codes also add a growing delay per device (django-otp).
 
 **Error tracking and analytics (PostHog):** on in any environment where `POSTHOG_PROJECT_TOKEN` is set (EU cloud, `POSTHOG_HOST`), off when it is empty, so local dev, tests and CI send nothing. It captures:
 

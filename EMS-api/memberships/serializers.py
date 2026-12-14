@@ -6,7 +6,9 @@ from django.db import connection, transaction
 from django.utils import timezone
 from django_tenants.utils import get_public_schema_name
 from rest_framework import serializers
+from rest_framework.exceptions import Throttled
 
+from accounts.lockout import is_locked_out, record_failure
 from memberships.models import SchoolMembership, StaffInvite
 
 User = get_user_model()
@@ -236,7 +238,13 @@ class StaffInviteAcceptSerializer(serializers.Serializer):
             # an invite cannot hand a role to whoever controls the account
             # under a different password (audit C-1).
             password = attrs.get('password')
+            # Wrong guesses count toward the account's login lockout, so an
+            # invite link can't be used to guess someone's password.
+            if password and is_locked_out(user.email):
+                raise Throttled(detail='Too many failed login attempts. Try again later.')
             if not password or not user.check_password(password):
+                if password:
+                    record_failure(user.email)
                 raise serializers.ValidationError(
                     {
                         'password': (

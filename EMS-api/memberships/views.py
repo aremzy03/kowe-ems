@@ -18,7 +18,7 @@ from config import analytics
 from config.search import search_q
 from accounts.passwords import revoke_refresh_tokens
 from accounts.session import attach_refresh_cookie, signup_session
-from accounts.throttles import AuthEndpointThrottle
+from accounts.throttles import AuthEmailThrottle, AuthEndpointThrottle
 from memberships.audit import log_membership_action
 from memberships.emails import (
     send_parent_signup_confirm_email,
@@ -489,7 +489,7 @@ class ParentSignupView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
-    throttle_classes = [AuthEndpointThrottle]
+    throttle_classes = [AuthEndpointThrottle, AuthEmailThrottle]
 
     def post(self, request, *args, **kwargs):
         serializer = ParentSignupSerializer(
