@@ -54,7 +54,7 @@ class TranscriptStorageTests(TranscriptFixture):
         issued = self._issue()
         self.assertEqual(self._store(issued), 1)
         doc = self._current(issued)
-        self.assertEqual(doc.storage_key, f'{self.tenant.schema_name}/transcripts/{issued.pk}/v1.pdf')
+        self.assertTrue(doc.storage_key.startswith(f'{self.tenant.schema_name}/transcripts/{issued.pk}/v1-'))
         self.assertEqual(doc.student_id, self.child.pk)
         expected = render_transcript_pdf(data=issued.data, code=issued.code, issued_at=issued.issued_at)
         self.assertEqual(storage.read_bytes(doc.storage_key), expected)

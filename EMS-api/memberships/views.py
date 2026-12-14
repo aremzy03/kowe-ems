@@ -10,11 +10,12 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from rest_framework.decorators import action
 
 from config import analytics
+from config.search import search_q
 from accounts.passwords import revoke_refresh_tokens
 from accounts.session import attach_refresh_cookie, signup_session
 from accounts.throttles import AuthEndpointThrottle
@@ -102,9 +103,7 @@ class SchoolMembershipViewSet(
         search = (self.request.query_params.get('search') or '').strip()
         if search and self.action == 'list':
             qs = qs.filter(
-                Q(user__first_name__icontains=search)
-                | Q(user__last_name__icontains=search)
-                | Q(user__email__icontains=search)
+                search_q(search, 'user__first_name', 'user__last_name', 'user__email')
             )
         return qs
 
@@ -237,11 +236,7 @@ class StaffInviteViewSet(
 
         search = (self.request.query_params.get('search') or '').strip()
         if search:
-            qs = qs.filter(
-                Q(email__icontains=search)
-                | Q(first_name__icontains=search)
-                | Q(last_name__icontains=search)
-            )
+            qs = qs.filter(search_q(search, 'email', 'first_name', 'last_name'))
 
         status_filter = self.request.query_params.get('status')
         if status_filter:

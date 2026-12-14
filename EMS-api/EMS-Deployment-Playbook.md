@@ -88,9 +88,9 @@ Exactly **one** container runs beat per environment (`worker`).
 
 **D11 — Object keys.** Every key starts with the tenant schema and is built only by `documents.storage.tenant_key()`:
 ```
-{schema}/report-cards/{term_id}/{student_id}/v{n}-{sha256[:16]}.pdf
-{schema}/receipts/{payment_id}/v{n}.pdf
-{schema}/transcripts/{issued_id}/v{n}.pdf
+{schema}/report-cards/{term_id}/{student_id}/v{n}-{sha256[:16]}-{token}.pdf
+{schema}/receipts/{payment_id}/v{n}-{token}.pdf
+{schema}/transcripts/{issued_id}/v{n}-{token}.pdf
 {schema}/branding/logo-{uuid}.{ext}
 {schema}/branding/signature-{uuid}.{ext}
 ```
@@ -321,7 +321,7 @@ them; a summary unpublished before the task runs is skipped.
 **Verify:** tests pass. Locally (worker running with `-Q default,pdf`), publish a class on `testacademy`. The worker log shows `documents.generate_report_cards`, and the files appear under `media/<schema>/report-cards/`.
 
 **Built as (2026-12-05):**
-- **The key includes the version** (`v{n}-{sha[:16]}.pdf`). Without it, unpublish → republish gave the regenerated card the same key as the discarded one, so a late or retried `delete_objects` could remove the new file. Versions are never reused, so keys are unique.
+- **The key includes the version** (`v{n}-{sha[:16]}.pdf`). Without it, unpublish → republish gave the regenerated card the same key as the discarded one, so a late or retried `delete_objects` could remove the new file. Two writers can still pick the same version at once, so since 2026-12-14 every key also ends in a random token (`documents.services._unique_key`).
 - **Skips identical cards:** the task doesn't store a new version when the rendered bytes match the current stored copy (same sha256 and template version). This makes regeneration cheap when nothing printed has changed.
 - **Error handling:** a render error is logged and that student is skipped, with no retry; the D15 fallback covers them. A storage error retries only the students that failed, with backoff (30 s, 60 s, 120 s), and is logged after the last attempt.
 - **Unpublish** locks the published rows, updates them by pk and calls `discard_current` inside the same transaction.
@@ -470,7 +470,7 @@ different child → 404/403 as today.
 **Verify:** tests pass. Issue a transcript locally: the file exists under `media/<schema>/transcripts/`, and the download matches it.
 
 **Built as (2026-12-05):**
-- **Versioned key** (`transcripts/{issued_id}/v{n}.pdf`): a template-version bump stores a new version instead of colliding with the old object.
+- **Versioned key** (`transcripts/{issued_id}/v{n}-{token}.pdf`): a template-version bump stores a new version instead of colliding with the old object.
 - **One path for issued downloads:** `assessment.transcripts.issued_transcript_pdf_bytes(issued, created_by=None)` serves the stored copy, or renders from the frozen data, stores and returns it. `queue_transcript_storage(issued_id)` is called inside `issue_transcript`, after commit and with `robust=True`.
 - **Revoked transcripts:** downloads are rendered live with the REVOKED stamp, as today, and never stored. The as-issued copy stays current, as the record. The store task stores the as-issued copy even when the transcript was revoked before the task ran.
 - **Response headers:** the issued PDF response now also sends `Content-Length` (through `pdf_response(..., no_store=True)`). `Cache-Control: no-store` is unchanged.

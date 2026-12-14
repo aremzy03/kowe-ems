@@ -141,7 +141,7 @@ class EMSTokenObtainPairSerializer(TokenObtainPairSerializer):
         if user is None or not user.is_active:
             record_failure(email)
             raise AuthenticationFailed(
-                'No active account found with the given credentials.',
+                'Incorrect email or password.',
                 code='no_active_account',
             )
         clear_failures(email)

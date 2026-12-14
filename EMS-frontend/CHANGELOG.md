@@ -4,6 +4,13 @@ Status snapshot as of **2026-11-06** (evening: staff directory, guardians/linkin
 
 Apps: `apps/tenant` (`http://{slug}.localhost:3000`) and `apps/platform` (`http://platform.localhost:3001`). API host is `http://localhost:8000`. School calls send `X-Tenant-Slug`. The platform app omits it. Contract: `docs/API_MAPPING.md`, `docs/INTEGRATION.md`.
 
+## Fixes from staging E2E tests (2026-12-14)
+
+- **Manual payment works for bursars again.** Its student search called the admin-only students API, so a bursar got no matches and could only record a payment from an invoice's "Record" link. `StudentSearchField` now takes `source="finance"`, which uses `/api/finance/students/` (admin and bursar).
+- **`/admin/timetable` no longer scrolls sideways on phones.** The grid scrolls inside its card.
+- **Full names match in every search box.** "Ada Okafor" and "Okafor, Ada" both work in the pickers, rollover, remarks and the teacher's class list (`lib/matches-search.ts`, the same rule as the API).
+- Sign-in and 2FA errors are announced to screen readers (`role="alert"`) in the tenant and platform apps.
+
 ## Security fixes from staging QA (2026-12-14)
 
 - Next.js 15.5.29 in all three apps, plus `npm audit fix`.

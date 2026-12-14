@@ -4,6 +4,7 @@ import hashlib
 import tempfile
 import uuid
 from pathlib import Path
+from pathlib import Path
 from unittest import mock
 
 from django.db import IntegrityError, transaction
@@ -131,7 +132,7 @@ class StoreDocumentTests(StorageTestCase):
             doc = store_document(
                 kind=RECEIPT, object_id=payment_id, data=b'%PDF', key_parts=receipt_key, template_version='1',
             )
-            self.assertEqual(doc.storage_key, f'{self.schema}/receipts/{payment_id}/v{expected}.pdf')
+            self.assertRegex(doc.storage_key, rf'^{self.schema}/receipts/{payment_id}/v{expected}-[0-9a-f]{{12}}\.pdf$')
 
     def test_versions_continue_after_a_discard(self):
         object_id = uuid.uuid4()
@@ -165,6 +166,25 @@ class StoreDocumentTests(StorageTestCase):
         self.assertTrue(winner.is_current)
         self.assertEqual(len(written), 1)
         self.assertFalse(storage.exists(written[0]))  # our orphan was deleted
+
+    def test_losing_a_race_never_deletes_the_winners_file(self):
+        # R2 has no "create only if absent" here: two writers that both saw
+        # the name free both write to it. Staging lost a receipt this way
+        # (2026-12-14): the PDF task and the receipt email both stored v1.
+        object_id = uuid.uuid4()
+        key_parts = ('receipts', object_id, 'v1.pdf')
+        winner = self._store(object_id, key_parts=key_parts)
+
+        def overwrite(key, data, content_type):
+            path = Path(storage.default_storage.path(key))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            return key
+
+        with mock.patch('documents.services.storage.save_bytes', side_effect=overwrite), \
+                mock.patch.object(StoredDocument.objects, 'create', side_effect=IntegrityError):
+            self.assertEqual(self._store(object_id, key_parts=key_parts), winner)
+        self.assertEqual(storage.read_bytes(winner.storage_key), b'%PDF-a')
 
     def test_one_current_row_per_object_is_enforced_by_the_database(self):
         object_id = uuid.uuid4()

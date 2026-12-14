@@ -23,6 +23,7 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from config.search import student_search_q
 from finance import adjustments as svc
 from finance.models import FeeAdjustment, FeeStructure, Invoice, InvoiceLineItem
 from memberships.models import SchoolMembership
@@ -283,17 +284,11 @@ class UnbilledFeesView(APIView):
 
 def _search_all_students(search):
     """Any student, placed this term or not (fee lookup, item 10f); latest class shown."""
-    from django.db.models import Q
-
     from academics.models import Enrollment, Student
 
     qs = Student.objects.order_by('last_name', 'first_name')
     if search:
-        qs = qs.filter(
-            Q(first_name__icontains=search)
-            | Q(last_name__icontains=search)
-            | Q(admission_number__icontains=search)
-        )
+        qs = qs.filter(student_search_q(search))
     students = list(qs[:30])
     latest = {}
     for e in (
@@ -324,8 +319,6 @@ class FinanceStudentSearchView(APIView):
     permission_classes = [IsAdminOrBursar]
 
     def get(self, request):
-        from django.db.models import Q
-
         from academics.models import Enrollment, Term
 
         search = (request.query_params.get('search') or '').strip()
@@ -344,11 +337,7 @@ class FinanceStudentSearchView(APIView):
             .order_by('student__last_name', 'student__first_name')
         )
         if search:
-            qs = qs.filter(
-                Q(student__first_name__icontains=search)
-                | Q(student__last_name__icontains=search)
-                | Q(student__admission_number__icontains=search)
-            )
+            qs = qs.filter(student_search_q(search, prefix='student__'))
         seen, rows = set(), []
         for e in qs[:200]:
             if e.student_id in seen:

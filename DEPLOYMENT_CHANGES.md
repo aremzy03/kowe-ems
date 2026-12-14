@@ -110,9 +110,9 @@ before handing it to Cursor / Claude Code.
      `delete(key)`, `exists(key)`.
    - Key layout:
      ```
-     {schema}/report-cards/{term_id}/{student_id}/v{n}-{sha256[:16]}.pdf
-     {schema}/receipts/{payment_id}/v{n}.pdf
-     {schema}/transcripts/{issued_id}/v{n}.pdf
+     {schema}/report-cards/{term_id}/{student_id}/v{n}-{sha256[:16]}-{token}.pdf
+     {schema}/receipts/{payment_id}/v{n}-{token}.pdf
+     {schema}/transcripts/{issued_id}/v{n}-{token}.pdf
      {schema}/branding/logo-{uuid}.{ext}
      {schema}/branding/signature-{uuid}.{ext}
      ```

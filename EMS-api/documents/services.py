@@ -7,6 +7,7 @@ through these functions (and ``documents.storage`` underneath).
 
 import hashlib
 import logging
+import uuid
 from collections.abc import Callable, Iterable, Sequence
 
 from django.db import IntegrityError, connection, transaction
@@ -35,6 +36,19 @@ def current_document(kind, object_id, template_version) -> StoredDocument | None
     return doc
 
 
+def _unique_key(key_parts: KeyParts, version: int) -> str:
+    """``key_parts`` as a key no other write uses: ``v1.pdf`` -> ``v1-3f9c2ab17d04.pdf``.
+
+    Two writers can pick the same version at once (the PDF task and the
+    receipt email do), and the loser deletes what it wrote. With a shared
+    name that deleted the winner's file.
+    """
+    *folders, name = key_parts(version) if callable(key_parts) else key_parts
+    stem, dot, extension = str(name).rpartition('.')
+    token = uuid.uuid4().hex[:12]
+    return storage.tenant_key(*folders, f'{stem}-{token}.{extension}' if dot else f'{name}-{token}')
+
+
 def store_document(
     *,
     kind,
@@ -53,7 +67,8 @@ def store_document(
 
     ``key_parts`` is the tuple passed to ``storage.tenant_key``, or a
     callable that takes the new version number and returns it (receipts use
-    ``v{n}.pdf``). The previous current row is kept as history.
+    ``v{n}.pdf``). A random token is added to the file name, so every write
+    has its own object. The previous current row is kept as history.
 
     If a concurrent writer stores the same (kind, object_id) first, the
     object written here is deleted and the winner's row is returned.
@@ -66,8 +81,7 @@ def store_document(
             # here; the unique constraints catch the first-write race.
             previous = rows.select_for_update().filter(is_current=True).first()
             version = (rows.aggregate(top=Max('version'))['top'] or 0) + 1
-            parts = key_parts(version) if callable(key_parts) else key_parts
-            key = storage.save_bytes(storage.tenant_key(*parts), data, content_type)
+            key = storage.save_bytes(_unique_key(key_parts, version), data, content_type)
             try:
                 if previous is not None:
                     previous.is_current = False
@@ -166,11 +180,16 @@ def store_if_changed(
 
     Returns ``(doc, created)``. Rendering the same record twice gives the
     same bytes, so a task and a download fallback racing to store the same
-    PDF don't add a second version.
+    PDF don't add a second version. If the current copy's file is gone from
+    storage, these bytes are written back for the same version.
     """
     sha = hashlib.sha256(pdf).hexdigest()
     current = current_document(kind, object_id, template_version)
     if current is not None and current.sha256 == sha:
+        if not storage.exists(current.storage_key):
+            logger.warning('Stored file %r was missing; writing it back', current.storage_key)
+            current.storage_key = storage.save_bytes(_unique_key(key_parts, current.version), pdf, PDF)
+            current.save(update_fields=['storage_key'])
         return current, False
     doc = store_document(
         kind=kind, object_id=object_id, data=pdf, key_parts=key_parts,

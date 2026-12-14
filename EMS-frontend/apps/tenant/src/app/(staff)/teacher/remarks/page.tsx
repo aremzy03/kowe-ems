@@ -19,6 +19,7 @@ import { Toast } from "@/components/ui/client";
 import { academicsApi, currentTerm, type Term } from "@/lib/api/academics";
 import { assessmentApi, downloadBlob, type RemarkRosterRow } from "@/lib/api/assessment";
 import { formatApiError } from "@/lib/api/errors";
+import { matchesSearch } from "@/lib/matches-search";
 
 const REMARK_MAX = 5000;
 
@@ -101,8 +102,7 @@ export default function TeacherRemarksPage() {
   const q = search.trim().toLowerCase();
   const visible = rows.filter((row) => {
     if (onlyMissing && row.teacher_remark.trim()) return false;
-    if (!q) return true;
-    return `${row.student_name} ${row.admission_number}`.toLowerCase().includes(q);
+    return matchesSearch(`${row.student_name} ${row.admission_number}`, search);
   });
 
   const save = useMutation({

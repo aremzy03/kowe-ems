@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardBody, EmptyState, Input, Label, PageHeader } from "@/components/ui";
 import { academicsApi } from "@/lib/api/academics";
 import { formatApiError } from "@/lib/api/errors";
+import { matchesSearch } from "@/lib/matches-search";
 
 /**
  * The form teacher's class list with guardian contacts (item 11e).
@@ -16,7 +17,6 @@ export default function TeacherClassPage() {
     queryFn: () => academicsApi.myFormClass(),
   });
   const [search, setSearch] = useState("");
-  const q = search.trim().toLowerCase();
   const classes = list.data?.classes ?? [];
 
   return (
@@ -55,11 +55,8 @@ export default function TeacherClassPage() {
           </div>
           {classes.map((klass) => {
             const students = klass.students.filter((s) => {
-              if (!q) return true;
-              const haystack = [s.name, s.admission_number, ...s.guardians.map((g) => `${g.name} ${g.phone_number}`)]
-                .join(" ")
-                .toLowerCase();
-              return haystack.includes(q);
+              const text = [s.name, s.admission_number, ...s.guardians.map((g) => `${g.name} ${g.phone_number}`)];
+              return matchesSearch(text.join(" "), search);
             });
             return (
               <section key={`${klass.class_level}:${klass.arm}`} aria-label={klass.class_name} className="space-y-3">
