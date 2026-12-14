@@ -19,6 +19,7 @@ from assessment.services import (
     assert_actor_may_view_broadsheet,
     assert_actor_may_view_student_term_results,
     build_broadsheet,
+    bulk_upsert_scores,
     MissingMarksError,
     clone_scheme,
     publish_class_term_results,
@@ -348,63 +349,22 @@ class BulkScoreUpsertSerializer(serializers.Serializer):
     entries = BulkScoreEntrySerializer(many=True, allow_empty=False, max_length=500)
 
     def create(self, validated_data):
-        request = self.context['request']
+        entries = validated_data['entries']
+        outcomes = bulk_upsert_scores(request=self.context['request'], entries=entries)
         results = []
-
-        for entry in validated_data['entries']:
-            student_id = entry['student_id']
-            component_id = entry['assessment_component_id']
-            raw_score = entry['score']
-            base = {
-                'student_id': str(student_id),
-                'assessment_component_id': str(component_id),
-                'score': str(raw_score),
-            }
-            try:
-                try:
-                    student = Student.objects.get(pk=student_id)
-                except Student.DoesNotExist as exc:
-                    raise serializers.ValidationError(
-                        {'student_id': 'Student not found.'}
-                    ) from exc
-                try:
-                    component = AssessmentComponent.objects.select_related(
-                        'subject',
-                        'class_level',
-                        'term',
-                    ).get(pk=component_id)
-                except AssessmentComponent.DoesNotExist as exc:
-                    raise serializers.ValidationError(
-                        {'assessment_component_id': 'Assessment component not found.'}
-                    ) from exc
-
-                assert_actor_may_enter_score(
-                    request=request,
-                    student=student,
-                    assessment_component=component,
+        for entry, outcome in zip(entries, outcomes, strict=True):
+            item = {key: str(value) for key, value in entry.items()}
+            if isinstance(outcome, tuple):
+                obj, created, changed = outcome
+                item.update(
+                    success=True, created=created, changed=changed,
+                    id=str(obj.id), updated_at=obj.updated_at.isoformat(),
                 )
-                obj, created, changed = upsert_score(
-                    student=student,
-                    assessment_component=component,
-                    score=raw_score,
-                    entered_by=request.user,
-                )
-                results.append(
-                    {
-                        **base,
-                        'success': True,
-                        'created': created,
-                        'changed': changed,
-                        'id': str(obj.id),
-                        'updated_at': obj.updated_at.isoformat(),
-                    }
-                )
-            except DjangoValidationError as exc:
-                err = _drf_validation_error(exc)
-                results.append({**base, 'success': False, 'errors': err.detail})
-            except serializers.ValidationError as exc:
-                results.append({**base, 'success': False, 'errors': exc.detail})
-
+            else:
+                if isinstance(outcome, DjangoValidationError):
+                    outcome = _drf_validation_error(outcome).detail
+                item.update(success=False, errors=outcome)
+            results.append(item)
         return results
 
 

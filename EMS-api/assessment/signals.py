@@ -3,6 +3,8 @@ Signal-based Score audit logging.
 
 Teachers / endpoints must not call AuditLog manually — every real score
 create or value change writes one row; identical re-saves are skipped.
+The one exception is ``services.bulk_upsert_scores``: bulk writes send no
+signals, so it writes the same rows itself.
 """
 
 from django.db.models.signals import post_save, pre_save

@@ -22,12 +22,13 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from academics.models import Enrollment
+from academics.models import Enrollment, Student
 from config import analytics
-from academics.teacher_assignments import teacher_has_assignment
+from academics.teacher_assignments import assignments_for_teacher, teacher_has_assignment
 from assessment.models import (
     WEIGHT_TOTAL_REQUIRED,
     AssessmentComponent,
+    AuditLog,
     Score,
     TermResult,
     TermResultSummary,
@@ -270,20 +271,16 @@ def class_results_published(*, class_level_id, arm_id, term_id):
     ).exists()
 
 
-def assert_actor_may_enter_score(*, request, student, assessment_component):
+def _check_may_enter_score(*, membership, enrollment, frozen, assigned):
     """
-    Admin: any score in the tenant (student must still be enrolled).
-    Teacher: must hold ClassSubjectAssignment for the student's arm +
-    component subject/class/term.
+    The score-entry rules, shared by single and bulk saves.
+
+    ``frozen`` and ``assigned`` are callables, so a single save only runs
+    the queries it needs.
     """
-    membership = resolve_request_membership(request)
     if membership is None:
         raise ValidationError('Active membership at this school is required.')
 
-    enrollment = enrollment_for_score_scope(
-        student=student,
-        assessment_component=assessment_component,
-    )
     if enrollment is None:
         raise ValidationError(
             {
@@ -296,32 +293,49 @@ def assert_actor_may_enter_score(*, request, student, assessment_component):
 
     # Published results are frozen for everyone, admins included, so a
     # parent never sees numbers change silently (audit M-9).
-    if student_results_published(
-        student_id=student.pk, term_id=assessment_component.term_id,
-    ):
+    if frozen():
         raise ValidationError(RESULTS_FROZEN_DETAIL)
 
     if membership.role == SchoolMembership.Role.ADMIN:
-        return enrollment
+        return
 
     if membership.role != SchoolMembership.Role.TEACHER:
         raise ValidationError(
             'Only school admins or assigned teachers may enter scores.'
         )
 
-    if not teacher_has_assignment(
-        request.user,
-        subject_id=assessment_component.subject_id,
-        class_level_id=assessment_component.class_level_id,
-        arm_id=enrollment.arm_id,
-        term_id=assessment_component.term_id,
-    ):
+    if not assigned():
         raise ValidationError(
             'You are not assigned to teach this class/subject/term. '
             'Ask a school admin to create a ClassSubjectAssignment.'
         )
-    return enrollment
 
+
+def assert_actor_may_enter_score(*, request, student, assessment_component):
+    """
+    Admin: any score in the tenant (student must still be enrolled).
+    Teacher: must hold ClassSubjectAssignment for the student's arm +
+    component subject/class/term.
+    """
+    enrollment = enrollment_for_score_scope(
+        student=student,
+        assessment_component=assessment_component,
+    )
+    _check_may_enter_score(
+        membership=resolve_request_membership(request),
+        enrollment=enrollment,
+        frozen=lambda: student_results_published(
+            student_id=student.pk, term_id=assessment_component.term_id,
+        ),
+        assigned=lambda: teacher_has_assignment(
+            request.user,
+            subject_id=assessment_component.subject_id,
+            class_level_id=assessment_component.class_level_id,
+            arm_id=enrollment.arm_id,
+            term_id=assessment_component.term_id,
+        ),
+    )
+    return enrollment
 
 
 @transaction.atomic
@@ -383,105 +397,138 @@ def upsert_score(*, student, assessment_component, score, entered_by):
         return existing, False, True
 
 
-def compute_weighted_subject_score(*, student_id, subject_id, term_id, class_level_id):
-    """
-    Weighted subject total from Scores × AssessmentComponent weights.
+BULK_SAVE_ATTEMPTS = 3
 
-    Formula per component: (raw_score / max_score) × weight_percentage.
-    Missing scores contribute 0 (partial entry still produces a total).
-    Returns Decimal quantized to 2 places. If the scheme has no components,
-    returns Decimal('0').
-    """
-    components = list(
-        AssessmentComponent.objects.filter(
-            subject_id=subject_id,
-            class_level_id=class_level_id,
-            term_id=term_id,
-        )
-    )
-    if not components:
-        return Decimal('0.00')
 
-    scores_by_component = {
-        row.assessment_component_id: row.score
-        for row in Score.objects.filter(
-            student_id=student_id,
-            assessment_component_id__in=[c.pk for c in components],
+def bulk_upsert_scores(*, request, entries):
+    """
+    Save many marks with a fixed number of queries, whatever the class size.
+
+    ``entries`` is a list of ``{student_id, assessment_component_id, score}``.
+    Same rules and audit rows as ``assert_actor_may_enter_score`` followed by
+    ``upsert_score`` per entry: a bad entry fails alone, an unchanged mark is
+    not rewritten, and the same cell twice keeps the last value. The good
+    entries are saved together, in one transaction.
+
+    Returns one item per entry, in order: ``(score, created, changed)``, or
+    that entry's errors: a ``ValidationError``, or a dict for an unknown id.
+    """
+    for attempt in range(1, BULK_SAVE_ATTEMPTS + 1):
+        try:
+            with transaction.atomic():
+                return _bulk_upsert_scores(request=request, entries=entries)
+        except IntegrityError:
+            # Someone else added one of these marks after we looked. Nothing
+            # of ours was saved; run again and update their row instead.
+            if attempt == BULK_SAVE_ATTEMPTS:
+                raise
+
+
+def _bulk_upsert_scores(*, request, entries):
+    user = request.user
+    membership = resolve_request_membership(request)
+    student_ids = {entry['student_id'] for entry in entries}
+    component_ids = {entry['assessment_component_id'] for entry in entries}
+    students = set(Student.objects.filter(pk__in=student_ids).values_list('pk', flat=True))
+    components = AssessmentComponent.objects.in_bulk(component_ids)
+    term_ids = {component.term_id for component in components.values()}
+    enrollments = {
+        (row.student_id, row.class_level_id, row.term_id): row
+        for row in Enrollment.objects.filter(
+            student_id__in=students, term_id__in=term_ids, status=Enrollment.Status.ACTIVE,
         )
     }
+    frozen = set(
+        TermResultSummary.objects.filter(
+            student_id__in=students, term_id__in=term_ids, is_published=True,
+        ).values_list('student_id', 'term_id')
+    )
+    assigned = set(
+        assignments_for_teacher(user)
+        .filter(term_id__in=term_ids)
+        .values_list('subject_id', 'class_level_id', 'arm_id', 'term_id')
+    )
+    # Locked in a fixed order, so two saves of the same class can't deadlock.
+    current = {
+        (row.student_id, row.assessment_component_id): row
+        for row in Score.objects.select_for_update()
+        .filter(student_id__in=students, assessment_component_id__in=components)
+        .order_by('student_id', 'assessment_component_id')
+    }
 
+    now = timezone.now()
+    results, new, updated, audit = [], {}, {}, []
+    for entry in entries:
+        key = (entry['student_id'], entry['assessment_component_id'])
+        student_id, component_id = key
+        if student_id not in students:
+            results.append({'student_id': STUDENT_NOT_FOUND})
+            continue
+        component = components.get(component_id)
+        if component is None:
+            results.append({'assessment_component_id': 'Assessment component not found.'})
+            continue
+        try:
+            enrollment = enrollments.get((student_id, component.class_level_id, component.term_id))
+            _check_may_enter_score(
+                membership=membership,
+                enrollment=enrollment,
+                frozen=lambda: (student_id, component.term_id) in frozen,
+                assigned=lambda: (
+                    component.subject_id, component.class_level_id, enrollment.arm_id, component.term_id,
+                ) in assigned,
+            )
+            value = validate_score_value(score=entry['score'], assessment_component=component)
+        except ValidationError as exc:
+            results.append(exc)
+            continue
+
+        row = current.get(key)
+        if row is not None and row.score == value:
+            results.append((row, False, False))
+            continue
+        old_value = row.score if row is not None else None
+        created = row is None
+        if created:
+            row = Score(student_id=student_id, assessment_component_id=component_id)
+            current[key] = new[key] = row
+        elif key not in new:
+            updated[key] = row
+        row.score, row.entered_by, row.updated_at = value, user, now
+        audit.append(
+            AuditLog(
+                student_id=student_id, assessment_component_id=component_id,
+                old_value=old_value, new_value=value, changed_by=user,
+            )
+        )
+        results.append((row, created, True))
+
+    if new:
+        Score.objects.bulk_create([new[key] for key in sorted(new)])
+    if updated:
+        Score.objects.bulk_update(updated.values(), ['score', 'entered_by', 'updated_at'])
+    # Bulk writes send no signals, so the audit rows signals.py would add
+    # are written here.
+    AuditLog.objects.bulk_create(audit)
+    return results
+
+
+def weighted_subject_total(components, raw_scores):
+    """
+    Weighted subject total: the sum of (raw / max_score) × weight_percentage.
+
+    ``raw_scores`` maps component id → raw mark. A missing mark adds 0, so
+    partial entry still gives a total. Quantized to 2 places.
+    """
     total = Decimal('0')
     for component in components:
-        raw = scores_by_component.get(component.pk)
-        if raw is None:
+        raw = raw_scores.get(component.pk)
+        if raw is None or component.max_score <= 0:
             continue
-        if component.max_score <= 0:
-            continue
-        contribution = (
+        total += (
             Decimal(str(raw)) / Decimal(str(component.max_score))
         ) * Decimal(str(component.weight_percentage))
-        total += contribution
     return _quantize(total)
-
-
-@transaction.atomic
-def recompute_term_result(*, student, subject, term, class_level_id=None):
-    """
-    Upsert TermResult for one student + subject + term.
-
-    ``class_level_id`` defaults to the student's active enrollment for ``term``.
-    Does not touch TermResultSummary / class ranks — call
-    ``recompute_class_term_summaries`` after score entry is finished.
-    """
-    student_id = student.pk if hasattr(student, 'pk') else student
-    subject_id = subject.pk if hasattr(subject, 'pk') else subject
-    term_id = term.pk if hasattr(term, 'pk') else term
-
-    if class_level_id is None:
-        enrollment = (
-            Enrollment.objects.filter(
-                student_id=student_id,
-                term_id=term_id,
-                status=Enrollment.Status.ACTIVE,
-            )
-            .only('class_level_id')
-            .first()
-        )
-        if enrollment is None:
-            raise ValidationError(
-                {
-                    'student': (
-                        'Student has no active enrollment for this term; '
-                        'cannot resolve class level for the assessment scheme.'
-                    )
-                }
-            )
-        class_level_id = enrollment.class_level_id
-
-    computed_score = compute_weighted_subject_score(
-        student_id=student_id,
-        subject_id=subject_id,
-        term_id=term_id,
-        class_level_id=class_level_id,
-    )
-    is_assessed = Score.objects.filter(
-        student_id=student_id,
-        assessment_component__subject_id=subject_id,
-        assessment_component__class_level_id=class_level_id,
-        assessment_component__term_id=term_id,
-    ).exists()
-    now = timezone.now()
-    obj, _created = TermResult.objects.update_or_create(
-        student_id=student_id,
-        subject_id=subject_id,
-        term_id=term_id,
-        defaults={
-            'computed_score': computed_score,
-            'computed_at': now,
-            'is_assessed': is_assessed,
-        },
-    )
-    return obj
 
 
 def class_missing_marks(*, class_level, arm, term):
@@ -617,57 +664,57 @@ def recompute_class_term_summaries(*, class_level, arm, term):
         .order_by('student__last_name', 'student__first_name', 'student_id')
     )
 
-    subject_ids = list(
-        AssessmentComponent.objects.filter(
-            class_level_id=class_level_id,
-            term_id=term_id,
-        )
-        .values_list('subject_id', flat=True)
-        .distinct()
-    )
+    components_by_subject = {}
+    for component in AssessmentComponent.objects.filter(class_level_id=class_level_id, term_id=term_id):
+        components_by_subject.setdefault(component.subject_id, []).append(component)
+
+    raw_scores = {}  # student id → {component id: raw mark}
+    for student_id, component_id, raw in Score.objects.filter(
+        student_id__in=[e.student_id for e in enrollments],
+        assessment_component__class_level_id=class_level_id,
+        assessment_component__term_id=term_id,
+    ).values_list('student_id', 'assessment_component_id', 'score'):
+        raw_scores.setdefault(student_id, {})[component_id] = raw
 
     now = timezone.now()
-    subject_results_written = 0
 
-    for enrollment in enrollments:
-        student = enrollment.student
-        for subject_id in subject_ids:
-            recompute_term_result(
-                student=student,
-                subject=subject_id,
-                term=term_id,
-                class_level_id=class_level_id,
-            )
-            subject_results_written += 1
-
-    # Build averages from freshly written TermResults (only subjects in
-    # scheme). A subject with no marks at all is left out: counting it as 0
-    # reported an unmarked subject as a failed one.
+    # A subject with no marks at all is left out of the average: counting it
+    # as 0 reported an unmarked subject as a failed one.
+    term_results = []
     averages = []
     for enrollment in enrollments:
-        student_id = enrollment.student_id
-        results = list(
-            TermResult.objects.filter(
-                student_id=student_id,
+        marks = raw_scores.get(enrollment.student_id, {})
+        assessed = []
+        for subject_id, components in components_by_subject.items():
+            result = TermResult(
+                student_id=enrollment.student_id,
+                subject_id=subject_id,
                 term_id=term_id,
-                subject_id__in=subject_ids,
-                is_assessed=True,
-            ).values_list('computed_score', flat=True)
-        )
-        if results:
-            overall = _quantize(
-                sum(results, Decimal('0')) / Decimal(len(results))
+                computed_score=weighted_subject_total(components, marks),
+                computed_at=now,
+                is_assessed=any(component.pk in marks for component in components),
             )
-        else:
-            overall = Decimal('0.00')
+            term_results.append(result)
+            if result.is_assessed:
+                assessed.append(result.computed_score)
         averages.append(
             {
-                'student_id': student_id,
-                'overall_average': overall,
+                'student_id': enrollment.student_id,
+                'overall_average': (
+                    _quantize(sum(assessed, Decimal('0')) / Decimal(len(assessed))) if assessed else Decimal('0.00')
+                ),
                 'last_name': enrollment.student.last_name,
                 'first_name': enrollment.student.first_name,
             }
         )
+
+    # Written in a fixed order, so two recomputes of a class can't deadlock.
+    TermResult.objects.bulk_create(
+        sorted(term_results, key=lambda r: (r.student_id, r.subject_id)),
+        update_conflicts=True,
+        unique_fields=['student', 'subject', 'term'],
+        update_fields=['computed_score', 'computed_at', 'is_assessed'],
+    )
 
     # Sort: higher average first; tie-break name for stable ordering of equals.
     averages.sort(
@@ -680,28 +727,40 @@ def recompute_class_term_summaries(*, class_level, arm, term):
     )
     ranks = _competition_ranks([row['overall_average'] for row in averages])
 
-    summaries = []
-    for row, position in zip(averages, ranks, strict=True):
-        summary, _created = TermResultSummary.objects.update_or_create(
-            student_id=row['student_id'],
-            term_id=term_id,
-            defaults={
-                'overall_average': row['overall_average'],
-                'class_position': position,
-                'computed_at': now,
-                # Publication is an admin action. Omit is_published and
-                # published_at so a recompute cannot release or retract.
-            },
-        )
-        summaries.append(summary)
+    positions = {
+        row['student_id']: (row['overall_average'], position)
+        for row, position in zip(averages, ranks, strict=True)
+    }
+    # Publication is an admin action and remarks belong to people: neither is
+    # in update_fields, so a recompute cannot release, retract or wipe them.
+    TermResultSummary.objects.bulk_create(
+        [
+            TermResultSummary(
+                student_id=student_id, term_id=term_id, overall_average=average,
+                class_position=position, computed_at=now,
+            )
+            for student_id, (average, position) in sorted(positions.items())
+        ],
+        update_conflicts=True,
+        unique_fields=['student', 'term'],
+        update_fields=['overall_average', 'class_position', 'computed_at'],
+    )
+    # Read back: an updated row keeps its own id, remarks and publication.
+    saved = {
+        summary.student_id: summary
+        for summary in TermResultSummary.objects.filter(
+            student_id__in=positions, term_id=term_id,
+        ).select_related('student', 'term')
+    }
+    summaries = [saved[student_id] for student_id in positions]
 
     return {
         'class_level_id': class_level_id,
         'arm_id': arm_id,
         'term_id': term_id,
         'students': len(enrollments),
-        'subjects': len(subject_ids),
-        'term_results_upserted': subject_results_written,
+        'subjects': len(components_by_subject),
+        'term_results_upserted': len(term_results),
         'summaries': summaries,
         'computed_at': now,
     }
@@ -921,21 +980,9 @@ def build_broadsheet(*, class_level, arm, term, subject_ids=None, subject=None):
         student_id__in=student_ids,
         assessment_component_id__in=component_ids,
     ).only('student_id', 'assessment_component_id', 'score')
-    score_map = {
-        (row.student_id, row.assessment_component_id): row.score for row in scores
-    }
-
-    def _live_total(student_id, subject_id):
-        """Same formula as compute_weighted_subject_score, using score_map."""
-        total = Decimal('0')
-        for component in components_by_subject.get(subject_id, []):
-            raw = score_map.get((student_id, component.pk))
-            if raw is None or component.max_score <= 0:
-                continue
-            total += (
-                Decimal(str(raw)) / Decimal(str(component.max_score))
-            ) * Decimal(str(component.weight_percentage))
-        return _quantize(total)
+    marks_by_student = {}
+    for row in scores:
+        marks_by_student.setdefault(row.student_id, {})[row.assessment_component_id] = row.score
 
     # Average and position come from the last Recompute, not live scores.
     summaries = {
@@ -952,13 +999,16 @@ def build_broadsheet(*, class_level, arm, term, subject_ids=None, subject=None):
     for enrollment in enrollments:
         student = enrollment.student
         summary = summaries.get(student.pk)
+        marks = marks_by_student.get(student.pk, {})
         cells = {}
         for component in components:
             key = f'comp_{component.pk}'
-            raw = score_map.get((student.pk, component.pk))
+            raw = marks.get(component.pk)
             cells[key] = str(raw) if raw is not None else None
         for subj in subjects_ordered:
-            cells[f'total_{subj.pk}'] = str(_live_total(student.pk, subj.pk))
+            cells[f'total_{subj.pk}'] = str(
+                weighted_subject_total(components_by_subject.get(subj.pk, []), marks)
+            )
         rows.append(
             {
                 'student': str(student.pk),

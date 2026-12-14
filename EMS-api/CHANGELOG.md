@@ -25,6 +25,13 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 `communications` is no longer an empty app.
 
 
+## Faster marks and results (2026-12-14)
+
+Staging load tests: recomputing one class of 50 took 19 s inside the web request, and two at once left no free API worker.
+
+- **Recompute results** loads and saves the whole class in a fixed number of queries, whatever its size. Each subject was also being recomputed once per component; that is fixed, and `subjects` and `term_results_upserted` in the response now count each subject once.
+- **Saving marks** (`scores/bulk-upsert/`) does the same. Rules, messages and audit rows are unchanged, and bad entries still fail alone. The good entries are now saved in one transaction.
+
 ## Fixes from staging E2E tests (2026-12-14)
 
 - **Stored PDFs no longer delete each other.** The PDF task and the receipt email both stored a new receipt as `v1.pdf`; the one that lost the race deleted the shared file, leaving a record with no PDF. Every stored report card, receipt and transcript now has its own file name.
