@@ -248,7 +248,7 @@ def render_transcript_pdf(
     and a "Preview, not valid" band.
     """
     from academics.school_profile import branding_context
-    from weasyprint import HTML
+    from documents.pdf import render_pdf
 
     url = verify_url(code) if code else ''
     context = {
@@ -262,7 +262,7 @@ def render_transcript_pdf(
         'revoked': revoked,
     }
     html = render_to_string('assessment/transcript.html', context)
-    return HTML(string=html, base_url=None).write_pdf()
+    return render_pdf(html)
 
 
 def issued_transcript_pdf_bytes(issued: IssuedTranscript, *, created_by=None) -> bytes:

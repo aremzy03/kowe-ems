@@ -4,6 +4,13 @@ Status snapshot as of **2026-11-06** (evening: staff directory, guardians/linkin
 
 Apps: `apps/tenant` (`http://{slug}.localhost:3000`) and `apps/platform` (`http://platform.localhost:3001`). API host is `http://localhost:8000`. School calls send `X-Tenant-Slug`. The platform app omits it. Contract: `docs/API_MAPPING.md`, `docs/INTEGRATION.md`.
 
+## Security fixes from staging QA (2026-12-14)
+
+- Next.js 15.5.29 in all three apps, plus `npm audit fix`.
+- Tenant and platform send security headers on every response (`securityHeaders` in each `next.config.ts`): no framing, no plugins, `nosniff`, a referrer policy, and HSTS (5 minutes for now). Script sources are not restricted yet.
+- The unused `/_next/image` endpoint is off.
+- `/dev/*` pages answer 404 in production builds (`src/app/dev/layout.tsx`).
+
 ## PostHog: errors, replay and product analytics (2026-12-10)
 
 Plan and decisions: `EMS-api/EMS-PostHog-Playbook.md`. Event list and how to add one: `docs/analytics.md`.

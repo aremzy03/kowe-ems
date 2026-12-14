@@ -457,10 +457,10 @@ def render_report_card_pdf(*, student: Student, term: Term) -> bytes:
     Requires system libraries (Pango, etc.). Import is local so the rest of
     the assessment app still loads if WeasyPrint is missing in a tool env.
     """
-    from weasyprint import HTML
+    from documents.pdf import render_pdf
 
     html = render_report_card_html(student=student, term=term)
-    return HTML(string=html, base_url=None).write_pdf()
+    return render_pdf(html)
 
 
 def assert_actor_may_edit_remarks(

@@ -4,6 +4,23 @@ import path from "path";
 
 const repoRoot = path.join(__dirname, "../..");
 
+// Sent with every response. The policy blocks framing (clickjacking), plugins
+// and <base>/form hijacking. It does not limit script sources yet: Next.js
+// inlines scripts, so that needs per-request nonces.
+const securityHeaders = [
+  {
+    key: "Content-Security-Policy",
+    value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+  },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // Short on purpose, like the API's SECURE_HSTS_SECONDS: browsers can't be
+  // told to forget it. Raise both to 31536000 once the domain is settled.
+  { key: "Strict-Transport-Security", value: "max-age=300" },
+];
+
 const nextConfig: NextConfig = {
   // Docker builds set NEXT_OUTPUT=standalone: a self-contained server.js
   // with only the traced node_modules. Local `next start` keeps the default.
@@ -12,6 +29,11 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: repoRoot,
   turbopack: {
     root: repoRoot,
+  },
+  // next/image is not used: leave its public resize endpoint off.
+  images: { unoptimized: true },
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
   },
   // PostHog through this app's own host (playbook D7): ad blockers drop
   // calls to posthog.com. EU cloud.

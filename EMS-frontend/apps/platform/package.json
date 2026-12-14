@@ -12,7 +12,7 @@
     "@hookform/resolvers": "^5.9.1",
     "@posthog/nextjs-config": "1.14.0",
     "@tanstack/react-query": "^5.102.8",
-    "next": "15.5.24",
+    "next": "15.5.29",
     "posthog-js": "1.458.5",
     "react": "19.1.0",
     "react-dom": "19.1.0",
@@ -26,7 +26,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "15.5.24",
+    "eslint-config-next": "15.5.29",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
