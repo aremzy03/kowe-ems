@@ -25,6 +25,15 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 `communications` is no longer an empty app.
 
 
+## Sign-in limits that fit a school (2026-12-14)
+
+Staging tests: a staff room on one connection got 5 sign-in requests a minute between them, and a 2FA sign-in uses two.
+
+- Per IP: login and the other auth endpoints 5 → **60/min**, token refresh 30 → **300/min**. **Change `AUTH_THROTTLE_RATE` and `AUTH_REFRESH_THROTTLE_RATE` wherever they are set in the environment; they override these defaults.**
+- New per-address limit on reset and signup emails (`AUTH_EMAIL_THROTTLE_RATE`, 5/hour), from any IP.
+- Password change, authenticator setup and platform confirmations are limited per user (`AUTH_USER_THROTTLE_RATE`, 5/min), not per IP.
+- Wrong passwords when accepting a staff invite count toward the account lockout.
+
 ## Faster marks and results (2026-12-14)
 
 Staging load tests: recomputing one class of 50 took 19 s inside the web request, and two at once left no free API worker.

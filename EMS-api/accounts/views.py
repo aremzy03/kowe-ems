@@ -35,7 +35,12 @@ from accounts.serializers import (
     build_reenroll_payload,
     serialize_me,
 )
-from accounts.throttles import AuthEndpointThrottle, RefreshEndpointThrottle
+from accounts.throttles import (
+    AuthEmailThrottle,
+    AuthEndpointThrottle,
+    AuthUserThrottle,
+    RefreshEndpointThrottle,
+)
 from accounts.two_factor import (
     confirm_reenroll_totp_device,
     request_uses_pre_2fa_token,
@@ -264,7 +269,7 @@ class TwoFactorEnrollConfirmView(APIView):
 
     permission_classes = [IsAuthenticated]
     allow_pre_2fa_token = True
-    throttle_classes = [AuthEndpointThrottle]
+    throttle_classes = [AuthUserThrottle]
 
     def post(self, request, *args, **kwargs):
         serializer = TwoFactorEnrollConfirmSerializer(
@@ -321,7 +326,7 @@ class TwoFactorReenrollView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
-    throttle_classes = [AuthEndpointThrottle]
+    throttle_classes = [AuthUserThrottle]
 
     def post(self, request, *args, **kwargs):
         if request_uses_pre_2fa_token(request):
@@ -344,7 +349,7 @@ class TwoFactorReenrollConfirmView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
-    throttle_classes = [AuthEndpointThrottle]
+    throttle_classes = [AuthUserThrottle]
 
     def post(self, request, *args, **kwargs):
         if request_uses_pre_2fa_token(request):
@@ -432,7 +437,7 @@ class PasswordResetRequestView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
-    throttle_classes = [AuthEndpointThrottle]
+    throttle_classes = [AuthEndpointThrottle, AuthEmailThrottle]
 
     def post(self, request, *args, **kwargs):
         from accounts.models import User
@@ -486,7 +491,7 @@ class PasswordChangeView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
-    throttle_classes = [AuthEndpointThrottle]
+    throttle_classes = [AuthUserThrottle]
 
     def post(self, request, *args, **kwargs):
         serializer = PasswordChangeSerializer(

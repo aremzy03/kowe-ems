@@ -1,9 +1,19 @@
 """
 Auth-endpoint rate limits.
 
-Starting rate is 5/min per IP (AUTH_THROTTLE_RATE). Tunable, not a final
-security policy. Applied only on login and token refresh — not globally.
+A school's staff, or many parents on one mobile network, share an IP. So
+the per-IP limits only stop floods, and guessing is stopped per account:
+
+- passwords: ``accounts.lockout`` (10 wrong ones lock the account)
+- authenticator codes: django-otp's growing delay on each device
+- emails we send (reset, signup): ``AuthEmailThrottle``, per address
+- password or code checks while signed in: ``AuthUserThrottle``, per user
+
+An endpoint that checks a secret or sends an email needs one of these as
+well as ``AuthEndpointThrottle``.
 """
+
+import hashlib
 
 from rest_framework.settings import api_settings
 from rest_framework.throttling import (
@@ -56,13 +66,42 @@ class AuthEndpointThrottle(ClientIPMixin, SimpleRateThrottle):
         }
 
 
+class AuthEmailThrottle(SimpleRateThrottle):
+    """
+    Emails one address can be sent by a public endpoint, from any IP.
+
+    Counted per endpoint and for unknown addresses too, so the limit does
+    not reveal which emails have an account.
+    """
+
+    scope = 'auth_email'
+
+    def get_cache_key(self, request, view):
+        data = request.data
+        email = data.get('email') if hasattr(data, 'get') else None
+        if not isinstance(email, str) or not email.strip():
+            return None  # the serializer rejects it; nothing is sent
+        digest = hashlib.sha256(email.strip().lower().encode('utf-8')).hexdigest()
+        return self.cache_format % {
+            'scope': f'{self.scope}_{type(view).__name__}',
+            'ident': digest,
+        }
+
+
+class AuthUserThrottle(UserRateThrottle):
+    """Password or authenticator checks by someone already signed in."""
+
+    scope = 'auth_user'
+
+
 class RefreshEndpointThrottle(AuthEndpointThrottle):
     """
     Token refresh gets its own, looser bucket (AUTH_REFRESH_THROTTLE_RATE).
 
     A refresh token is a long random secret, not something to guess, so
-    the login-sized 5/min limit buys nothing here. Sharing that bucket let
-    ordinary page loads use up the allowance for login and password reset.
+    a login-sized limit buys nothing here. Sharing that bucket let ordinary
+    page loads use up the allowance for login and password reset. Every full
+    page load refreshes once, so a whole school's loads share this rate.
     """
 
     scope = 'auth_refresh'

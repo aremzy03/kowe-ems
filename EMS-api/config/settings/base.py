@@ -218,11 +218,16 @@ CORS_ALLOW_HEADERS = (
 # frontend origin. Django 5 accepts ``https://*.yourapp.com`` wildcards.
 CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[])
 
-# Auth brute-force limit: 5/min per IP on login, 2FA verify, signup, invite
-# accept and password reset (tunable). Views opt in with AuthEndpointThrottle.
-AUTH_THROTTLE_RATE = env('AUTH_THROTTLE_RATE', default='5/min')
+# Per-IP limit shared by login, 2FA verify, signup, invite accept and password
+# reset. A school's staff share one IP and a 2FA sign-in takes two requests, so
+# this only stops floods; guessing is limited per account (accounts.throttles).
+AUTH_THROTTLE_RATE = env('AUTH_THROTTLE_RATE', default='60/min')
+# Reset and signup emails to one address, per endpoint, from any IP.
+AUTH_EMAIL_THROTTLE_RATE = env('AUTH_EMAIL_THROTTLE_RATE', default='5/hour')
+# Password and authenticator checks by one signed-in user.
+AUTH_USER_THROTTLE_RATE = env('AUTH_USER_THROTTLE_RATE', default='5/min')
 # Token refresh has its own bucket so page loads cannot use up the login one.
-AUTH_REFRESH_THROTTLE_RATE = env('AUTH_REFRESH_THROTTLE_RATE', default='30/min')
+AUTH_REFRESH_THROTTLE_RATE = env('AUTH_REFRESH_THROTTLE_RATE', default='300/min')
 
 # Number of trusted reverse proxies in front of gunicorn (Traefik, plus
 # Cloudflare if used). DRF throttles read the client IP from that position
@@ -246,6 +251,8 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_THROTTLE_RATES': {
         'auth': AUTH_THROTTLE_RATE,
+        'auth_email': AUTH_EMAIL_THROTTLE_RATE,
+        'auth_user': AUTH_USER_THROTTLE_RATE,
         'auth_refresh': AUTH_REFRESH_THROTTLE_RATE,
         'anon': env('ANON_THROTTLE_RATE', default='120/min'),
         'user': env('USER_THROTTLE_RATE', default='600/min'),

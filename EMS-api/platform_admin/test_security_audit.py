@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
@@ -54,6 +55,14 @@ def _token_from_outbox(index=-1):
     body = mail.outbox[index].body
     line = next(row for row in body.splitlines() if 'token=' in row)
     return line.split('token=', 1)[1].strip()
+
+
+def _auth_rate(rate):
+    """The per-IP auth limit at ``rate``; its default allows a whole school."""
+    return mock.patch(
+        'rest_framework.throttling.SimpleRateThrottle.THROTTLE_RATES',
+        {**settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'], 'auth': rate},
+    )
 
 
 class _Base(TenantTestCase):
@@ -164,10 +173,11 @@ class ParentSignupTests(_Base):
         check.assert_not_called()
 
     def test_signup_is_throttled(self):
-        codes = [
-            self.api.post(SIGNUP_URL, {'email': f'a{i}@example.com'}, format='json').status_code
-            for i in range(7)
-        ]
+        with _auth_rate('5/min'):
+            codes = [
+                self.api.post(SIGNUP_URL, {'email': f'a{i}@example.com'}, format='json').status_code
+                for i in range(7)
+            ]
         self.assertIn(status.HTTP_429_TOO_MANY_REQUESTS, codes)
 
 
@@ -298,15 +308,17 @@ class PasswordResetTests(_Base):
 
 class LoginThrottleTests(_Base):
     def test_spoofed_forwarded_for_does_not_reset_the_bucket(self):
-        codes = [
-            self.api.post(
-                LOGIN_URL,
-                {'email': self.admin.email, 'password': 'bad'},
-                format='json',
-                HTTP_X_FORWARDED_FOR=f'10.0.0.{i}, 203.0.113.9',
-            ).status_code
-            for i in range(7)
-        ]
+        # A different email each time, so only the per-IP limit can refuse.
+        with _auth_rate('5/min'):
+            codes = [
+                self.api.post(
+                    LOGIN_URL,
+                    {'email': f'guess{i}@example.com', 'password': 'bad'},
+                    format='json',
+                    HTTP_X_FORWARDED_FOR=f'10.0.0.{i}, 203.0.113.9',
+                ).status_code
+                for i in range(7)
+            ]
         self.assertIn(status.HTTP_429_TOO_MANY_REQUESTS, codes)
 
     @override_settings(LOGIN_MAX_FAILURES=3)
