@@ -23,7 +23,7 @@ const variantClasses: Record<ButtonVariant, string> = {
   inverted:
     "border-ink bg-ink text-paper-card shadow-nb hover:shadow-nb-lg",
   destructive:
-    "border-ink bg-danger text-paper-card shadow-nb hover:shadow-nb-lg",
+    "border-ink bg-danger-ink text-paper-card shadow-nb hover:shadow-nb-lg",
   ghost:
     "border-transparent bg-transparent text-ink shadow-none hover:border-ink hover:bg-paper-card hover:shadow-nb-sm",
 };

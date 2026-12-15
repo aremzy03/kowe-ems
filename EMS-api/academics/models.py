@@ -131,6 +131,9 @@ class ClassLevel(models.Model):
     # Where the class sits in the school, Nursery 1 first (academics.class_order).
     # Lists and rollover's "moves up to" follow it.
     order = models.PositiveIntegerField(default=0)
+    # The subjects every arm of this class takes (academics page, Classes tab).
+    # The assignments page shows each one that has no teacher yet.
+    subjects = models.ManyToManyField('Subject', blank=True, related_name='class_levels')
     # Item 14a. Null means "the school's first schedule" (see academics.timetable).
     bell_schedule = models.ForeignKey(
         BellSchedule, on_delete=models.SET_NULL, null=True, blank=True, related_name='class_levels',

@@ -11,6 +11,8 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClassPresetButton, ClassPresetPanel } from "@/components/academics/ClassPreset";
 import { ArmBulkButton } from "@/components/academics/ArmBulk";
+import { ClassSubjectsModal, classSubjectsLabel } from "@/components/academics/ClassSubjects";
+import { NextStepLine, StepTabs, type NextAction } from "@/components/setup/StepTabs";
 import { TermsPlanner } from "@/components/academics/TermsPlanner";
 import { SubjectBulkButton, SubjectBulkPanel } from "@/components/academics/SubjectBulk";
 import Link from "next/link";
@@ -50,6 +52,7 @@ import { cn } from "@/lib/cn";
 import { formatShortDay } from "@/lib/format-date";
 import { suggestSession, suggestTermDates } from "@/lib/term-dates";
 import { useAppSession } from "@/lib/auth/use-app-session";
+import { usePageTitle } from "@/lib/use-page-title";
 
 type DeleteKind = "session" | "term" | "level" | "arm" | "subject";
 
@@ -201,125 +204,6 @@ const TAB_ITEMS: { key: AcademicsTab; label: string }[] = [
 
 function isAcademicsTab(value: string | null): value is AcademicsTab {
   return TAB_ITEMS.some((item) => item.key === value);
-}
-
-function TabCheck() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden className="size-4 shrink-0 text-success" fill="none">
-      <path
-        d="M5 12.5l4.5 4.5L19 7.5"
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-/** One step of setup per tab, so the page isn't one long scroll on a phone. */
-function AcademicsTabs({
-  tab,
-  onChange,
-  counts,
-  done,
-}: {
-  tab: AcademicsTab;
-  onChange: (tab: AcademicsTab) => void;
-  counts: Record<AcademicsTab, number | undefined>;
-  done: Record<AcademicsTab, boolean> | null;
-}) {
-  function moveFrom(index: number, key: string) {
-    const last = TAB_ITEMS.length - 1;
-    const target =
-      key === "ArrowRight" ? (index === last ? 0 : index + 1)
-      : key === "ArrowLeft" ? (index === 0 ? last : index - 1)
-      : key === "Home" ? 0
-      : key === "End" ? last
-      : null;
-    if (target === null) return false;
-    const next = TAB_ITEMS[target].key;
-    onChange(next);
-    document.getElementById(`tab-${next}`)?.focus();
-    return true;
-  }
-
-  return (
-    <div
-      role="tablist"
-      aria-label="Academics setup"
-      className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1"
-    >
-      {TAB_ITEMS.map((item, i) => {
-        const active = item.key === tab;
-        const count = counts[item.key];
-        const finished = done?.[item.key];
-        return (
-          <button
-            key={item.key}
-            type="button"
-            role="tab"
-            id={`tab-${item.key}`}
-            aria-selected={active}
-            aria-controls={active ? `tab-panel-${item.key}` : undefined}
-            tabIndex={active ? 0 : -1}
-            onClick={() => onChange(item.key)}
-            onKeyDown={(event) => {
-              if (moveFrom(i, event.key)) event.preventDefault();
-            }}
-            className={cn(
-              "inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-nb-sm)] border px-3 font-heading text-sm",
-              active
-                ? "border-ink bg-paper-card font-semibold text-ink shadow-nb-sm"
-                : "border-transparent font-medium text-ink/75 hover:bg-paper-tint/70 hover:text-ink",
-            )}
-          >
-            <span className="text-ink/70">{i + 1}.</span>
-            {item.label}
-            {count !== undefined ? (
-              <span className="font-mono text-xs text-ink/70">{count}</span>
-            ) : null}
-            {finished ? <TabCheck /> : null}
-            {done ? <span className="sr-only">{finished ? ", done" : ", still to do"}</span> : null}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** The one thing to do next on this page, with a button that goes straight to it. */
-type NextAction = {
-  tab: AcademicsTab;
-  text: string;
-  button: string;
-  go: () => void;
-};
-
-function NextStepLine({ action }: { action: NextAction | null }) {
-  if (!action) {
-    return (
-      <div className="flex items-start gap-2 rounded-[var(--radius-nb)] border border-rule bg-wash-success px-4 py-3 text-sm text-ink">
-        <TabCheck />
-        <p>The school year is set: all three terms, a current term, classes with arms, and subjects.</p>
-      </div>
-    );
-  }
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[var(--radius-nb)] border border-ink bg-paper-card px-4 py-3">
-      <p className="min-w-0 max-w-prose text-sm text-ink">
-        <span className="font-semibold">Next: </span>
-        {action.text}
-      </p>
-      <Button
-        size="sm"
-        className="min-h-11"
-        onClick={action.go}
-      >
-        {action.button}
-      </Button>
-    </div>
-  );
 }
 
 // Stable empties, so effects that read these lists don't rerun while they load.
@@ -548,6 +432,7 @@ function loneField(error: SectionError | undefined, key: string): boolean {
 export default function AdminAcademicsPage() {
   const qc = useQueryClient();
   const { schoolName } = useAppSession();
+  usePageTitle("Academics", schoolName);
   const sessions = useQuery({
     queryKey: ["academics", "sessions"],
     queryFn: () => academicsApi.sessions.list(),
@@ -628,8 +513,8 @@ export default function AdminAcademicsPage() {
   const [tab, setTab] = useState<AcademicsTab>("session");
   /** False until the address, the admin, or the first unfinished step picks the tab. */
   const tabSettled = useRef(false);
-  // Read ?tab= here rather than with useSearchParams, whose Suspense boundary
-  // keeps the page's <title> from replacing the default one.
+  // Read ?tab= once on mount; goTab writes it back with replaceState, so a
+  // refresh or a shared link lands on the same tab.
   useEffect(() => {
     const fromUrl = new URLSearchParams(window.location.search).get("tab");
     if (!isAcademicsTab(fromUrl)) return;
@@ -1231,11 +1116,14 @@ export default function AdminAcademicsPage() {
     ? TERM_NAMES.filter((name) => !termsOnSession(termList, yearSession.id).some((t) => t.name === name))
     : [...TERM_NAMES];
   const armlessLevel = levelList.find((level) => !armList.some((arm) => arm.class_level === level.id));
+  const listlessLevel = levelList.find((level) => !level.subjects?.length);
+  /** The class whose subject list is open, or null. */
+  const [subjectsFor, setSubjectsFor] = useState<string | null>(null);
   const tabDone: Record<AcademicsTab, boolean> | null = allLoaded
     ? {
         session: sessionList.length > 0,
         terms: Boolean(yearSession) && missingTerms.length === 0 && Boolean(markedCurrent),
-        classes: levelList.length > 0 && !armlessLevel,
+        classes: levelList.length > 0 && !armlessLevel && !listlessLevel,
         subjects: subjectList.length > 0,
       }
     : null;
@@ -1244,7 +1132,7 @@ export default function AdminAcademicsPage() {
     window.setTimeout(() => document.getElementById(id)?.focus(), 0);
   }
 
-  let nextAction: NextAction | null = null;
+  let nextAction: NextAction<AcademicsTab> | null = null;
   if (!yearSession) {
     nextAction = {
       tab: "session",
@@ -1304,6 +1192,17 @@ export default function AdminAcademicsPage() {
       go: () => {
         goTab("subjects");
         focusSoon("subject-code");
+      },
+    };
+  } else if (listlessLevel) {
+    const level = listlessLevel;
+    nextAction = {
+      tab: "classes",
+      text: `Choose the subjects ${level.name} takes. The assignments page then shows which of them still need a teacher.`,
+      button: `Choose subjects for ${level.name}`,
+      go: () => {
+        goTab("classes");
+        setSubjectsFor(level.id);
       },
     };
   }
@@ -1444,7 +1343,6 @@ export default function AdminAcademicsPage() {
 
   return (
     <div className="space-y-6">
-      <title>{`Academics · ${schoolName} · Kowe`}</title>
       <PageHeader
         title="Academics"
         description="Set up the year in order: the session, its three terms, each class with its arms, then subjects."
@@ -1463,7 +1361,9 @@ export default function AdminAcademicsPage() {
         {statusText}
       </p>
 
-      <AcademicsTabs
+      <StepTabs
+        items={TAB_ITEMS}
+        label="Academics setup"
         tab={tab}
         onChange={goTab}
         done={tabDone}
@@ -1475,7 +1375,12 @@ export default function AdminAcademicsPage() {
         }}
       />
 
-      {allLoaded ? <NextStepLine action={nextAction} /> : null}
+      {allLoaded ? (
+        <NextStepLine
+          action={nextAction}
+          doneText="The school year is set: all three terms, a current term, classes with arms and their subjects."
+        />
+      ) : null}
 
       <Card>
         <CardBody className="space-y-10">
@@ -2500,6 +2405,16 @@ export default function AdminAcademicsPage() {
                             </form>
                           ) : (
                             <ActionRow>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={busy}
+                                className={level.subjects?.length ? undefined : "text-accent-1"}
+                                aria-label={`Subjects for ${level.name}: ${classSubjectsLabel(level)}`}
+                                onClick={() => setSubjectsFor(level.id)}
+                              >
+                                {classSubjectsLabel(level)}
+                              </Button>
                               {!selected ? (
                                 <Button
                                   variant="ghost"
@@ -3036,6 +2951,14 @@ export default function AdminAcademicsPage() {
           ) : null}
         </CardBody>
       </Card>
+
+      <ClassSubjectsModal
+        levelId={subjectsFor}
+        levels={levelList}
+        subjects={subjectList}
+        onClose={() => setSubjectsFor(null)}
+        onDone={announce}
+      />
 
       <ConfirmDeleteModal
         open={Boolean(pendingDelete)}

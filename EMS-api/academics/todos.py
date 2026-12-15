@@ -15,8 +15,6 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from academics.models import (
-    ClassSubjectAssignment,
-    ClassTeacherAssignment,
     Enrollment,
     SchoolProfile,
     Student,
@@ -100,10 +98,9 @@ def _term_checks(term):
         ))
         return todos
 
-    with_form_teacher = set(
-        ClassTeacherAssignment.objects.filter(term=term).values_list('class_level_id', 'arm_id')
-    )
-    no_form_teacher = [label for key, label in arms.items() if key not in with_form_teacher]
+    from academics.coverage import form_teacher_gaps, subject_gaps
+
+    no_form_teacher = [arms[key] for key in form_teacher_gaps(term, arms)]
     if no_form_teacher:
         n = len(no_form_teacher)
         todos.append(_todo(
@@ -115,16 +112,15 @@ def _term_checks(term):
             count=n, items=no_form_teacher,
         ))
 
-    with_subjects = set(
-        ClassSubjectAssignment.objects.filter(term=term).values_list('class_level_id', 'arm_id')
-    )
-    no_subjects = [label for key, label in arms.items() if key not in with_subjects]
+    # A class with a subject list needs a teacher for each subject on it;
+    # one without a list needs at least one subject teacher.
+    no_subjects = [arms[key] for key in subject_gaps(term, arms)]
     if no_subjects:
         n = len(no_subjects)
         todos.append(_todo(
             'no_subject_teachers', BLOCKER,
-            f'Assign subject teachers to {_plural(n, "class", "classes")}',
-            'No teacher can enter marks for these classes yet.',
+            f'Assign subject teachers in {_plural(n, "class", "classes")}',
+            'Some subjects in these classes have no teacher, so nobody can enter their marks.',
             '/admin/assignments',
             count=n, items=no_subjects,
         ))

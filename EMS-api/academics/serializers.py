@@ -224,8 +224,9 @@ class TermSerializer(serializers.ModelSerializer):
 class ClassLevelSerializer(serializers.ModelSerializer):
     class Meta:
         model = ClassLevel
-        fields = ('id', 'name', 'order')
+        fields = ('id', 'name', 'order', 'subjects')
         read_only_fields = ('id', 'order')
+        extra_kwargs = {'subjects': {'required': False}}
 
 
 class ArmSerializer(serializers.ModelSerializer):

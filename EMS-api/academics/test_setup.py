@@ -33,6 +33,12 @@ class SchoolSetupTests(FinanceInvoicingTestCase):
             teacher=self.teacher, subject=Subject.objects.create(name='Maths', code='MTH'),
             class_level=self.class_level, arm=self.arm, term=self.term,
         )
+        # And every subject on the class's list, so it counts as fully covered.
+        for subject in self.class_level.subjects.all():
+            ClassSubjectAssignment.objects.get_or_create(
+                subject=subject, class_level=self.class_level, arm=self.arm, term=self.term,
+                defaults={'teacher': self.teacher},
+            )
 
     def _payment_account(self, active):
         from finance.models import SchoolPaymentAccount
@@ -63,7 +69,9 @@ class SchoolSetupTests(FinanceInvoicingTestCase):
         ):
             Term.objects.create(session=self.session, name=name, start_date=start, end_date=end)
         Arm.objects.create(class_level=self.other_class_level, name='A')
-        Subject.objects.create(name='English', code='ENG')
+        english = Subject.objects.create(name='English', code='ENG')
+        for level in (self.class_level, self.other_class_level):
+            level.subjects.set([english])
 
     def _link_all_parents(self):
         from academics.models import Guardian, StudentGuardianLink
@@ -114,6 +122,19 @@ class SchoolSetupTests(FinanceInvoicingTestCase):
         step = self._steps()['school_year']
         self.assertEqual(step['state'], 'done')
         self.assertEqual(step['gaps'], [])
+
+    def test_school_year_wants_each_class_to_have_its_subjects(self):
+        from academics.models import Subject
+
+        self._finish_school_year()
+        self.other_class_level.subjects.clear()
+        Subject.objects.create(name='Mathematics', code='MTH')
+        step = self._steps()['school_year']
+        self.assertEqual(step['state'], 'in_progress')
+        self.assertEqual(
+            [(g['label'], g['items']) for g in step['gaps']],
+            [('Classes with no subjects chosen', ['JSS2'])],
+        )
 
     def test_school_year_wants_classes(self):
         from academics.models import ClassLevel, Enrollment
@@ -168,7 +189,7 @@ class SchoolSetupTests(FinanceInvoicingTestCase):
         steps = self._steps()
         self.assertEqual(
             [(g['label'], g['items']) for g in steps['staff']['gaps']],
-            [('No form teacher', ['JSS1 A']), ('No subject teachers', ['JSS1 A'])],
+            [('No form teacher', ['JSS1 A']), ('Needs subject teachers', ['JSS1 A'])],
         )
         self.assertEqual(steps['profile']['gaps'][0]['label'], 'Still missing')
         self._fill_profile()

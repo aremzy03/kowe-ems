@@ -34,6 +34,10 @@ export type EntitySearchFieldProps = {
   className?: string;
   /** Cap dropdown rows after filter. */
   maxResults?: number;
+  /** Text of the button that empties the field, e.g. "Remove". */
+  clearLabel?: string;
+  /** Accessible name of that button, e.g. "Remove the form teacher of JSS1 A". */
+  clearAriaLabel?: string;
   /**
    * Server search: called with the debounced text. The caller refetches and
    * passes the matches back as ``options`` (keep the selected one in them).
@@ -67,6 +71,8 @@ export function EntitySearchField({
   emptyMessage = "No matches",
   className,
   maxResults = 12,
+  clearLabel = "Clear",
+  clearAriaLabel = "Clear selection",
   onQueryChange,
 }: EntitySearchFieldProps) {
   const reactId = useId();
@@ -85,10 +91,31 @@ export function EntitySearchField({
   const debouncedQuery = useDebouncedValue(query, debounceMs);
   const normalizedQuery = normalize(debouncedQuery);
 
-  const filtered = useMemo(() => {
+  const { filtered, more } = useMemo(() => {
     const matches = options.filter((o) => optionMatches(o, normalizedQuery));
-    return matches.slice(0, maxResults);
+    return { filtered: matches.slice(0, maxResults), more: Math.max(matches.length - maxResults, 0) };
   }, [options, normalizedQuery, maxResults]);
+
+  /** Opening from the chosen value: move focus into the search box. */
+  function focusFieldSoon() {
+    window.setTimeout(() => document.getElementById(inputId)?.focus(), 0);
+  }
+
+  // The field is a button once something is chosen and an input when empty.
+  // After a pick or a clear, the swap can come later (when the caller saves
+  // first), so put focus back on whichever is showing once it changes.
+  const keepFocus = useRef(false);
+  const skipOpenOnFocus = useRef(false);
+  useEffect(() => {
+    if (!keepFocus.current) return;
+    keepFocus.current = false;
+    // Only when focus was lost with the swap, not if the user has moved on.
+    const active = document.activeElement;
+    if (active && active !== document.body && !rootRef.current?.contains(active)) return;
+    skipOpenOnFocus.current = true;
+    document.getElementById(inputId)?.focus();
+    skipOpenOnFocus.current = false;
+  }, [selected?.id, inputId]);
 
   useEffect(() => {
     if (!open) return;
@@ -116,9 +143,11 @@ export function EntitySearchField({
     onChange(option.id);
     setQuery("");
     setOpen(false);
+    if (option.id !== value) keepFocus.current = true;
   }
 
   function clear() {
+    keepFocus.current = true;
     onChange("");
     setQuery("");
     setOpen(false);
@@ -141,16 +170,28 @@ export function EntitySearchField({
       selectOption(filtered[highlight]);
       return;
     }
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && (open || query)) {
+      // Close the list only; an Escape with nothing open reaches a dialog.
+      event.stopPropagation();
       setOpen(false);
       setQuery("");
+      if (selected) focusFieldSoon();
     }
   }
 
   const showList = open && !disabled;
 
   return (
-    <div ref={rootRef} className={cn("relative", className)}>
+    <div
+      ref={rootRef}
+      className={cn("relative", className)}
+      onBlur={(event) => {
+        // Tabbing out closes the list; moving between the field and Clear does not.
+        if (rootRef.current?.contains(event.relatedTarget as Node | null)) return;
+        setOpen(false);
+        setQuery("");
+      }}
+    >
       {selected && !open ? (
         <div className="flex gap-2">
           <button
@@ -160,6 +201,7 @@ export function EntitySearchField({
             onClick={() => {
               setOpen(true);
               setQuery("");
+              focusFieldSoon();
             }}
             className={cn(
               "flex min-h-[2.5rem] w-full items-center rounded-[var(--radius-nb-sm)] border border-ink bg-paper-field px-3 py-2 text-left",
@@ -176,9 +218,9 @@ export function EntitySearchField({
               type="button"
               onClick={clear}
               className="shrink-0 rounded-[var(--radius-nb-sm)] border border-ink/30 bg-paper px-2 text-sm text-ink/70 hover:border-ink hover:text-ink"
-              aria-label="Clear selection"
+              aria-label={clearAriaLabel}
             >
-              Clear
+              {clearLabel}
             </button>
           ) : null}
         </div>
@@ -195,14 +237,16 @@ export function EntitySearchField({
               : undefined
           }
           disabled={disabled}
-          placeholder={loading ? "Loading…" : placeholder}
+          placeholder={loading ? "Loading…" : selected ? selected.label : placeholder}
           value={query}
           autoComplete="off"
           onChange={(e) => {
             setQuery(e.target.value);
             setOpen(true);
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            if (!skipOpenOnFocus.current) setOpen(true);
+          }}
           onKeyDown={onKeyDown}
         />
       )}
@@ -242,6 +286,11 @@ export function EntitySearchField({
               );
             })
           )}
+          {!loading && more ? (
+            <li role="presentation" className="border-t border-rule px-3 py-2 text-xs text-ink/70">
+              {more} more. Keep typing to narrow the list.
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </div>

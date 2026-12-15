@@ -47,7 +47,13 @@ export function currentTerm(
 }
 
 /** ``order``: where the class sits, Nursery 1 first. Lists and rollover follow it. */
-export type ClassLevel = { id: string; name: string; order: number };
+export type ClassLevel = {
+  id: string;
+  name: string;
+  order: number;
+  /** Subject ids every arm of this class takes. */
+  subjects: string[];
+};
 export type SubjectBulkResult = { created: string[]; skipped: string[]; conflicts: string[] };
 
 export type ClassPresetGroup = "nursery" | "primary" | "jss" | "ss";
@@ -271,6 +277,13 @@ export const academicsApi = {
         body,
         auth: true,
       }),
+    /** Give each class the same subject list, replacing what it had. */
+    setSubjects: (classLevels: string[], subjects: string[]) =>
+      apiFetch<ClassLevel[]>("/api/academics/class-levels/set-subjects/", {
+        method: "POST",
+        body: { class_levels: classLevels, subjects },
+        auth: true,
+      }),
     /** Every class level id, in the order they should run. Returns the new list. */
     reorder: (ids: string[]) =>
       apiFetch<ClassLevel[]>("/api/academics/class-levels/reorder/", {
@@ -459,9 +472,28 @@ export const academicsApi = {
       }),
   },
   classSubjectAssignments: {
-    list: () =>
+    /** Every term's rows, or one term's with ``term``. */
+    list: (term?: string) =>
       listResource<ClassSubjectAssignment>(
-        "/api/academics/class-subject-assignments/",
+        `/api/academics/class-subject-assignments/${term ? `?term=${encodeURIComponent(term)}` : ""}`,
+      ),
+    /** One teacher takes one subject in many arms. ``replace`` hands over arms someone else has. */
+    bulk: (body: { teacher: string; subject: string; term: string; arms: string[]; replace?: boolean }) =>
+      apiFetch<{ created: string[]; skipped: string[]; replaced: string[]; taken: string[] }>(
+        "/api/academics/class-subject-assignments/bulk/",
+        { method: "POST", body, auth: true },
+      ),
+    /** Arm ids with students this term: the classes the setup checklist counts. */
+    classesInUse: (term: string) =>
+      apiFetch<{ arms: string[] }>(
+        `/api/academics/class-subject-assignments/classes-in-use/?term=${encodeURIComponent(term)}`,
+        { auth: true },
+      ),
+    /** Carry over another term's subject and form teachers where this term has none. */
+    copy: (body: { from_term: string; to_term: string; subject_teachers?: boolean; form_teachers?: boolean }) =>
+      apiFetch<{ subject_teachers: number; form_teachers: number; already_there: number; teacher_left: number }>(
+        "/api/academics/class-subject-assignments/copy/",
+        { method: "POST", body, auth: true },
       ),
     create: (body: Partial<ClassSubjectAssignment>) =>
       apiFetch<ClassSubjectAssignment>(
@@ -480,9 +512,9 @@ export const academicsApi = {
       }),
   },
   classTeacherAssignments: {
-    list: () =>
+    list: (term?: string) =>
       listResource<ClassTeacherAssignment>(
-        "/api/academics/class-teacher-assignments/",
+        `/api/academics/class-teacher-assignments/${term ? `?term=${encodeURIComponent(term)}` : ""}`,
       ),
     create: (body: Partial<ClassTeacherAssignment>) =>
       apiFetch<ClassTeacherAssignment>(
