@@ -1,6 +1,6 @@
 # Corrections log
 
-Replies that correct a guess, and the cause group they belong to. Newest entries go first. The log starts empty.
+Every reply to a feedback-loop email, and the cause group it belongs to (blank if the reply says nothing about the cause). Newest entries go first. The log starts empty.
 
 ## Entry format
 
@@ -11,6 +11,8 @@ Copy this block for each reply. Leave a field blank rather than guessing.
 
 - PostHog person id:
 - Email:
+- Gmail thread id:
+- Incident id:
 - What we observed:
 - Our guess:
 - What they said:
