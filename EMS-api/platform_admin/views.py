@@ -380,7 +380,8 @@ def _school_tenant_or_none(schema_name):
     return tenant
 
 
-def _account_row(tenant, account):
+def _account_row(tenant, account, replaces=None):
+    """``replaces``: the active account a pending one takes over from."""
     return {
         'schema_name': tenant.schema_name,
         'school_name': tenant.school_name,
@@ -395,8 +396,18 @@ def _account_row(tenant, account):
         'approved_at': account.approved_at,
         'change_requested_at': account.change_requested_at,
         'change_request_note': account.change_request_note,
+        'change_released_at': account.change_released_at,
         'change_requested_by': (
             account.change_requested_by.email if account.change_requested_by_id else None
+        ),
+        'replaces': (
+            {
+                'bank_name': replaces.bank_name,
+                'account_number': replaces.masked_account_number,
+                'account_name': replaces.account_name,
+            }
+            if replaces is not None
+            else None
         ),
     }
 
@@ -432,10 +443,16 @@ class PlatformPaymentAccountListView(APIView):
             if not schema_exists(tenant.schema_name):
                 continue
             with schema_context(tenant.schema_name):
-                for account in SchoolPaymentAccount.objects.select_related(
-                    'created_by', 'change_requested_by',
-                ):
-                    row = _account_row(tenant, account)
+                accounts = list(
+                    SchoolPaymentAccount.objects.select_related(
+                        'created_by', 'change_requested_by',
+                    )
+                )
+                active = next((a for a in accounts if a.is_active), None)
+                for account in accounts:
+                    row = _account_row(
+                        tenant, account, replaces=None if account.is_active else active,
+                    )
                     if wanted and row['approval_status'] != wanted:
                         continue
                     if change_requested and (
@@ -505,8 +522,9 @@ class PlatformPaymentAccountReleaseView(APIView):
     """
     POST /api/platform/payment-accounts/<schema_name>/release/
 
-    The school asked to change its approved account. Removes it so the
-    school can submit new details; online payment is off until approved.
+    The school asked to change its approved account. Lets it submit new
+    details; the current account keeps taking payments until they are
+    approved.
     """
 
     permission_classes = [IsPlatformAdmin]
@@ -527,4 +545,4 @@ class PlatformPaymentAccountReleaseView(APIView):
                 release_payment_account_for_change(released_by=request.user)
             except PaymentAccountChangeError as exc:
                 return Response({'detail': str(exc)}, status=409)
-        return Response({'detail': 'Account released. The school can add new details.'})
+        return Response({'detail': 'Released. The school can add new details; the current account stays on until you approve them.'})

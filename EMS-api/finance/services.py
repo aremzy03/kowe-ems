@@ -150,6 +150,38 @@ def get_active_payment_account(gateway=SchoolPaymentAccount.Gateway.PAYSTACK):
     ).first()
 
 
+def payment_account_pair(gateway=SchoolPaymentAccount.Gateway.PAYSTACK):
+    """
+    ``(active, pending)`` settlement accounts; either may be None.
+
+    Both exist while a replacement waits for approval: ``active`` is the one
+    taking payments.
+    """
+    rows = {row.is_active: row for row in SchoolPaymentAccount.objects.filter(gateway=gateway)}
+    return rows.get(True), rows.get(False)
+
+
+def can_submit_payment_account(active, pending):
+    """First account, or a replacement the platform team has allowed."""
+    if pending is not None:
+        return False
+    return active is None or active.change_released_at is not None
+
+
+def _lock_payment_accounts():
+    """
+    ``payment_account_pair()`` with every other account change for this
+    school locked out until the transaction ends. Locks the tenant row, as
+    there may be no account row yet.
+    """
+    from platform_admin.models import Tenant
+
+    tenant_pk = getattr(connection.tenant, 'pk', None)
+    if tenant_pk is not None:
+        Tenant.objects.select_for_update().filter(pk=tenant_pk).first()
+    return payment_account_pair()
+
+
 def _normalize_name(name):
     """Token-sorted, casefolded form so 'John Doe' == 'DOE JOHN'."""
     return sorted(name.casefold().split())
@@ -177,6 +209,10 @@ def onboard_school_payment_account(
          platform admin approves it (audit C-2). Every school admin is
          emailed that bank details were submitted.
 
+    Allowed when the school has no account, or when the platform team
+    released its active account for new details; that account then keeps
+    taking payments until this one is approved.
+
     The tenant row is locked for the whole call so two concurrent submits
     cannot both create a Paystack subaccount.
 
@@ -184,14 +220,10 @@ def onboard_school_payment_account(
 
     Raises PaymentAccountExists, ValidationError, or finance.paystack.PaystackError.
     """
-    from platform_admin.models import Tenant
-
     gateway = SchoolPaymentAccount.Gateway.PAYSTACK
     with transaction.atomic():
-        tenant_pk = getattr(connection.tenant, 'pk', None)
-        if tenant_pk is not None:
-            Tenant.objects.select_for_update().filter(pk=tenant_pk).first()
-        if SchoolPaymentAccount.objects.filter(gateway=gateway).exists():
+        active, pending = _lock_payment_accounts()
+        if not can_submit_payment_account(active, pending):
             raise PaymentAccountExists(
                 'A payment account already exists for this school. '
                 'Use "Request a change" on the Payment account page to change bank details.'
@@ -265,8 +297,14 @@ def onboard_school_payment_account(
             f'  Bank: {account.bank_name}\n'
             f'  Account: {account.masked_account_number}\n'
             f'  Name on account: {resolved_name}\n\n'
-            'Online payments stay off until the platform team approves it. '
-            'If you did not expect this, contact platform support now.\n'
+            + (
+                'Fees keep settling to the current account '
+                f'({active.bank_name} {active.masked_account_number}) until the '
+                'platform team approves the new one. '
+                if active is not None
+                else 'Online payments stay off until the platform team approves it. '
+            )
+            + 'If you did not expect this, contact platform support now.\n'
         ),
     )
     return account
@@ -277,19 +315,25 @@ def approve_school_payment_account(*, approved_by):
     Platform admin approves the current school's pending account.
 
     Runs inside the school's schema. Activates the account and writes the
-    public SubaccountTenantMap so webhooks can route to this school.
+    public SubaccountTenantMap so webhooks can route to this school. If it
+    replaces an active account, that one is removed in the same transaction,
+    so online payment never stops. The old subaccount's webhook routing is
+    kept so payments already started on it still reach this school.
     """
     from memberships.models import SchoolMembership
     from platform_admin.models import SubaccountTenantMap
 
     with transaction.atomic():
-        account = (
-            SchoolPaymentAccount.objects.select_for_update()
-            .filter(gateway=SchoolPaymentAccount.Gateway.PAYSTACK, is_active=False)
-            .first()
-        )
+        replaced, account = _lock_payment_accounts()
         if account is None:
             raise PaymentAccountNotPending('No settlement account is awaiting approval.')
+        details = {'subaccount_code': account.subaccount_code}
+        if replaced is not None:
+            details['replaced_subaccount_code'] = replaced.subaccount_code
+            details['replaced_account'] = (
+                f'{replaced.bank_name} {replaced.masked_account_number}'.strip()
+            )
+            replaced.delete()
         account.is_active = True
         account.approved_by = approved_by
         account.approved_at = timezone.now()
@@ -298,15 +342,25 @@ def approve_school_payment_account(*, approved_by):
         audit(
             FinanceAuditLog.Action.PAYMENT_ACCOUNT_APPROVED,
             actor=approved_by,
-            subaccount_code=account.subaccount_code,
+            **details,
         )
     notify_school_staff(
         roles=[SchoolMembership.Role.ADMIN, SchoolMembership.Role.BURSAR],
-        subject='Online fee payments are now on',
+        subject=(
+            'Online fee payments are now on'
+            if replaced is None
+            else 'Your settlement bank account has changed'
+        ),
         body=(
             'The platform team approved your settlement account '
             f'({account.bank_name} {account.masked_account_number}, '
-            f'{account.account_name}). Parents can now pay fees online.\n'
+            f'{account.account_name}). '
+            + (
+                'Parents can now pay fees online.\n'
+                if replaced is None
+                else 'New online payments settle to it from now on. A payment a '
+                'parent had already started may still settle to the old account.\n'
+            )
         ),
     )
     return account
@@ -315,17 +369,14 @@ def approve_school_payment_account(*, approved_by):
 def reject_school_payment_account(*, rejected_by, reason=''):
     """
     Platform admin rejects a pending account. The row is removed so the
-    school can submit corrected details. The Paystack subaccount is left in
-    place (Paystack has no delete) and is never routed to.
+    school can submit corrected details; an account it was meant to replace
+    stays active. The Paystack subaccount is left in place (Paystack has no
+    delete) and is never routed to.
     """
     from memberships.models import SchoolMembership
 
     with transaction.atomic():
-        account = (
-            SchoolPaymentAccount.objects.select_for_update()
-            .filter(gateway=SchoolPaymentAccount.Gateway.PAYSTACK, is_active=False)
-            .first()
-        )
+        active, account = _lock_payment_accounts()
         if account is None:
             raise PaymentAccountNotPending('No settlement account is awaiting approval.')
         audit(
@@ -342,7 +393,12 @@ def reject_school_payment_account(*, rejected_by, reason=''):
         body=(
             'The platform team did not approve the submitted settlement '
             f'account. Reason: {reason or "not given"}.\n\n'
-            'Submit the correct bank details again from Finance settings.\n'
+            + (
+                'Fees keep settling to your current account. '
+                if active is not None
+                else ''
+            )
+            + 'Submit the correct bank details again from Payment account.\n'
         ),
     )
 
@@ -386,14 +442,11 @@ def request_payment_account_change(*, requested_by, note):
     School admin asks the platform team to change the approved account.
 
     Nothing about payments changes yet: the account keeps settling fees
-    until the platform team releases it (``release_payment_account_for_change``).
+    until a replacement is approved. The school can submit one once the
+    platform team allows it (``release_payment_account_for_change``).
     """
     with transaction.atomic():
-        account = (
-            SchoolPaymentAccount.objects.select_for_update()
-            .filter(gateway=SchoolPaymentAccount.Gateway.PAYSTACK, is_active=True)
-            .first()
-        )
+        account, _pending = _lock_payment_accounts()
         if account is None:
             raise PaymentAccountChangeError('There is no approved account to change.')
         if account.change_requested_at:
@@ -418,31 +471,39 @@ def request_payment_account_change(*, requested_by, note):
             f'Requested by: {requested_by.email}\n'
             f'Reason: {note}\n\n'
             'Confirm the request with the school, then release the account from '
-            'Bank accounts in the platform app so they can submit new details.\n'
+            'Bank accounts in the platform app so they can submit new details. '
+            'The current account keeps taking payments until you approve the new one.\n'
         ),
     )
     return account
 
 
 def withdraw_payment_account_change(*, withdrawn_by):
+    """
+    School admin keeps the current account. Also drops a replacement that
+    was submitted but not approved, so it can't be approved afterwards.
+    """
     with transaction.atomic():
-        account = (
-            SchoolPaymentAccount.objects.select_for_update()
-            .filter(gateway=SchoolPaymentAccount.Gateway.PAYSTACK, change_requested_at__isnull=False)
-            .first()
-        )
-        if account is None:
+        account, pending = _lock_payment_accounts()
+        if account is None or account.change_requested_at is None:
             raise PaymentAccountChangeError('There is no change request to withdraw.')
         account.change_requested_at = None
         account.change_requested_by = None
         account.change_request_note = ''
+        account.change_released_at = None
         account.save(update_fields=[
             'change_requested_at', 'change_requested_by', 'change_request_note',
+            'change_released_at',
         ])
+        details = {}
+        if pending is not None:
+            details['dropped_subaccount_code'] = pending.subaccount_code
+            pending.delete()
         audit(
             FinanceAuditLog.Action.PAYMENT_ACCOUNT_CHANGE_WITHDRAWN,
             actor=withdrawn_by,
             subaccount_code=account.subaccount_code,
+            **details,
         )
     notify_platform_admins(
         subject=f'{_school_name()} withdrew its bank account change',
@@ -453,35 +514,37 @@ def withdraw_payment_account_change(*, withdrawn_by):
 
 def release_payment_account_for_change(*, released_by):
     """
-    Platform admin removes an approved account the school asked to change,
-    so the school can submit new details. Online payment is off until the
-    new account is approved. The webhook routing for the old subaccount is
-    kept so late Paystack events for it still reach this school.
+    Platform admin lets a school that asked to change its account submit
+    new details. The current account keeps taking payments until the new one
+    is approved (``approve_school_payment_account`` swaps them).
     """
     from memberships.models import SchoolMembership
 
     with transaction.atomic():
-        account = (
-            SchoolPaymentAccount.objects.select_for_update()
-            .filter(gateway=SchoolPaymentAccount.Gateway.PAYSTACK, change_requested_at__isnull=False)
-            .first()
-        )
-        if account is None:
+        account, _pending = _lock_payment_accounts()
+        if account is None or account.change_requested_at is None:
             raise PaymentAccountChangeError('This school has not asked to change its account.')
+        if account.change_released_at is not None:
+            raise PaymentAccountChangeError('This school can already submit new details.')
+        account.change_released_at = timezone.now()
+        account.save(update_fields=['change_released_at'])
         audit(
             FinanceAuditLog.Action.PAYMENT_ACCOUNT_RELEASED,
             actor=released_by,
             subaccount_code=account.subaccount_code,
             account_name=account.account_name,
         )
-        account.delete()
     notify_school_staff(
         roles=[SchoolMembership.Role.ADMIN],
         subject='Add your new settlement bank account',
         body=(
-            'The platform team has released your old settlement account. '
-            'Add the new bank details from Payment account. Parents can pay '
-            'online again once the new account is approved.\n'
+            'The platform team confirmed your request to change bank accounts. '
+            'Add the new bank details from Payment account. Parents can keep '
+            'paying online: fees settle to the current account '
+            f'({account.bank_name} {account.masked_account_number}) until the '
+            'new one is approved.\n\n'
+            'If you did not expect this, withdraw the change from Payment '
+            'account and contact platform support now.\n'
         ),
     )
 
@@ -877,9 +940,7 @@ def _record_platform_transaction_log(payment, gateway_data=None):
         commission, net = reported
         is_estimated = False
     else:
-        account = SchoolPaymentAccount.objects.filter(
-            gateway=SchoolPaymentAccount.Gateway.PAYSTACK,
-        ).first()
+        account = get_active_payment_account()
         pct = (
             account.platform_commission_pct
             if account is not None

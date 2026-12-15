@@ -42,7 +42,7 @@ const ACTIONS: Record<string, string> = {
   data_exported: "List downloaded",
   payment_account_change_requested: "Bank account change requested",
   payment_account_change_withdrawn: "Bank account change withdrawn",
-  payment_account_released: "Bank account released",
+  payment_account_released: "New bank details allowed",
   adjustment_proposed: "Discount proposed",
   adjustment_approved: "Discount approved",
   adjustment_rejected: "Discount rejected",
@@ -96,6 +96,8 @@ function describe(entry: FinanceAuditEntry): string {
       return d.name ?? "";
     case "payment_account_submitted":
       return [d.account_name, d.bank_name, d.account].filter(Boolean).join(" · ");
+    case "payment_account_approved":
+      return d.replaced_account ? `Replaced ${d.replaced_account}` : "";
     case "payment_account_rejected":
       return d.reason ? `“${d.reason}”` : "";
     case "gateway_checked":

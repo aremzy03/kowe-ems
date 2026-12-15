@@ -1,0 +1,2906 @@
+[
+ {
+  "path": "/api/auth/csrf/",
+  "view": "CsrfTokenView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "AllowAny"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/auth/me/",
+  "view": "CurrentUserView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAuthenticated"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/auth/me/",
+  "view": "CurrentUserView",
+  "method": "PATCH",
+  "action": null,
+  "permissions": [
+   "IsAuthenticated"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/auth/login/",
+  "view": "CookieTokenObtainPairView",
+  "method": "POST",
+  "action": null,
+  "permissions": [],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/auth/refresh/",
+  "view": "CookieTokenRefreshView",
+  "method": "POST",
+  "action": null,
+  "permissions": [],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/auth/logout/",
+  "view": "CookieTokenLogoutView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "AllowAny"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/auth/verify/",
+  "view": "CookieTokenVerifyView",
+  "method": "POST",
+  "action": null,
+  "permissions": [],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/auth/password/reset/",
+  "view": "PasswordResetRequestView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "AllowAny"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/auth/password/reset/confirm/",
+  "view": "PasswordResetConfirmView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "AllowAny"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/auth/password/change/",
+  "view": "PasswordChangeView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAuthenticated"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/auth/2fa/status/",
+  "view": "TwoFactorStatusView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAuthenticated"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/auth/2fa/reenroll/",
+  "view": "TwoFactorReenrollView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAuthenticated"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/auth/2fa/reenroll/confirm/",
+  "view": "TwoFactorReenrollConfirmView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAuthenticated"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/auth/2fa/verify/",
+  "view": "TwoFactorVerifyView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "AllowAny"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/auth/2fa/enroll/",
+  "view": "TwoFactorEnrollView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAuthenticated"
+  ],
+  "pre2fa": true
+ },
+ {
+  "path": "/api/auth/2fa/enroll/confirm/",
+  "view": "TwoFactorEnrollConfirmView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAuthenticated"
+  ],
+  "pre2fa": true
+ },
+ {
+  "path": "/api/memberships/invites/accept/",
+  "view": "StaffInviteAcceptView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "AllowAny"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/invites/import/",
+  "view": "StaffImportView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/invites/import/",
+  "view": "StaffImportView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/parents/signup/confirm/",
+  "view": "ParentSignupConfirmView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "AllowAny"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/parents/signup/",
+  "view": "ParentSignupView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "AllowAny"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/members/",
+  "view": "SchoolMembershipViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/members/<pk>/",
+  "view": "SchoolMembershipViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/members/<pk>/",
+  "view": "SchoolMembershipViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/members/<pk>/",
+  "view": "SchoolMembershipViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/members/<pk>/",
+  "view": "SchoolMembershipViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/members/<pk>/reset-2fa/",
+  "view": "SchoolMembershipViewSet",
+  "method": "POST",
+  "action": "reset_two_factor",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/invites/",
+  "view": "StaffInviteViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/invites/",
+  "view": "StaffInviteViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/invites/<pk>/",
+  "view": "StaffInviteViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/invites/<pk>/",
+  "view": "StaffInviteViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/invites/<pk>/resend/",
+  "view": "StaffInviteViewSet",
+  "method": "POST",
+  "action": "resend",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/memberships/",
+  "view": "APIRootView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAuthenticated"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/todos/",
+  "view": "AdminTodosView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/setup/",
+  "view": "SetupView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/setup/skip/",
+  "view": "SetupSkipView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/setup/finish/",
+  "view": "SetupFinishView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/setup/reopen/",
+  "view": "SetupReopenView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/calendar/",
+  "view": "TermCalendarView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/exports/students/",
+  "view": "StudentExportView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/school-profile/",
+  "view": "SchoolProfileView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/school-profile/",
+  "view": "SchoolProfileView",
+  "method": "PATCH",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/school-profile/logo/",
+  "view": "SchoolProfileImageView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/school-profile/logo/",
+  "view": "SchoolProfileImageView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/school-profile/logo/",
+  "view": "SchoolProfileImageView",
+  "method": "PUT",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/school-profile/logo/",
+  "view": "SchoolProfileImageView",
+  "method": "DELETE",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/school-profile/signature/",
+  "view": "SchoolProfileImageView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/school-profile/signature/",
+  "view": "SchoolProfileImageView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/school-profile/signature/",
+  "view": "SchoolProfileImageView",
+  "method": "PUT",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/school-profile/signature/",
+  "view": "SchoolProfileImageView",
+  "method": "DELETE",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/linking-codes/redeem/",
+  "view": "LinkingCodeRedeemView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsParent"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/my-students/",
+  "view": "MyStudentsPlaceholderView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsParent"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/my-students/<uuid:student_id>/",
+  "view": "ParentStudentAccessExampleView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "HasLinkedStudentAccess"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/rollover/",
+  "view": "RolloverView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/students/import/",
+  "view": "StudentImportView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/students/import/",
+  "view": "StudentImportView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/my-assignments/",
+  "view": "MyClassSubjectAssignmentsView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsTeacher"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/my-classes/",
+  "view": "MyClassTeacherAssignmentsView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsTeacher"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/my-class/",
+  "view": "MyFormClassView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsTeacher"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/my-contact/",
+  "view": "MyContactView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsParent"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/my-contact/",
+  "view": "MyContactView",
+  "method": "PATCH",
+  "action": null,
+  "permissions": [
+   "IsParent"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/bell-schedules/",
+  "view": "BellScheduleListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/bell-schedules/",
+  "view": "BellScheduleListView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/bell-schedules/levels/",
+  "view": "LevelScheduleView",
+  "method": "PUT",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/bell-schedules/<uuid:pk>/",
+  "view": "BellScheduleDetailView",
+  "method": "PUT",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/bell-schedules/<uuid:pk>/",
+  "view": "BellScheduleDetailView",
+  "method": "DELETE",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/timetable/",
+  "view": "TimetableView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/timetable/cell/",
+  "view": "TimetableCellView",
+  "method": "PUT",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/timetable/teacher/",
+  "view": "TeacherTimetableView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/timetable/teachers/",
+  "view": "TeachersOverviewView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/timetable/copy/",
+  "view": "CopyTimetableView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/timetable/targets/",
+  "view": "TargetView",
+  "method": "PUT",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/timetable/pdf/",
+  "view": "TimetablePDFView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/sessions/",
+  "view": "SessionViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/sessions/",
+  "view": "SessionViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/sessions/<pk>/",
+  "view": "SessionViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/sessions/<pk>/",
+  "view": "SessionViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/sessions/<pk>/",
+  "view": "SessionViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/sessions/<pk>/",
+  "view": "SessionViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/terms/",
+  "view": "TermViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/terms/",
+  "view": "TermViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/terms/<pk>/",
+  "view": "TermViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/terms/<pk>/",
+  "view": "TermViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/terms/<pk>/",
+  "view": "TermViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/terms/<pk>/",
+  "view": "TermViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-levels/",
+  "view": "ClassLevelViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsAdminOrTeacherOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-levels/",
+  "view": "ClassLevelViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-levels/preset/",
+  "view": "ClassLevelViewSet",
+  "method": "POST",
+  "action": "preset",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-levels/<pk>/",
+  "view": "ClassLevelViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsAdminOrTeacherOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-levels/<pk>/",
+  "view": "ClassLevelViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-levels/<pk>/",
+  "view": "ClassLevelViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-levels/<pk>/",
+  "view": "ClassLevelViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/arms/",
+  "view": "ArmViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsAdminOrTeacherOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/arms/",
+  "view": "ArmViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/arms/<pk>/",
+  "view": "ArmViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsAdminOrTeacherOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/arms/<pk>/",
+  "view": "ArmViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/arms/<pk>/",
+  "view": "ArmViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/arms/<pk>/",
+  "view": "ArmViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/subjects/",
+  "view": "SubjectViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsAdminOrTeacherOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/subjects/",
+  "view": "SubjectViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/subjects/<pk>/",
+  "view": "SubjectViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsAdminOrTeacherOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/subjects/<pk>/",
+  "view": "SubjectViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/subjects/<pk>/",
+  "view": "SubjectViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/subjects/<pk>/",
+  "view": "SubjectViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/students/",
+  "view": "StudentViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/students/",
+  "view": "StudentViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/students/<pk>/",
+  "view": "StudentViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/students/<pk>/",
+  "view": "StudentViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/students/<pk>/",
+  "view": "StudentViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/students/<pk>/",
+  "view": "StudentViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/students/<pk>/profile/",
+  "view": "StudentViewSet",
+  "method": "GET",
+  "action": "profile",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/students/<pk>/regenerate-linking-code/",
+  "view": "StudentViewSet",
+  "method": "POST",
+  "action": "regenerate_linking_code",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/guardians/",
+  "view": "GuardianViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/guardians/",
+  "view": "GuardianViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/guardians/<pk>/",
+  "view": "GuardianViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/guardians/<pk>/",
+  "view": "GuardianViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/guardians/<pk>/",
+  "view": "GuardianViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/guardians/<pk>/",
+  "view": "GuardianViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/guardian-links/",
+  "view": "StudentGuardianLinkViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/guardian-links/",
+  "view": "StudentGuardianLinkViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/guardian-links/<pk>/",
+  "view": "StudentGuardianLinkViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/guardian-links/<pk>/",
+  "view": "StudentGuardianLinkViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/guardian-links/<pk>/",
+  "view": "StudentGuardianLinkViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/guardian-links/<pk>/",
+  "view": "StudentGuardianLinkViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/enrollments/",
+  "view": "EnrollmentViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/enrollments/",
+  "view": "EnrollmentViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/enrollments/<pk>/",
+  "view": "EnrollmentViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/enrollments/<pk>/",
+  "view": "EnrollmentViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/enrollments/<pk>/",
+  "view": "EnrollmentViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/enrollments/<pk>/",
+  "view": "EnrollmentViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/calendar-events/",
+  "view": "CalendarEventViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/calendar-events/",
+  "view": "CalendarEventViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/calendar-events/<pk>/",
+  "view": "CalendarEventViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/calendar-events/<pk>/",
+  "view": "CalendarEventViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/calendar-events/<pk>/",
+  "view": "CalendarEventViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/calendar-events/<pk>/",
+  "view": "CalendarEventViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-subject-assignments/",
+  "view": "ClassSubjectAssignmentViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-subject-assignments/",
+  "view": "ClassSubjectAssignmentViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-subject-assignments/<pk>/",
+  "view": "ClassSubjectAssignmentViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-subject-assignments/<pk>/",
+  "view": "ClassSubjectAssignmentViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-subject-assignments/<pk>/",
+  "view": "ClassSubjectAssignmentViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-subject-assignments/<pk>/",
+  "view": "ClassSubjectAssignmentViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-teacher-assignments/",
+  "view": "ClassTeacherAssignmentViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-teacher-assignments/",
+  "view": "ClassTeacherAssignmentViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-teacher-assignments/<pk>/",
+  "view": "ClassTeacherAssignmentViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-teacher-assignments/<pk>/",
+  "view": "ClassTeacherAssignmentViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-teacher-assignments/<pk>/",
+  "view": "ClassTeacherAssignmentViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/class-teacher-assignments/<pk>/",
+  "view": "ClassTeacherAssignmentViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/academics/",
+  "view": "APIRootView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAuthenticated"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/exports/class-results/",
+  "view": "ClassResultsExportView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/my-components/",
+  "view": "MyAssessmentComponentsView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsTeacher"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/results/recompute/",
+  "view": "RecomputeClassResultsView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAdminOrTeacher"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/results/publish/",
+  "view": "PublishClassResultsView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/results/class/",
+  "view": "ClassResultsStatusView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/results/unpublish/",
+  "view": "UnpublishClassResultsView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/results/student/",
+  "view": "StudentTermResultsView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrTeacherOrParent"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/results/remarks/",
+  "view": "TermResultRemarksView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrTeacher"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/results/remarks/",
+  "view": "TermResultRemarksView",
+  "method": "PATCH",
+  "action": null,
+  "permissions": [
+   "IsAdminOrTeacher"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/results/remarks/bulk/",
+  "view": "BulkRemarksView",
+  "method": "PATCH",
+  "action": null,
+  "permissions": [
+   "IsAdminOrTeacher"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/my-progress/",
+  "view": "MyProgressView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsTeacher"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/marks-ready/",
+  "view": "MarksReadyView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAdminOrTeacher"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/marks-ready/",
+  "view": "MarksReadyView",
+  "method": "DELETE",
+  "action": null,
+  "permissions": [
+   "IsAdminOrTeacher"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/grading-scale/",
+  "view": "GradingScaleView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/grading-scale/",
+  "view": "GradingScaleView",
+  "method": "PUT",
+  "action": null,
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/transcripts/requests/",
+  "view": "TranscriptRequestListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/transcripts/requests/",
+  "view": "TranscriptRequestListView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/transcripts/requests/<uuid:pk>/issue/",
+  "view": "TranscriptRequestIssueView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/transcripts/requests/<uuid:pk>/decline/",
+  "view": "TranscriptRequestDeclineView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/transcripts/issue/",
+  "view": "TranscriptIssueDirectView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/transcripts/preview/<uuid:student_id>/",
+  "view": "TranscriptPreviewView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/transcripts/issued/",
+  "view": "IssuedTranscriptListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/transcripts/issued/<uuid:pk>/pdf/",
+  "view": "IssuedTranscriptPDFView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolMember"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/transcripts/issued/<uuid:pk>/revoke/",
+  "view": "IssuedTranscriptRevokeView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/transcripts/verify/<str:code>/",
+  "view": "TranscriptVerifyView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "AllowAny"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/broadsheet/",
+  "view": "BroadsheetView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrTeacher"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/report-cards/regenerate/",
+  "view": "RegenerateReportCardsView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/report-cards/",
+  "view": "ReportCardPDFView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrTeacherOrParent"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/components/",
+  "view": "AssessmentComponentViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/components/",
+  "view": "AssessmentComponentViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/components/clone-scheme/",
+  "view": "AssessmentComponentViewSet",
+  "method": "POST",
+  "action": "clone_scheme",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/components/set-scheme/",
+  "view": "AssessmentComponentViewSet",
+  "method": "POST",
+  "action": "set_scheme",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/components/<pk>/",
+  "view": "AssessmentComponentViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/components/<pk>/",
+  "view": "AssessmentComponentViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/components/<pk>/",
+  "view": "AssessmentComponentViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/components/<pk>/",
+  "view": "AssessmentComponentViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/scores/",
+  "view": "ScoreViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsAssignedTeacherOrAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/scores/",
+  "view": "ScoreViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsAssignedTeacherOrAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/scores/bulk-upsert/",
+  "view": "ScoreViewSet",
+  "method": "POST",
+  "action": "bulk_upsert",
+  "permissions": [
+   "IsAssignedTeacherOrAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/scores/<pk>/",
+  "view": "ScoreViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsAssignedTeacherOrAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/scores/<pk>/",
+  "view": "ScoreViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsAssignedTeacherOrAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/scores/<pk>/",
+  "view": "ScoreViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsAssignedTeacherOrAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/scores/<pk>/",
+  "view": "ScoreViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsAssignedTeacherOrAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/audit-logs/",
+  "view": "AuditLogViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/audit-logs/<pk>/",
+  "view": "AuditLogViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/assessment/",
+  "view": "APIRootView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAuthenticated"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/attendance/summaries/student/",
+  "view": "StudentTermAttendanceSummaryView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrTeacherOrParent"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/attendance/parents/daily/",
+  "view": "ParentStudentDailyAttendanceView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsParent"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/attendance/admin/overview/",
+  "view": "AdminAttendanceOverviewView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/attendance/register/",
+  "view": "ClassAttendanceRegisterView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrTeacher"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/attendance/daily/",
+  "view": "DailyAttendanceViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsAssignedClassTeacherOrAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/attendance/daily/bulk-upsert/",
+  "view": "DailyAttendanceViewSet",
+  "method": "POST",
+  "action": "bulk_upsert",
+  "permissions": [
+   "IsAssignedClassTeacherOrAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/attendance/daily/<pk>/",
+  "view": "DailyAttendanceViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsAssignedClassTeacherOrAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/attendance/audit-logs/",
+  "view": "AttendanceAuditLogViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/attendance/audit-logs/<pk>/",
+  "view": "AttendanceAuditLogViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/attendance/",
+  "view": "APIRootView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAuthenticated"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/exports/invoices/",
+  "view": "InvoiceExportView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/exports/payments/",
+  "view": "PaymentExportView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/exports/owed/",
+  "view": "FeesOwedExportView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/defaulters/",
+  "view": "DefaultersView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/fee-structures/unbilled/",
+  "view": "UnbilledFeesView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/adjustments/",
+  "view": "FeeAdjustmentListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/adjustments/",
+  "view": "FeeAdjustmentListView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/students/",
+  "view": "FinanceStudentSearchView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/adjustments/<uuid:pk>/approve/",
+  "view": "FeeAdjustmentApproveView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/adjustments/<uuid:pk>/reject/",
+  "view": "FeeAdjustmentRejectView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/adjustments/<uuid:pk>/remove/",
+  "view": "FeeAdjustmentRemoveView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/reports/collections/",
+  "view": "CollectionsReportView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/dashboard/arrears/",
+  "view": "ArrearsView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/students/<uuid:pk>/fees/",
+  "view": "StudentFeeHistoryView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payments/<uuid:pk>/send-receipt/",
+  "view": "SendReceiptView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payments/<uuid:pk>/reversal-request/",
+  "view": "PaymentReversalRequestView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payments/<uuid:pk>/reversal-request/",
+  "view": "PaymentReversalRequestView",
+  "method": "DELETE",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/reversal-requests/",
+  "view": "ReversalRequestListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/reversal-requests/<uuid:pk>/approve/",
+  "view": "ReversalRequestApproveView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/reversal-requests/<uuid:pk>/decline/",
+  "view": "ReversalRequestDeclineView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/overpayments/",
+  "view": "OverpaidInvoiceListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/invoices/<uuid:pk>/overpayment/",
+  "view": "InvoiceOverpaymentView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/invoices/<uuid:pk>/overpayment/credit/",
+  "view": "OverpaymentCreditView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/invoices/<uuid:pk>/overpayment/refund/",
+  "view": "OverpaymentRefundView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/invoices/<uuid:pk>/cancel/",
+  "view": "InvoiceCancelView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/invoices/<uuid:pk>/lines/",
+  "view": "InvoiceLineAddView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/invoices/<uuid:pk>/lines/<uuid:line_id>/remove/",
+  "view": "InvoiceLineRemoveView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/defaulters/remind/",
+  "view": "DefaulterRemindView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payment-account/",
+  "view": "SchoolPaymentAccountView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payment-account/",
+  "view": "SchoolPaymentAccountView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payment-account/lookup/",
+  "view": "PaymentAccountLookupView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/banks/",
+  "view": "SettlementBankListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payment-account/change-request/",
+  "view": "PaymentAccountChangeRequestView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payment-account/change-request/",
+  "view": "PaymentAccountChangeRequestView",
+  "method": "DELETE",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/invoices/generate/",
+  "view": "InvoiceGenerateView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/invoices/<uuid:pk>/",
+  "view": "StaffInvoiceDetailView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/invoices/",
+  "view": "StaffInvoiceListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/my-invoices/",
+  "view": "MyInvoicesView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsParent"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payments/initialize/",
+  "view": "InitializePaymentView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsParent"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payments/verify/",
+  "view": "VerifyPaymentView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsParent"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payments/manual/",
+  "view": "RecordManualPaymentView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payments/<uuid:pk>/check-gateway/",
+  "view": "CheckGatewayPaymentView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payments/<uuid:pk>/receipt/",
+  "view": "StaffPaymentReceiptView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/my-payments/<uuid:pk>/check/",
+  "view": "MyPaymentCheckView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsParent"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/my-payments/<uuid:pk>/receipt/",
+  "view": "MyPaymentReceiptView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsParent"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payments/<uuid:pk>/reverse/",
+  "view": "ReversePaymentView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/audit-logs/",
+  "view": "FinanceAuditLogListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payments/<uuid:pk>/",
+  "view": "StaffPaymentDetailView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/payments/",
+  "view": "StaffPaymentListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/dashboard/collections/",
+  "view": "CollectionDashboardView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/fee-structures/",
+  "view": "FeeStructureViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/fee-structures/",
+  "view": "FeeStructureViewSet",
+  "method": "POST",
+  "action": "create",
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/fee-structures/<pk>/",
+  "view": "FeeStructureViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/fee-structures/<pk>/",
+  "view": "FeeStructureViewSet",
+  "method": "PUT",
+  "action": "update",
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/fee-structures/<pk>/",
+  "view": "FeeStructureViewSet",
+  "method": "PATCH",
+  "action": "partial_update",
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/fee-structures/<pk>/",
+  "view": "FeeStructureViewSet",
+  "method": "DELETE",
+  "action": "destroy",
+  "permissions": [
+   "IsAdminOrBursar"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/finance/",
+  "view": "APIRootView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAuthenticated"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/announcements/",
+  "view": "AnnouncementListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/announcements/",
+  "view": "AnnouncementListView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/announcements/<uuid:pk>/",
+  "view": "AnnouncementDetailView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/my-announcements/",
+  "view": "MyAnnouncementsView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsParent"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/parent-invites/",
+  "view": "ParentInviteListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/parent-invites/summary/",
+  "view": "ParentInviteSummaryView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/parent-invites/preview/",
+  "view": "ParentInvitePreviewView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/parent-invites/send/",
+  "view": "ParentInviteSendView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/parent-invites/slips.pdf",
+  "view": "ParentInviteSlipsView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/parent-invites/<uuid:batch>/resend/",
+  "view": "ParentInviteResendView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/notifications/",
+  "view": "NotificationLogViewSet",
+  "method": "GET",
+  "action": "list",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/notifications/stuck/",
+  "view": "NotificationLogViewSet",
+  "method": "GET",
+  "action": "stuck",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/notifications/<pk>/",
+  "view": "NotificationLogViewSet",
+  "method": "GET",
+  "action": "retrieve",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/notifications/<pk>/resend/",
+  "view": "NotificationLogViewSet",
+  "method": "POST",
+  "action": "resend",
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/communications/",
+  "view": "APIRootView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsAuthenticated"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/platform/payment-accounts/",
+  "view": "PlatformPaymentAccountListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsPlatformAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/platform/payment-accounts/<str:schema_name>/approve/",
+  "view": "PlatformPaymentAccountApproveView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsPlatformAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/platform/payment-accounts/<str:schema_name>/reject/",
+  "view": "PlatformPaymentAccountRejectView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsPlatformAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/platform/payment-accounts/<str:schema_name>/release/",
+  "view": "PlatformPaymentAccountReleaseView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsPlatformAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/platform/revenue/",
+  "view": "PlatformRevenueOverviewView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsPlatformAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/platform/tenants/",
+  "view": "PlatformTenantListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsPlatformAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/platform/tenants/",
+  "view": "PlatformTenantListView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsPlatformAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/platform/tenants/<uuid:pk>/",
+  "view": "PlatformTenantDetailView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsPlatformAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/platform/tenants/<uuid:pk>/",
+  "view": "PlatformTenantDetailView",
+  "method": "PATCH",
+  "action": null,
+  "permissions": [
+   "IsPlatformAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/platform/tenants/<uuid:pk>/admin-invites/",
+  "view": "PlatformTenantAdminInviteView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsPlatformAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/platform/tenants/<uuid:pk>/change-address/",
+  "view": "PlatformTenantChangeAddressView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsPlatformAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/platform/tenants/<uuid:pk>/delete/",
+  "view": "PlatformTenantDeleteView",
+  "method": "POST",
+  "action": null,
+  "permissions": [
+   "IsPlatformAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/platform/webhooks/",
+  "view": "PlatformWebhookLogListView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsPlatformAdmin"
+  ],
+  "pre2fa": false
+ },
+ {
+  "path": "/api/audit/activity/",
+  "view": "ActivityFeedView",
+  "method": "GET",
+  "action": null,
+  "permissions": [
+   "IsSchoolAdmin"
+  ],
+  "pre2fa": false
+ }
+]

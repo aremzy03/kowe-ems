@@ -25,6 +25,15 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 `communications` is no longer an empty app.
 
 
+## Bank account changes no longer stop online payment (2026-12-14)
+
+A school's current settlement account keeps taking payments until its replacement is approved. Before, releasing it for a change deleted it and turned online payment off.
+
+- The steps are the same: the school requests a change, the platform team confirms and releases, the school submits new details, the platform team approves. **Release** now sets `change_released_at` and leaves the account active. **Approve** removes the old account and activates the new one in one transaction.
+- A school can have one active and one pending account (migration `finance/0015`). `GET /api/finance/payment-account/` returns the active one as `account` and the pending one as `replacement`. Platform rows gain `change_released_at` and `replaces`.
+- **Reject** removes only the replacement; the school can submit again. **Withdraw** also drops a replacement awaiting approval.
+- A checkout started before the swap can still settle to the old account. Its webhook routing is kept.
+
 ## Sign-in limits that fit a school (2026-12-14)
 
 Staging tests: a staff room on one connection got 5 sign-in requests a minute between them, and a 2FA sign-in uses two.

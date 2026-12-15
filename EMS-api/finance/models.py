@@ -9,8 +9,9 @@ class SchoolPaymentAccount(models.Model):
     """
     The school's verified settlement account for online fee collection.
 
-    One row per gateway per school (tenant schema). A row is only created
-    after BOTH Paystack calls succeed server-side:
+    At most one live row and one pending row per gateway per school (tenant
+    schema): while a replacement waits for approval, the old account keeps
+    taking payments. A row is only created after BOTH Paystack calls succeed server-side:
 
       1. GET /bank/resolve  — confirms the account exists and returns the
          bank-registered account_name (fraud/typo guardrail; the stored
@@ -78,7 +79,7 @@ class SchoolPaymentAccount(models.Model):
     )
     approved_at = models.DateTimeField(null=True, blank=True)
     # A school admin asked the platform team to change bank details. The
-    # account keeps working until the platform releases it for new details.
+    # account keeps working until its replacement is approved.
     change_requested_at = models.DateTimeField(null=True, blank=True)
     change_requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -88,17 +89,27 @@ class SchoolPaymentAccount(models.Model):
         blank=True,
     )
     change_request_note = models.TextField(blank=True, default='')
+    # The platform team confirmed the request: the school may submit new
+    # details. Set on the old (still active) account.
+    change_released_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['-created_at']
         constraints = [
-            # One settlement account per gateway per school. Changing bank
-            # details goes through a change request the platform team
-            # releases; the school then submits new details.
+            # One live account per gateway, plus at most one waiting for
+            # approval. Changing bank details goes through a change request
+            # the platform team releases; the school then submits new
+            # details, which replace the live account on approval.
             models.UniqueConstraint(
                 fields=['gateway'],
-                name='uniq_payment_account_per_gateway',
+                condition=models.Q(is_active=True),
+                name='uniq_active_payment_account',
+            ),
+            models.UniqueConstraint(
+                fields=['gateway'],
+                condition=models.Q(is_active=False),
+                name='uniq_pending_payment_account',
             ),
         ]
 

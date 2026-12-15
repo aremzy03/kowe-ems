@@ -213,7 +213,7 @@ Fixed on branch `security/audit-fixes` (2026-11-30). Regression tests for each f
 | ID | Fix |
 |----|-----|
 | C-1 | Parent signup only emails a signed, school-bound confirmation link; the account is created at `parents/signup/confirm/`. Invite accept for an existing account requires its current password. The audit PoC is now a test that fails to log in as the attacker. |
-| C-2 | Onboarding is school-admin only with a fresh TOTP code. The account is stored inactive until a platform admin approves it (API or `manage.py approve_payment_account`); the webhook map is written on approval. School admins are emailed on submit, approve and reject. The tenant row is locked during onboarding so two submits cannot both create subaccounts. |
+| C-2 | Onboarding is school-admin only with a fresh TOTP code. The account is stored inactive until a platform admin approves it (API or `manage.py approve_payment_account`); the webhook map is written on approval. School admins are emailed on submit, approve and reject. The tenant row is locked during onboarding so two submits cannot both create subaccounts. Since 2026-12-14 a replacement goes through the same approval while the old account stays active. |
 | H-1 | `production.py` forces `REQUIRE_ADMIN_2FA=True`. Platform admins use the same pre-2FA flow and `IsPlatformAdmin` checks a confirmed device. |
 | H-2 | Throttles read the client IP from `X-Forwarded-For` only through `NUM_PROXIES` trusted hops (DRF's default trusted the whole header even with `NUM_PROXIES` unset). Production uses Redis for counters. Per-email lockout after `LOGIN_MAX_FAILURES` (10 in 15 min). |
 | H-3 | Signup never checks a password and returns the same 202 for every email; signup, confirm and invite accept use the auth throttle. |

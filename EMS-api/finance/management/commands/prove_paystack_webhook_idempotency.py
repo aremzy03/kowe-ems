@@ -169,7 +169,7 @@ class Command(BaseCommand):
             if not subaccount:
                 from finance.models import SchoolPaymentAccount
 
-                account = SchoolPaymentAccount.objects.first()
+                account = SchoolPaymentAccount.objects.order_by('-is_active').first()
                 if account is None:
                     raise CommandError('No SchoolPaymentAccount in this tenant.')
                 subaccount = account.subaccount_code

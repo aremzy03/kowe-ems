@@ -4,6 +4,11 @@ Status snapshot as of **2026-11-06** (evening: staff directory, guardians/linkin
 
 Apps: `apps/tenant` (`http://{slug}.localhost:3000`) and `apps/platform` (`http://platform.localhost:3001`). API host is `http://localhost:8000`. School calls send `X-Tenant-Slug`. The platform app omits it. Contract: `docs/API_MAPPING.md`, `docs/INTEGRATION.md`.
 
+## Bank account changes no longer stop online payment (2026-12-14)
+
+- **`/admin/payment-account`:** once the platform team releases a change, the form for the new account shows under the current one, which keeps taking payments until the new one is approved. "Keep the current account" cancels a replacement awaiting approval.
+- **Platform `/bank-accounts`:** a pending replacement shows the account it replaces, on the card and in the approve dialog. Released accounts show "Being replaced".
+
 ## Fixes from staging E2E tests (2026-12-14)
 
 - **Manual payment works for bursars again.** Its student search called the admin-only students API, so a bursar got no matches and could only record a payment from an invoice's "Record" link. `StudentSearchField` now takes `source="finance"`, which uses `/api/finance/students/` (admin and bursar).

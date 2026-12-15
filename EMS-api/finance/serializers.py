@@ -52,6 +52,7 @@ class SchoolPaymentAccountSerializer(serializers.ModelSerializer):
             'change_requested_at',
             'change_request_note',
             'change_requested_by_name',
+            'change_released_at',
             'created_at',
         ]
         read_only_fields = fields

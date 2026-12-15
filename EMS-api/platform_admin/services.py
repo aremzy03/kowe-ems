@@ -397,7 +397,8 @@ def tenant_detail(tenant):
                             'expires_at': invite.expires_at,
                         }
                     )
-            account = SchoolPaymentAccount.objects.first()
+            # The one taking payments, if a replacement is also waiting.
+            account = SchoolPaymentAccount.objects.order_by('-is_active').first()
             if account is not None:
                 data['payment_account'] = {
                     'bank_name': account.bank_name,

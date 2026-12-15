@@ -139,9 +139,9 @@ No `/me` endpoint for MVP — role comes from login/2FA JSON (and optional clien
 |---|---|---|---|
 | `/bursar` | GET | `/api/finance/dashboard/collections/?term=` | Dashboard |
 | `/bursar/fee-structures` | CRUD | `/api/finance/fee-structures/` | ViewSet |
-| `/bursar/payment-account` | GET/PUT/PATCH | `/api/finance/payment-account/` | Bank / Paystack subaccount |
+| `/bursar/payment-account` | GET/PUT/PATCH | `/api/finance/payment-account/` | Bank / Paystack subaccount. `account` takes payments; `replacement` is new details awaiting approval, or null |
 | `/admin/payment-account` (form) | GET | `/api/finance/banks/` | Admin. `{results: [{code, name}]}` sorted by name: Paystack's NGN banks, active only, cached 24 h. 502 if Paystack is down |
-| | POST | `/api/finance/payment-account/lookup/` `{bank_code, account_number}` | Admin. Returns `{account_name, account_number, bank_code, bank_name}`; saves nothing. 10-digit number; 400 `account_number` when the bank can't find it; 409 once the school has an account; throttled (`BANK_RESOLVE_THROTTLE_RATE`, default 30/hour per admin). The form then POSTs `/payment-account/` with `account_name` so the server re-checks the name |
+| | POST | `/api/finance/payment-account/lookup/` `{bank_code, account_number}` | Admin. Returns `{account_name, account_number, bank_code, bank_name}`; saves nothing. 10-digit number; 400 `account_number` when the bank can't find it; 409 once the school has an account, unless it was released for a change; throttled (`BANK_RESOLVE_THROTTLE_RATE`, default 30/hour per admin). The form then POSTs `/payment-account/` with `account_name` so the server re-checks the name |
 | `/bursar/invoices` | — | — | **Gap:** no bursar invoice list endpoint; parent-only `my-invoices/`. UI may show generate result / empty until API adds list |
 | `/bursar/invoices/generate` | POST | `/api/finance/invoices/generate/` | Generate for class/term |
 | `/bursar/payments` | GET | `/api/finance/dashboard/collections/?term=` | Recent activity via dashboard if exposed |
@@ -184,7 +184,8 @@ No `/me` endpoint for MVP — role comes from login/2FA JSON (and optional clien
 | `/tenants/[id]` (Danger zone) | POST | `/api/platform/tenants/{id}/change-address/` `{new_slug, confirm_slug, password, totp_code?, keep_old_address}` | platform — `confirm_slug` must equal the current address; password (+ TOTP when the operator has a device) re-verified; wrong passwords count toward lockout. Old address kept as an alias by default; school admins emailed. Auth throttle |
 | `/tenants/[id]` (Danger zone) | POST | `/api/platform/tenants/{id}/delete/` `{confirm_slug, password, totp_code?}` | platform — only for an **inactive** school with **no online payment records**; same re-verification; drops the schema. Auth throttle |
 | `/bank-accounts` | GET | `/api/platform/payment-accounts/?status=pending_approval\|approved&change_requested=true\|false&page=` | platform — paged school settlement accounts across schools. The shell also polls `pending_approval` for the nav badge (reads `count`) |
-| `/bank-accounts` | POST | `/api/platform/payment-accounts/{schema}/approve/` | platform — turns on online payments for that school |
+| `/bank-accounts` | POST | `/api/platform/payment-accounts/{schema}/approve/` | platform — turns on online payments for that school, or swaps in the replacement (`replaces` on the pending row) |
+| `/bank-accounts` | POST | `/api/platform/payment-accounts/{schema}/release/` | platform — lets a school that asked for a change submit new details; the current account stays active. 409 if not requested or already released |
 | `/bank-accounts` | POST | `/api/platform/payment-accounts/{schema}/reject/` `{reason}` | platform — removes the pending account; school admins are emailed the reason |
 | `/webhooks` | GET | `/api/platform/webhooks/?page=` | platform — every `WebhookLog` row, newest first, paged (the 100-row cap is gone). Truncated error and payload preview. No replay |
 | `/account` | POST | `/api/auth/password/change/` | platform — signs out every session |
