@@ -31,13 +31,16 @@ function termLabel(term: Term) {
 function ReportCardButton({ row, term }: { row: RemarkRosterRow; term: string }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  if (!row.has_summary) {
+    return <span className="text-xs text-ink/70">No report card until results are calculated</span>;
+  }
   return (
     <Button
       type="button"
       size="sm"
       variant="ghost"
-      disabled={busy || !row.has_summary}
-      title={row.has_summary ? "Download this student's report card as it stands now" : "Results not calculated yet"}
+      disabled={busy}
+      title="Download this student's report card as it stands now"
       onClick={async () => {
         setBusy(true);
         setFailed(false);

@@ -14,18 +14,27 @@ import { Modal } from "@/components/ui/client";
  *   unsaved, and otherwise asks first. Use it before an in-page switch that
  *   would throw the work away (another class, date or term).
  * - `<UnsavedChangesPrompt />`, mounted once in the shell, draws that question
- *   and also catches clicks on in-app links. Closing or reloading the tab gets
- *   the browser's own "Leave site?" prompt.
+ *   and also catches clicks on in-app links and the browser's Back button.
+ *   Closing or reloading the tab gets the browser's own "Leave site?" prompt.
+ *
+ * Back works by keeping a spare copy of the current page on top of the
+ * history while work is unsaved: Back lands on the real entry (same page),
+ * and the prompt either puts the copy back or goes back once more.
  */
 
 const unsaved = new Map<string, string>();
 let ask: ((what: string, proceed: () => void) => void) | null = null;
+const listeners = new Set<() => void>();
+const changed = () => listeners.forEach((fn) => fn());
+/** Set by the Discard answer so clearing the guard leaves history alone. */
+let discarding = false;
 
 export function useUnsavedChanges(dirty: boolean, what: string) {
   const id = useId();
   useEffect(() => {
     if (!dirty) return;
     unsaved.set(id, what);
+    changed();
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
@@ -33,6 +42,7 @@ export function useUnsavedChanges(dirty: boolean, what: string) {
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => {
       unsaved.delete(id);
+      changed();
       window.removeEventListener("beforeunload", onBeforeUnload);
     };
   }, [id, dirty, what]);
@@ -78,11 +88,64 @@ export function UnsavedChangesPrompt() {
       ask?.(unsaved.values().next().value ?? "changes", () => router.push(href));
     };
     document.addEventListener("click", onClick, true);
+
+    // Back button. `spare` is true while our copy of the page is on top.
+    let spare = false;
+    let swallow = 0;
+    let passThrough = false;
+    const pushSpare = () => {
+      window.history.pushState({ ...window.history.state, koweSpare: true }, "", window.location.href);
+      spare = true;
+    };
+    const sync = () => {
+      if (unsaved.size > 0 && !spare) pushSpare();
+      else if (unsaved.size === 0 && spare) {
+        spare = false;
+        if (discarding) return; // a navigation is on its way; the copy is harmless
+        if (window.history.state?.koweSpare) {
+          swallow += 1;
+          window.history.back();
+        }
+      }
+    };
+    listeners.add(sync);
+    sync();
+    // Capture on window runs before Next's own popstate listener, so the
+    // router never sees a Back we are holding.
+    const onPopState = (event: PopStateEvent) => {
+      if (passThrough) {
+        passThrough = false;
+        return;
+      }
+      if (swallow > 0) {
+        swallow -= 1;
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (!spare) return;
+      // Back took the copy off; we are on the real entry for this page.
+      spare = false;
+      event.stopImmediatePropagation();
+      if (unsaved.size === 0) return;
+      ask?.(unsaved.values().next().value ?? "changes", () => {
+        passThrough = true;
+        window.history.back();
+      });
+    };
+    window.addEventListener("popstate", onPopState, true);
+
     return () => {
       ask = null;
       document.removeEventListener("click", onClick, true);
+      window.removeEventListener("popstate", onPopState, true);
+      listeners.delete(sync);
     };
   }, [router]);
+
+  // "Keep editing" after Back: put the spare copy back on top.
+  useEffect(() => {
+    if (pending === null && unsaved.size > 0) changed();
+  }, [pending]);
 
   const close = () => setPending(null);
 
@@ -103,7 +166,10 @@ export function UnsavedChangesPrompt() {
               const proceed = pending?.proceed;
               // Drop the guard first: the page that held the work is about
               // to unmount, and the next page must not inherit it.
+              discarding = true;
               unsaved.clear();
+              changed();
+              discarding = false;
               close();
               proceed?.();
             }}

@@ -182,6 +182,12 @@ function MonthHistory({ assignment, term, lastDay }: { assignment: ClassTeacherA
     return { row, byDate, absent, late, marked };
   });
   const flagged = rows.filter((r) => r.absent >= 3 || r.late >= 3).length;
+  const remarks = rows.flatMap(({ row, byDate }) =>
+    dates.flatMap((d) => {
+      const cell = byDate.get(d);
+      return cell?.remarks ? [{ student: row.student.name, date: d, status: cell.status ?? "not marked", remarks: cell.remarks }] : [];
+    }),
+  );
 
   return (
     <Card>
@@ -250,7 +256,11 @@ function MonthHistory({ assignment, term, lastDay }: { assignment: ClassTeacherA
                     return (
                       <TD
                         key={d}
-                        className={`px-1 text-center font-mono text-xs ${look?.className ?? "text-ink/30"}`}
+                        className={cn(
+                          "px-1 text-center font-mono text-xs",
+                          look?.className ?? "text-ink/30",
+                          cell?.remarks && "underline decoration-dotted underline-offset-2",
+                        )}
                         title={`${prettyDate(d)}: ${cell?.status ?? "not marked"}${cell?.remarks ? ` (${cell.remarks})` : ""}`}
                       >
                         {look?.letter ?? "·"}
@@ -263,7 +273,25 @@ function MonthHistory({ assignment, term, lastDay }: { assignment: ClassTeacherA
           </Table>
           <p className="px-4 py-3 text-xs text-ink/70">
             P present · A absent · L late · E excused · dot not marked. Weekends and closed days are left out.
+            {remarks.length > 0 ? " A dotted underline marks a day with a remark; they are listed below." : ""}
           </p>
+          {remarks.length > 0 ? (
+            <div className="border-t border-rule px-4 py-3">
+              <h3 className="mb-1.5 text-sm font-semibold">Remarks this month</h3>
+              <ul className="space-y-1 text-sm">
+                {remarks.map((r) => (
+                  <li key={`${r.student}:${r.date}`}>
+                    <span className="font-medium">{r.student}</span>
+                    <span className="text-ink/70">
+                      {" "}
+                      · {prettyDate(r.date)} · {r.status}
+                    </span>
+                    : {r.remarks}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </CardBody>
       )}
     </Card>

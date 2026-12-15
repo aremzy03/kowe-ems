@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge, Button } from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { confirmDiscard } from "@/lib/unsaved-changes";
 import {
   STAFF_NAV,
   STAFF_NAV_COLLAPSIBLE,
@@ -157,7 +158,7 @@ export function StaffSidebar({ onNavigate, className }: StaffSidebarProps) {
   }
 
   function handleLogout() {
-    void logout();
+    confirmDiscard(() => void logout());
   }
 
   return (

@@ -98,7 +98,7 @@ export default function TeacherClassPage() {
                                     {g.phone_number ? (
                                       <a
                                         href={`tel:${g.phone_number.replace(/\s+/g, "")}`}
-                                        className="font-medium underline underline-offset-2 font-mono"
+                                        className="-my-2.5 inline-flex min-h-11 items-center font-mono font-medium underline underline-offset-2 sm:my-0 sm:min-h-0"
                                         aria-label={`Call ${g.name} on ${g.phone_number}`}
                                       >
                                         {g.phone_number}
