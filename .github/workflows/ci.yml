@@ -78,4 +78,21 @@ jobs:
       - run: npm run lint
       - run: npm run build:tenant
       - run: npm run build:platform
-      - run: npm run build:marketing
+      # next/font downloads Google Fonts while compiling. A response
+      # without a unicode-range throws "Cannot read properties of null
+      # (reading '1')" and fails the build. Tenant and platform already
+      # fetched the same four fonts in this job, so the marketing request
+      # is the one that gets a bad response. Retry that step only.
+      - name: Build marketing
+        run: |
+          for attempt in 1 2 3; do
+            if npm run build:marketing; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "marketing build failed (attempt ${attempt}); retrying"
+            rm -rf apps/marketing/.next
+            sleep $((attempt * 5))
+          done
