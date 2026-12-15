@@ -156,7 +156,7 @@ class MyProgressView(APIView):
             assignments_for_teacher(request.user)
             .filter(term=term)
             .select_related('subject', 'class_level', 'arm')
-            .order_by('class_level__name', 'arm__name', 'subject__name')
+            .order_by('class_level__order', 'class_level__name', 'arm__name', 'subject__name')
         ):
             student_ids = _active_student_ids(a.class_level_id, a.arm_id, term.pk)
             progress = subject_progress(
@@ -184,7 +184,7 @@ class MyProgressView(APIView):
         for ct in (
             class_teacher_assignments_for_teacher(request.user)
             .filter(term=term)
-            .order_by('class_level__name', 'arm__name')
+            .order_by('class_level__order', 'class_level__name', 'arm__name')
         ):
             student_ids = _active_student_ids(ct.class_level_id, ct.arm_id, term.pk)
             summaries = TermResultSummary.objects.filter(

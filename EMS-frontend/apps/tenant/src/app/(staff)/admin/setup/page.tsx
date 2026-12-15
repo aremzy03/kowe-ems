@@ -3,8 +3,21 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, EmptyState, PageHeader, type BadgeVariant } from "@/components/ui";
-import { SCHOOL_SETUP_KEY, SETUP_SEEN_KEY, useSchoolSetup } from "@/components/setup/use-school-setup";
+import {
+  Badge,
+  Button,
+  PageHeader,
+  SectionError,
+  SectionLoading,
+  buttonClass,
+  type BadgeVariant,
+} from "@/components/ui";
+import {
+  SCHOOL_SETUP_KEY,
+  SETUP_SEEN_KEY,
+  SETUP_SEGMENT,
+  useSchoolSetup,
+} from "@/components/setup/use-school-setup";
 import {
   schoolSetupApi,
   type SchoolSetup,
@@ -22,15 +35,6 @@ const STATE: Record<SetupStepState, { label: string; variant: BadgeVariant }> = 
   not_started: { label: "Not started", variant: "default" },
   waiting: { label: "Waiting", variant: "warning" },
   skipped: { label: "Skipped", variant: "default" },
-};
-
-/** Fill for each segment of the progress strip. */
-const SEGMENT: Record<SetupStepState, string> = {
-  done: "bg-success",
-  in_progress: "bg-accent-1/45",
-  waiting: "bg-warning",
-  skipped: "bg-kraft",
-  not_started: "bg-paper-field",
 };
 
 function actionLabel(step: SetupStep) {
@@ -56,12 +60,13 @@ function StepNumber({ step, index, current }: { step: SetupStep; index: number; 
   return (
     <span
       className={cn(
-        "flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-nb-sm)] border text-lg font-bold",
+        "flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-nb-sm)] border font-heading text-lg font-bold",
         done && "border-ink bg-success text-paper-card",
         !done && current && "border-ink bg-accent-1 text-paper-card shadow-nb-sm",
-        !done && !current && "border-ink/40 bg-paper-field text-ink/70",
+        !done && !current && !step.locked && "border-ink/40 bg-paper-field text-ink/75",
+        step.locked && "border-dashed border-ink/50 bg-transparent text-ink/75",
       )}
-      style={{ fontFamily: "var(--font-heading)" }}
+     
     >
       {done ? <CheckIcon /> : index + 1}
       <span className="sr-only">{done ? `Step ${index + 1}, done` : ""}</span>
@@ -74,7 +79,7 @@ function Progress({ setup }: { setup: SchoolSetup }) {
   return (
     <div className="space-y-2">
       <p className="text-sm">
-        <b className="text-base" style={{ fontFamily: "var(--font-heading)" }}>
+        <b className="font-heading text-base">
           {setup.done} of {setup.total} done
         </b>
         {skipped ? <span className="text-ink/70"> · {skipped} skipped</span> : null}
@@ -84,7 +89,7 @@ function Progress({ setup }: { setup: SchoolSetup }) {
           <li
             key={s.key}
             title={`${s.title}: ${STATE[s.state].label}`}
-            className={cn("h-3 flex-1 rounded-[3px] border border-ink", SEGMENT[s.state])}
+            className={cn("h-3 flex-1 rounded-[3px] border border-ink", SETUP_SEGMENT[s.state])}
           />
         ))}
       </ol>
@@ -111,7 +116,6 @@ function StepRow({
       className={cn(
         "grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 rounded-[var(--radius-nb)] p-4 sm:grid-cols-[auto_1fr_auto] sm:gap-x-5 sm:p-5",
         current ? "border-2 border-ink bg-paper-card shadow-nb" : "border border-transparent",
-        step.locked && "opacity-60",
       )}
       aria-current={current ? "step" : undefined}
     >
@@ -119,12 +123,16 @@ function StepRow({
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h2
-            className={cn("font-bold tracking-tight", current ? "text-xl" : "text-lg")}
-            style={{ fontFamily: "var(--font-heading)" }}
+            className={cn(
+              "font-heading font-bold tracking-tight",
+              current ? "text-xl" : "text-lg",
+              step.locked && "text-ink/75",
+            )}
+           
           >
             {step.title}
           </h2>
-          {step.locked ? null : <Badge variant={variant}>{label}</Badge>}
+          {step.locked ? <Badge>Locked</Badge> : <Badge variant={variant}>{label}</Badge>}
         </div>
         <p className={cn("max-w-[65ch]", current ? "text-ink" : "text-ink/75")}>{step.summary}</p>
       </div>
@@ -150,7 +158,7 @@ function StepRow({
               type="button"
               onClick={() => onSkip(step)}
               disabled={skipping}
-              className="text-sm text-ink/75 underline underline-offset-4 hover:text-ink disabled:opacity-50"
+              className="-my-2 inline-flex min-h-11 items-center text-sm text-ink/75 underline underline-offset-4 hover:text-ink disabled:opacity-50"
             >
               {step.state === "skipped" ? "Undo skip" : "Skip for now"}
             </button>
@@ -192,17 +200,15 @@ export default function SchoolSetupPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-8">
+      <title>{`Setup · ${schoolName} · Kowe`}</title>
       <PageHeader
         title={`Set up ${schoolName}`}
         description="Work through these in order. You can leave and come back; each step updates as you go."
       />
 
-      {setup.isLoading ? <p className="text-ink/70">Loading the checklist…</p> : null}
-      {setup.error ? (
-        <EmptyState
-          headline="Couldn't load the checklist"
-          body={formatApiError(setup.error, "Try again in a moment.")}
-        />
+      {setup.isLoading ? <SectionLoading label="Loading the checklist…" className="min-h-96" /> : null}
+      {setup.error && !data ? (
+        <SectionError what="the setup checklist" error={setup.error} onRetry={() => void setup.refetch()} />
       ) : null}
 
       {data ? (
@@ -210,7 +216,7 @@ export default function SchoolSetupPage() {
           {finished ? (
             <div className="flex flex-col gap-3 rounded-[var(--radius-nb)] border-2 border-ink bg-wash-success p-5 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-lg font-bold" style={{ fontFamily: "var(--font-heading)" }}>
+                <p className="text-lg font-bold">
                   Setup is finished
                 </p>
                 <p className="text-sm text-ink/80">
@@ -224,8 +230,8 @@ export default function SchoolSetupPage() {
                 </p>
               </div>
               <div className="flex shrink-0 gap-2">
-                <Link href="/admin">
-                  <Button size="sm">Go to dashboard</Button>
+                <Link href="/admin" className={buttonClass({ size: "sm" })}>
+                  Go to dashboard
                 </Link>
                 <Button size="sm" variant="ghost" onClick={() => reopen.mutate()} disabled={reopen.isPending}>
                   Reopen checklist

@@ -62,7 +62,7 @@ class MyFormClassView(APIView):
         assignments = (
             class_teacher_assignments_for_teacher(request.user)
             .filter(term=term)
-            .order_by('class_level__name', 'arm__name')
+            .order_by('class_level__order', 'class_level__name', 'arm__name')
         )
         links = Prefetch(
             'student__guardian_links',

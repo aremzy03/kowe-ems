@@ -107,23 +107,21 @@ export function KpiCard({
       <CardBody className="space-y-1 py-4">
         <p
           className="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-ink/75"
-          style={{ fontFamily: "var(--font-mono)" }}
         >
           {label}
         </p>
         <p
           className={cn(
+            "font-heading",
             "text-2xl font-bold tracking-tight tabular-nums md:text-[1.75rem]",
             valueToneClass[tone],
           )}
-          style={{ fontFamily: "var(--font-heading)" }}
         >
           {value}
         </p>
         {delta ? (
           <p
-            className="text-sm text-ink/75"
-            style={{ fontFamily: "var(--font-mono)" }}
+            className="font-mono text-sm text-ink/75"
           >
             {delta}
           </p>

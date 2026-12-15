@@ -146,6 +146,24 @@ class ClassLevelViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
         created = bool(result['created_levels'] or result['created_arms'])
         return Response(result, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
+    @action(detail=False, methods=['post'], url_path='reorder')
+    def reorder(self, request):
+        """
+        POST /api/academics/class-levels/reorder/ {ids: [every class level id, in order]}
+
+        Sets the order classes are listed in and move up through at rollover.
+        """
+        from academics.class_order import reorder
+
+        ids = request.data.get('ids')
+        if not isinstance(ids, list):
+            return Response({'ids': 'Send every class id, in order.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            levels = reorder(ids)
+        except ValueError as exc:
+            return Response({'ids': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(ClassLevelSerializer(levels, many=True).data)
+
 
 class ArmViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
     """
@@ -154,6 +172,32 @@ class ArmViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
 
     queryset = Arm.objects.select_related('class_level').all()
     serializer_class = ArmSerializer
+
+    @action(detail=False, methods=['post'], url_path='bulk')
+    def bulk(self, request):
+        """
+        POST /api/academics/arms/bulk/ {class_levels: [id], name: "C"}
+
+        Gives each class an arm with this name, skipping classes that have it.
+        """
+        from academics.bulk_setup import add_arm_to_levels
+
+        name = str(request.data.get('name') or '').strip()
+        ids = request.data.get('class_levels')
+        errors = {}
+        if not name or len(name) > 20:
+            errors['name'] = 'Type the arm name, for example C.'
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, str) and _is_uuid(i) for i in ids):
+            errors['class_levels'] = 'Choose at least one class.'
+        if errors:
+            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+        if ClassLevel.objects.filter(pk__in=ids).count() != len(set(ids)):
+            return Response(
+                {'class_levels': 'One of those classes no longer exists. Refresh and try again.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        result = add_arm_to_levels(ids, name)
+        return Response(result, status=status.HTTP_201_CREATED if result['created'] else status.HTTP_200_OK)
 
     def get_permissions(self):
         if self.action in ('list', 'retrieve'):
@@ -173,6 +217,34 @@ class SubjectViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
         if self.action in ('list', 'retrieve'):
             return [IsAdminOrTeacherOrBursar()]
         return [IsSchoolAdmin()]
+
+    @action(detail=False, methods=['post'], url_path='bulk')
+    def bulk(self, request):
+        """
+        POST /api/academics/subjects/bulk/ {subjects: [{code, name}]}
+
+        Adds the subjects that are missing: standard subjects or a pasted list.
+        Safe to run twice; a code already used by another subject is reported.
+        """
+        from academics.bulk_setup import MAX_ROWS, add_subjects
+
+        rows = request.data.get('subjects')
+        if not isinstance(rows, list) or not rows:
+            return Response({'subjects': 'Send at least one subject.'}, status=status.HTTP_400_BAD_REQUEST)
+        if len(rows) > MAX_ROWS:
+            return Response({'subjects': f'Send at most {MAX_ROWS} subjects at a time.'}, status=status.HTTP_400_BAD_REQUEST)
+        problems = []
+        for index, row in enumerate(rows, start=1):
+            code = str((row or {}).get('code') or '').strip() if isinstance(row, dict) else ''
+            name = str((row or {}).get('name') or '').strip() if isinstance(row, dict) else ''
+            if not code or not name:
+                problems.append(f'Row {index} needs a code and a name.')
+            elif len(code) > 20 or len(name) > 100:
+                problems.append(f'Row {index}: codes are at most 20 characters and names 100.')
+        if problems:
+            return Response({'subjects': ' '.join(problems[:5])}, status=status.HTTP_400_BAD_REQUEST)
+        result = add_subjects(rows)
+        return Response(result, status=status.HTTP_201_CREATED if result['created'] else status.HTTP_200_OK)
 
 
 def _is_uuid(value):

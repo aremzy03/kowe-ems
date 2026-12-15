@@ -611,7 +611,7 @@ def remark_roster(*, request, term: Term) -> list[dict[str, Any]]:
         raise PermissionDenied('Only admins and form teachers write remarks.')
 
     enrollments = enrollments.order_by(
-        'class_level__name', 'arm__name', 'student__last_name', 'student__first_name',
+        'class_level__order', 'class_level__name', 'arm__name', 'student__last_name', 'student__first_name',
     )
     summaries = {
         s.student_id: s

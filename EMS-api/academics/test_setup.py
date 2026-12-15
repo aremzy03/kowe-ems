@@ -53,6 +53,18 @@ class SchoolSetupTests(FinanceInvoicingTestCase):
         profile.phone = '08030000000'
         profile.save()
 
+    def _finish_school_year(self):
+        """The fixture has one term, an arm-less JSS2 and no subjects."""
+        from academics.models import Arm, Subject, Term
+
+        for name, start, end in (
+            (Term.Name.SECOND, date(2027, 1, 4), date(2027, 4, 1)),
+            (Term.Name.THIRD, date(2027, 4, 19), date(2027, 7, 23)),
+        ):
+            Term.objects.create(session=self.session, name=name, start_date=start, end_date=end)
+        Arm.objects.create(class_level=self.other_class_level, name='A')
+        Subject.objects.create(name='English', code='ENG')
+
     def _link_all_parents(self):
         from academics.models import Guardian, StudentGuardianLink
 
@@ -90,7 +102,30 @@ class SchoolSetupTests(FinanceInvoicingTestCase):
         Term.objects.update(is_active=False)
         self.assertEqual(self._steps()['school_year']['state'], 'in_progress')
 
+    def test_school_year_names_missing_terms_classes_and_subjects(self):
+        step = self._steps()['school_year']
+        self.assertEqual(step['title'], 'School year, classes and subjects')
+        self.assertEqual(step['state'], 'in_progress')
+        self.assertEqual(
+            [(g['label'], g['items']) for g in step['gaps']],
+            [('Still to add', ['2nd term', '3rd term', 'subjects']), ('Classes with no arm', ['JSS2'])],
+        )
+        self._finish_school_year()
+        step = self._steps()['school_year']
+        self.assertEqual(step['state'], 'done')
+        self.assertEqual(step['gaps'], [])
+
+    def test_school_year_wants_classes(self):
+        from academics.models import ClassLevel, Enrollment
+
+        Enrollment.objects.all().delete()
+        self._finish_school_year()
+        ClassLevel.objects.all().delete()
+        gaps = self._steps()['school_year']['gaps']
+        self.assertEqual(gaps, [{'label': 'Still to add', 'items': ['classes'], 'more': 0}])
+
     def test_fixture_school_states(self):
+        self._finish_school_year()
         steps = self._steps()
         self.assertEqual(steps['school_year']['state'], 'done')
         self.assertEqual(steps['students']['state'], 'done')
@@ -117,6 +152,45 @@ class SchoolSetupTests(FinanceInvoicingTestCase):
         self.assertEqual(step['href'], '/admin/enrollment')
         self.assertEqual(step['counts']['unplaced'], 1)
 
+    def test_unplaced_students_are_named_in_the_gap(self):
+        from academics.models import Student
+
+        new = Student.objects.create(
+            first_name='New', last_name='Pupil', date_of_birth=date(2014, 1, 1),
+            gender='female', admission_number='ADM-NEW', admission_date=date(2026, 9, 1),
+        )
+        gaps = self._steps()['students']['gaps']
+        self.assertEqual(gaps, [{
+            'label': 'Not in a class yet', 'items': ['New Pupil'], 'more': 0, 'ids': [str(new.pk)],
+        }])
+
+    def test_staff_and_profile_gaps_name_what_is_missing(self):
+        steps = self._steps()
+        self.assertEqual(
+            [(g['label'], g['items']) for g in steps['staff']['gaps']],
+            [('No form teacher', ['JSS1 A']), ('No subject teachers', ['JSS1 A'])],
+        )
+        self.assertEqual(steps['profile']['gaps'][0]['label'], 'Still missing')
+        self._fill_profile()
+        self._assign_teachers()
+        steps = self._steps()
+        self.assertEqual(steps['profile']['gaps'], [])
+        self.assertEqual(steps['staff']['gaps'], [])
+
+    def test_parents_cannot_be_done_while_students_wait_for_a_class(self):
+        from academics.models import Student
+
+        self._link_all_parents()
+        self.assertEqual(self._steps()['parents']['state'], 'done')
+        Student.objects.create(
+            first_name='New', last_name='Pupil', date_of_birth=date(2014, 1, 1),
+            gender='female', admission_number='ADM-NEW', admission_date=date(2026, 9, 1),
+        )
+        step = self._steps()['parents']
+        self.assertEqual(step['state'], 'in_progress')
+        self.assertEqual(step['counts']['unplaced'], 1)
+        self.assertIn("1 student is not in a class yet, so their parents can't be invited.", step['summary'])
+
     def test_empty_school_points_to_the_imports(self):
         from academics.models import Student
         from memberships.models import SchoolMembership
@@ -131,6 +205,7 @@ class SchoolSetupTests(FinanceInvoicingTestCase):
         self.assertEqual(steps['parents']['state'], 'not_started')
 
     def test_each_step_reaches_done(self):
+        self._finish_school_year()
         self._fill_profile()
         self._assign_teachers()
         self._make_fees()
@@ -165,6 +240,7 @@ class SchoolSetupTests(FinanceInvoicingTestCase):
         self.assertEqual(self._steps()['profile']['state'], 'done')
 
     def test_finish_and_reopen(self):
+        self._finish_school_year()
         response = self._post('finish/')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('Staff and their classes', response.data['detail'])

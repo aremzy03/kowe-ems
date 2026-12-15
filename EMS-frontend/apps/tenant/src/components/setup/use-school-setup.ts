@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { schoolSetupApi } from "@/lib/api/academics";
+import { schoolSetupApi, type SchoolSetup, type SetupStepState } from "@/lib/api/academics";
 
 export const SCHOOL_SETUP_KEY = ["academics", "setup"] as const;
 
@@ -22,3 +22,18 @@ export function useSchoolSetup(enabled = true) {
     refetchOnMount: "always",
   });
 }
+
+/** The step the dashboard points to next, or undefined once setup is finished. */
+export function nextSetupStep(data: SchoolSetup | undefined) {
+  if (!data || data.completed_at) return undefined;
+  return data.steps.find((s) => !s.locked && s.state !== "done" && s.state !== "skipped");
+}
+
+/** Fill for each segment of a setup progress strip, the same everywhere it appears. */
+export const SETUP_SEGMENT: Record<SetupStepState, string> = {
+  done: "bg-success",
+  in_progress: "bg-accent-1/45",
+  waiting: "bg-warning",
+  skipped: "bg-kraft",
+  not_started: "bg-paper-field",
+};

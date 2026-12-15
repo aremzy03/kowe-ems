@@ -339,11 +339,6 @@ function InviteParentsInner() {
       <PageHeader
         title="Invite parents"
         description="Send each parent their child's linking code. When they sign up, their children are linked to their account."
-        actions={
-          <Link href="/admin/setup" className={cn(LINK, "text-sm")}>
-            Back to setup checklist
-          </Link>
-        }
       />
 
       {summary.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}

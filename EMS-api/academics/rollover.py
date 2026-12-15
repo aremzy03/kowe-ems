@@ -68,22 +68,15 @@ def _validate_terms(source, target):
     return same_session
 
 
-def _natural_key(name):
-    """'SS10' sorts after 'SS9'; 'JSS3' before 'SS1'."""
-    import re
-
-    parts = re.split(r'(\d+)', name.strip().lower())
-    return [int(p) if p.isdigit() else p for p in parts]
-
-
 def suggested_next_class():
     """
-    {class_level_id: next class_level_id or None} in natural name order.
+    {class_level_id: next class_level_id or None} in the school's class order.
 
-    JSS1 → JSS2 → JSS3 → SS1 → SS2 → SS3 → graduate. Only a suggestion:
-    the admin confirms or changes it before anything runs.
+    Nursery 1 → … → Primary 6 → JSS1 → … → SS3 → graduate, as set on the
+    academics page (``ClassLevel.order``). Only a suggestion: the admin
+    confirms or changes it before anything runs.
     """
-    ordered = sorted(ClassLevel.objects.all(), key=lambda c: _natural_key(c.name))
+    ordered = list(ClassLevel.objects.order_by('order', 'name'))
     return {
         str(c.pk): (str(ordered[i + 1].pk) if i + 1 < len(ordered) else None)
         for i, c in enumerate(ordered)
@@ -149,7 +142,7 @@ def plan_rollover(
     source_enrollments = list(
         Enrollment.objects.filter(term=source_term, status=Enrollment.Status.ACTIVE)
         .select_related('student', 'class_level', 'arm')
-        .order_by('class_level__name', 'arm__name', 'student__last_name', 'student__first_name')
+        .order_by('class_level__order', 'class_level__name', 'arm__name', 'student__last_name', 'student__first_name')
     )
     source_class_ids = sorted({e.class_level_id for e in source_enrollments}, key=str)
     # A preview fills unmapped classes with a suggestion; a run needs the

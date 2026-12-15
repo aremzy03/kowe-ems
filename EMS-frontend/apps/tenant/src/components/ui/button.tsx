@@ -34,6 +34,23 @@ const sizeClasses: Record<ButtonSize, string> = {
   lg: "px-6 py-3 text-lg",
 };
 
+/**
+ * Button styling for an element that isn't a <button>, such as a Next <Link>.
+ * A link must not wrap a Button: that nests two controls and adds a tab stop.
+ */
+export function buttonClass({
+  variant = "primary",
+  size = "md",
+  className,
+}: { variant?: ButtonVariant; size?: ButtonSize; className?: string } = {}) {
+  return cn(
+    "nb-interactive inline-flex items-center justify-center gap-2 rounded-[var(--radius-nb)] border-2 font-heading font-semibold",
+    variantClasses[variant],
+    sizeClasses[size],
+    className,
+  );
+}
+
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   (
     {
@@ -51,14 +68,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         disabled={disabled}
-        className={cn(
-          "nb-interactive inline-flex items-center justify-center gap-2 rounded-[var(--radius-nb)] border-2 font-semibold",
-          "disabled:pointer-events-none disabled:opacity-50",
-          variantClasses[variant],
-          sizeClasses[size],
-          className,
-        )}
-        style={{ fontFamily: "var(--font-heading)" }}
+        className={buttonClass({
+          variant,
+          size,
+          className: cn("disabled:pointer-events-none disabled:opacity-50", className),
+        })}
         {...props}
       />
     );

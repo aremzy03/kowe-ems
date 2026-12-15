@@ -5,6 +5,8 @@ import {
   EmptyState,
   KpiCard,
   Money,
+  SectionError,
+  SectionLoading,
   Table,
   TBody,
   TD,
@@ -62,7 +64,11 @@ export type CollectionsDashboardProps = {
   compact?: boolean;
   /** Coral margin on the class ledger. One sheet per view. */
   ledger?: boolean;
+  onRetry?: () => void;
 };
+
+const MONEY_KPI = "col-span-2 lg:col-span-2 2xl:col-span-1";
+const COUNT_KPI = "col-span-1 lg:col-span-3 2xl:col-span-1";
 
 function moneyNumber(value?: string | number): number {
   const n = Number(value ?? 0);
@@ -78,7 +84,10 @@ function countPhrase(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-/** Outstanding-fee fact, or null when nothing is unpaid. */
+/**
+ * Outstanding-fee fact, or null when nothing is unpaid. Where the debt sits
+ * when several classes owe, since the cards already give the total.
+ */
 export function collectionsPencilNote(
   data?: CollectionsDashboardData | null,
 ): string | null {
@@ -86,6 +95,15 @@ export function collectionsPencilNote(
   const unpaid = data.unpaid_count ?? 0;
   const outstanding = moneyNumber(data.outstanding_total);
   if (outstanding <= 0 && unpaid <= 0) return null;
+  const owing = (data.by_class ?? []).filter((row) => moneyNumber(row.outstanding_total) > 0);
+  if (outstanding > 0 && owing.length > 1) {
+    const top = owing.reduce((a, b) =>
+      moneyNumber(b.outstanding_total) > moneyNumber(a.outstanding_total) ? b : a,
+    );
+    const owed = moneyNumber(top.outstanding_total);
+    const share = Math.round((owed / outstanding) * 100);
+    return `${share}% of what's still owed sits with ${top.class_level_name ?? "one class"} (${formatNaira(owed)}).`;
+  }
   if (outstanding > 0 && unpaid > 0) {
     return `${formatNaira(outstanding)} is still outstanding on ${countPhrase(unpaid, "unpaid invoice", "unpaid invoices")}.`;
   }
@@ -101,17 +119,14 @@ export function CollectionsDashboard({
   error,
   compact = false,
   ledger = false,
+  onRetry,
 }: CollectionsDashboardProps) {
   if (isLoading) {
-    return <p className="text-sm text-ink/70">Loading collections…</p>;
+    return <SectionLoading label="Loading collections…" />;
   }
 
   if (error) {
-    return (
-      <p className="text-sm text-danger">
-        {error instanceof Error ? error.message : "Failed to load collections"}
-      </p>
-    );
+    return <SectionError what="collections" error={error} onRetry={onRetry} />;
   }
 
   if (!data) {
@@ -134,37 +149,40 @@ export function CollectionsDashboard({
       {termLabel ? (
         <p className="text-sm text-ink/65">
           Term{" "}
-          <span style={{ fontFamily: "var(--font-mono)" }}>{termLabel}</span>
+          <span className="font-mono">{termLabel}</span>
         </p>
       ) : null}
 
-      {/* Phone: money figures full width, rate and invoice count side by side. */}
+      {/* Below lg: money figures full width, rate and invoice count side by side. */}
+      {/* lg: three money cards over two halves, so no row is left with a hole. */}
       {/* Five across only on wide screens; narrower cards clip large naira totals. */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6 2xl:grid-cols-5">
         <KpiCard
-          className="col-span-2 sm:col-span-1"
+          className={MONEY_KPI}
           label="Invoiced"
           value={formatNaira(moneyNumber(data.invoiced_total))}
         />
         <KpiCard
-          className="col-span-2 sm:col-span-1"
+          className={MONEY_KPI}
           label="Collected"
           value={formatNaira(moneyNumber(data.collected_total))}
           tone="green"
         />
         <KpiCard
-          className="col-span-2 sm:col-span-1"
+          className={MONEY_KPI}
           label="Outstanding"
           value={formatNaira(moneyNumber(data.outstanding_total))}
           tone="coral"
         />
         <KpiCard
+          className={COUNT_KPI}
           label="Collection rate"
           value={rateLabel(data.collection_rate)}
           rate={moneyNumber(data.collection_rate)}
           rateTone="green"
         />
         <KpiCard
+          className={COUNT_KPI}
           label="Invoices"
           value={String(data.invoice_count ?? 0)}
           delta={`Paid ${data.paid_count ?? 0} · Partial ${data.partially_paid_count ?? 0} · Unpaid ${data.unpaid_count ?? 0}`}
@@ -186,10 +204,10 @@ export function CollectionsDashboard({
                 className="rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card p-4"
               >
                 <div className="flex items-baseline justify-between gap-3">
-                  <p className="font-semibold" style={{ fontFamily: "var(--font-heading)" }}>
+                  <p className="font-heading font-semibold">
                     {row.class_level_name ?? "Unassigned"}
                   </p>
-                  <p className="text-sm text-ink/75" style={{ fontFamily: "var(--font-mono)" }}>
+                  <p className="font-mono text-sm text-ink/75">
                     {rateLabel(row.collection_rate)} · {countPhrase(row.invoice_count ?? 0, "invoice", "invoices")}
                   </p>
                 </div>
@@ -221,11 +239,11 @@ export function CollectionsDashboard({
             <THead>
               <TR>
                 <TH>Class</TH>
-                <TH>Invoiced</TH>
-                <TH>Collected</TH>
-                <TH>Outstanding</TH>
-                <TH>Rate</TH>
-                <TH>Invoices</TH>
+                <TH className="text-right">Invoiced</TH>
+                <TH className="text-right">Collected</TH>
+                <TH className="text-right">Outstanding</TH>
+                <TH className="text-right">Rate</TH>
+                <TH className="text-right">Invoices</TH>
               </TR>
             </THead>
             <TBody>
@@ -241,19 +259,19 @@ export function CollectionsDashboard({
                     <TD className="font-medium">
                       {row.class_level_name ?? "Unassigned"}
                     </TD>
-                    <TD>
+                    <TD className="text-right">
                       <Money amount={moneyNumber(row.invoiced_total)} />
                     </TD>
-                    <TD>
+                    <TD className="text-right">
                       <Money amount={moneyNumber(row.collected_total)} />
                     </TD>
-                    <TD>
+                    <TD className="text-right">
                       <Money amount={moneyNumber(row.outstanding_total)} />
                     </TD>
-                    <TD style={{ fontFamily: "var(--font-mono)" }}>
+                    <TD className="font-mono text-right tabular-nums">
                       {rateLabel(row.collection_rate)}
                     </TD>
-                    <TD style={{ fontFamily: "var(--font-mono)" }}>
+                    <TD className="font-mono text-right tabular-nums">
                       {row.invoice_count ?? 0}
                     </TD>
                   </TR>

@@ -58,16 +58,14 @@ export function EmptyState({
     <Card raised className={cn("mx-auto max-w-lg", className)}>
       <CardBody className="space-y-4 p-8 text-center">
         <h2
-          className="text-2xl font-bold"
-          style={{ fontFamily: "var(--font-heading)" }}
+          className="font-heading text-2xl font-bold"
         >
           {headline}
         </h2>
         <p className="text-ink/80">{body}</p>
         {asideText ? (
           <p
-            className="text-sm text-accent-2"
-            style={{ fontFamily: "var(--font-accent)" }}
+            className="font-accent text-sm text-accent-2-ink"
           >
             {asideText}
           </p>

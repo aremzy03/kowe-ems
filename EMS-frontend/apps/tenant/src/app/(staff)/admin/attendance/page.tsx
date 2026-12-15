@@ -51,6 +51,7 @@ export default function AdminAttendancePage() {
             data={overview.data}
             isLoading={terms.isLoading || overview.isLoading}
             error={overview.error}
+            onRetry={() => void overview.refetch()}
           />
         </>
       )}

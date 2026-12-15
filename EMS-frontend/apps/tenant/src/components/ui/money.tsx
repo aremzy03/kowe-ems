@@ -10,8 +10,7 @@ export type MoneyProps = HTMLAttributes<HTMLSpanElement> & {
 export function Money({ amount, className, ...props }: MoneyProps) {
   return (
     <span
-      className={cn("tabular-nums", className)}
-      style={{ fontFamily: "var(--font-mono)" }}
+      className={cn("font-mono tabular-nums", className)}
       {...props}
     >
       {formatNaira(amount)}
