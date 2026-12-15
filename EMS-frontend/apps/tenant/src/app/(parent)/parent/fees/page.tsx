@@ -59,7 +59,7 @@ function PaymentRows({
                   {STATUS_LABEL[payment.status] ?? payment.status}
                 </span>{" "}
                 · {methodLabel(payment)}
-                <span className="block text-xs text-ink/60">{formatDateTime(when)}</span>
+                <span className="block text-xs text-ink/70">{formatDateTime(when)}</span>
               </span>
               <span className="flex items-center gap-2" style={{ fontFamily: "var(--font-mono)" }}>
                 <Money amount={Number(payment.amount ?? 0)} />

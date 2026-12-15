@@ -288,9 +288,9 @@ export default function RolloverPage() {
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                       <p className="min-w-[10rem] font-semibold">
                         {c.from_class_name}{" "}
-                        <span className="text-sm font-normal text-ink/65">({c.students} students)</span>
+                        <span className="text-sm font-normal text-ink/70">({c.students} students)</span>
                       </p>
-                      <span className="hidden text-ink/50 sm:inline">→</span>
+                      <span className="hidden text-ink/70 sm:inline">→</span>
                       <SearchPicker
                         id={`rollover-dest-${c.from_class}`}
                         ariaLabel={`Destination for ${c.from_class_name}`}
@@ -316,7 +316,7 @@ export default function RolloverPage() {
                         placeholder="Type a class, e.g. JSS1"
                       />
                       {suggested[c.from_class] && !touched[c.from_class] ? (
-                        <span className="text-xs text-ink/60">suggested — check</span>
+                        <span className="text-xs text-ink/70">suggested — check</span>
                       ) : null}
                     </div>
                     {needsArm.map((a) => (
@@ -324,7 +324,7 @@ export default function RolloverPage() {
                         <span className="min-w-[10rem] text-danger">
                           Arm {a.from_arm_name} ({a.students}) has no match
                         </span>
-                        <span className="hidden text-ink/50 sm:inline">→</span>
+                        <span className="hidden text-ink/70 sm:inline">→</span>
                         <Select
                           aria-label={`Arm for ${c.from_class_name} ${a.from_arm_name}`}
                           className="sm:max-w-xs"
@@ -384,12 +384,12 @@ export default function RolloverPage() {
                       <li key={s.student} className="flex flex-col gap-2 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0">
                           <p className="font-medium">{s.name}</p>
-                          <p className="text-xs text-ink/65">
+                          <p className="text-xs text-ink/70">
                             <span style={{ fontFamily: "var(--font-mono)" }}>{s.admission_number}</span> ·{" "}
                             {s.from_class_name} {s.from_arm_name}
                             {s.to_class_name ? ` → ${s.to_class_name} ${s.to_arm_name ?? "?"}` : ""}
                           </p>
-                          {s.detail ? <p className="text-xs text-ink/65">{s.detail}</p> : null}
+                          {s.detail ? <p className="text-xs text-ink/70">{s.detail}</p> : null}
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
                           <Badge variant={badge.variant}>{badge.label}</Badge>
@@ -450,13 +450,13 @@ export default function RolloverPage() {
                 <span>{label}</span>
               </label>
             ))}
-            <p className="text-xs text-ink/65">
+            <p className="text-xs text-ink/70">
               Teachers and schemes stay with the class, not the students: the JSS1 maths teacher
               stays JSS1 maths. Anything already set in the new term is kept. Fees are not copied.
             </p>
             {plan.copies_skipped.subject_assignments_inactive_teacher ||
             plan.copies_skipped.form_teachers_inactive_teacher ? (
-              <p className="text-xs text-ink/65">
+              <p className="text-xs text-ink/70">
                 Assignments of deactivated teachers are not copied.
               </p>
             ) : null}
@@ -484,7 +484,7 @@ export default function RolloverPage() {
                 ] as const
               ).map(([label, value]) => (
                 <div key={label} className="rounded-[var(--radius-nb-sm)] border border-ink/25 p-2">
-                  <p className="text-xs text-ink/65">{label}</p>
+                  <p className="text-xs text-ink/70">{label}</p>
                   <p className="text-lg font-bold" style={{ fontFamily: "var(--font-mono)" }}>{value}</p>
                 </div>
               ))}
@@ -500,7 +500,7 @@ export default function RolloverPage() {
               <Button onClick={() => setConfirmOpen(true)} disabled={!canRun}>
                 {isPromotion ? "Run promotion" : "Run rollover"}
               </Button>
-              {preview.isFetching ? <span className="text-sm text-ink/65">Updating preview…</span> : null}
+              {preview.isFetching ? <span className="text-sm text-ink/70">Updating preview…</span> : null}
             </div>
           </CardBody>
         </Card>

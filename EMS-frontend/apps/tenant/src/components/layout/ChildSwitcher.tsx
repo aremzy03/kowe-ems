@@ -9,13 +9,13 @@ export function ChildSwitcher({ className }: { className?: string }) {
 
   if (isLoading) {
     return (
-      <p className={cn("text-sm text-ink/60", className)}>Loading children…</p>
+      <p className={cn("text-sm text-ink/70", className)}>Loading children…</p>
     );
   }
 
   if (!children.length) {
     return (
-      <p className={cn("text-sm text-ink/60", className)}>
+      <p className={cn("text-sm text-ink/70", className)}>
         No linked students yet. Use Link student to redeem a code.
       </p>
     );
@@ -50,7 +50,7 @@ export function ChildSwitcher({ className }: { className?: string }) {
               {child.name}
             </span>
             <span
-              className="mt-0.5 block text-xs text-ink/65"
+              className="mt-0.5 block text-xs text-ink/70"
               style={{ fontFamily: "var(--font-mono)" }}
             >
               {childSubtitle(child) || "—"}

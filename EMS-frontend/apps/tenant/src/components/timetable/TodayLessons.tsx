@@ -23,7 +23,7 @@ function List({ rows, href, empty }: { rows: Row[]; href: string; empty: string 
           <ol className="divide-y divide-ink/15">
             {rows.map((r) => (
               <li key={r.key} className="flex items-baseline gap-3 py-1.5 text-sm">
-                <span className="w-24 shrink-0 text-xs text-ink/65" style={{ fontFamily: "var(--font-mono)" }}>
+                <span className="w-24 shrink-0 text-xs text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
                   {r.start}–{r.end}
                 </span>
                 <span className="font-semibold">{r.title}</span>

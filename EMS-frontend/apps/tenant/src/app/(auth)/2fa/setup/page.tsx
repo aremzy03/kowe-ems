@@ -122,7 +122,7 @@ export default function TwoFaSetupPage() {
             />
           ) : (
             <div
-              className="flex h-44 w-44 items-center justify-center rounded-[var(--radius-nb)] border-[3.5px] border-ink bg-paper shadow-nb text-sm text-ink/60"
+              className="flex h-44 w-44 items-center justify-center rounded-[var(--radius-nb)] border-[3.5px] border-ink bg-paper shadow-nb text-sm text-ink/70"
               aria-label="QR loading"
             >
               {error ? "—" : "Loading QR…"}
@@ -141,7 +141,7 @@ export default function TwoFaSetupPage() {
             </p>
           ) : null}
           {configUrl ? (
-            <p className="break-all text-center text-xs text-ink/50">{configUrl}</p>
+            <p className="break-all text-center text-xs text-ink/70">{configUrl}</p>
           ) : null}
         </div>
 

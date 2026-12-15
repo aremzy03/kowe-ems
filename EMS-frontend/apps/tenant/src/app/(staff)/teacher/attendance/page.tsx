@@ -32,6 +32,9 @@ import {
   type RegisterStudent,
 } from "@/lib/api/attendance";
 import { formatApiError, partialBulkFailureMessage } from "@/lib/api/errors";
+import { cn } from "@/lib/cn";
+import { confirmDiscard, useUnsavedChanges } from "@/lib/unsaved-changes";
+import { useMediaQuery } from "@/lib/use-media-query";
 
 const STATUS_OPTIONS: { value: AttendanceStatus; label: string }[] = [
   { value: "present", label: "Present" },
@@ -42,11 +45,70 @@ const STATUS_OPTIONS: { value: AttendanceStatus; label: string }[] = [
 
 type RowMark = { status: AttendanceStatus | ""; remarks: string };
 
+/** Fill for the chosen status; the same washes the month view uses. */
+const STATUS_CHOSEN: Record<AttendanceStatus, string> = {
+  present: "bg-wash-success",
+  absent: "bg-wash-danger",
+  late: "bg-wash-warning",
+  excused: "bg-wash-info",
+};
+
+/**
+ * One tap per student instead of a dropdown (audit P1). Native radios, so
+ * arrow keys move between statuses and screen readers hear a radio group.
+ */
+function StatusChoice({
+  student,
+  value,
+  onChange,
+}: {
+  student: RegisterStudent;
+  value: AttendanceStatus | "";
+  onChange: (status: AttendanceStatus) => void;
+}) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="sr-only">{student.name}</legend>
+      <div className="grid grid-cols-4 gap-1.5">
+        {STATUS_OPTIONS.map((option) => {
+          const chosen = value === option.value;
+          return (
+            <label
+              key={option.value}
+              className={cn(
+                "flex min-h-11 cursor-pointer select-none items-center justify-center rounded-[var(--radius-nb-sm)] px-1.5 text-sm sm:min-h-9",
+                "has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-1",
+                chosen
+                  ? cn("border-2 border-ink font-semibold", STATUS_CHOSEN[option.value])
+                  : "border-[1.5px] border-rule bg-paper-field text-ink/80 hover:border-ink",
+              )}
+            >
+              <input
+                type="radio"
+                className="sr-only"
+                name={`status-${student.id}`}
+                value={option.value}
+                checked={chosen}
+                onChange={() => onChange(option.value)}
+              />
+              {option.label}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+function sameMark(a: RowMark | undefined, b: RowMark | undefined): boolean {
+  return (a?.status ?? "") === (b?.status ?? "") && (a?.remarks ?? "").trim() === (b?.remarks ?? "").trim();
+}
+
 /** Sticky first column so names stay put while the row scrolls (item 11h). */
 const STICKY = "sticky left-0 z-10 bg-paper-card";
 
 const STATUS_LETTER: Record<string, { letter: string; className: string }> = {
-  present: { letter: "P", className: "text-ink/55" },
+  present: { letter: "P", className: "text-ink/70" },
   absent: { letter: "A", className: "bg-wash-danger font-semibold text-danger" },
   late: { letter: "L", className: "bg-wash-warning font-semibold" },
   excused: { letter: "E", className: "bg-wash-info" },
@@ -200,7 +262,7 @@ function MonthHistory({ assignment, term, lastDay }: { assignment: ClassTeacherA
               ))}
             </TBody>
           </Table>
-          <p className="px-4 py-3 text-xs text-ink/60">
+          <p className="px-4 py-3 text-xs text-ink/70">
             P present · A absent · L late · E excused · dot not marked. Weekends and closed days are left out.
           </p>
         </CardBody>
@@ -259,6 +321,7 @@ function RegisterGrid({
   date: string;
 }) {
   const qc = useQueryClient();
+  const phone = useMediaQuery("(max-width: 639px)");
   const register = useQuery({
     queryKey: [
       "attendance",
@@ -281,6 +344,8 @@ function RegisterGrid({
 
   const students = studentsFromRegister(register.data);
   const [marks, setMarks] = useState<Record<string, RowMark>>({});
+  // What the server holds, to tell unsaved marks apart.
+  const [saved, setSaved] = useState<Record<string, RowMark>>({});
   const [error, setError] = useState<string | null>(null);
   const [toastOpen, setToastOpen] = useState(false);
   const seeded = useRef(false);
@@ -292,6 +357,7 @@ function RegisterGrid({
       next[student.id] = existingMark(register.data, student.id, date);
     }
     setMarks(next);
+    setSaved(next);
     seeded.current = true;
   }, [register.isSuccess, register.data, date]);
 
@@ -300,15 +366,27 @@ function RegisterGrid({
     [students, marks],
   );
 
+  // Only marked rows are sent, so a row with no status loses nothing.
+  const dirty = students.some((student) => {
+    const mark = marks[student.id];
+    return Boolean(mark?.status) && !sameMark(mark, saved[student.id]);
+  });
+  useUnsavedChanges(dirty, "register marks");
+
   const save = useMutation({
     mutationFn: (body: BulkAttendanceUpsertBody) => attendanceApi.bulkUpsert(body),
-    onSuccess: (data) => {
+    onSuccess: (data, body) => {
       void qc.invalidateQueries({ queryKey: ["attendance", "register"] });
       const partial = partialBulkFailureMessage(data);
       if (partial) {
         setError(partial);
         return;
       }
+      setSaved((current) => {
+        const next = { ...current };
+        for (const e of body.entries) next[e.student_id] = { status: e.status, remarks: e.remarks ?? "" };
+        return next;
+      });
       setError(null);
       setToastOpen(true);
     },
@@ -329,6 +407,20 @@ function RegisterGrid({
       }
       return next;
     });
+  }
+
+  function setStatus(studentId: string, status: AttendanceStatus) {
+    setMarks((current) => ({
+      ...current,
+      [studentId]: { status, remarks: current[studentId]?.remarks ?? "" },
+    }));
+  }
+
+  function setRemarks(studentId: string, remarks: string) {
+    setMarks((current) => ({
+      ...current,
+      [studentId]: { status: current[studentId]?.status ?? "", remarks },
+    }));
   }
 
   function submit() {
@@ -401,6 +493,31 @@ function RegisterGrid({
                   here are still stored.
                 </p>
               ) : null}
+              {phone ? (
+                <ul className="divide-y divide-rule">
+                  {students.map((student) => {
+                    const mark = marks[student.id] ?? { status: "", remarks: "" };
+                    return (
+                      <li key={student.id} className="space-y-2 px-4 py-3">
+                        <p className="flex flex-wrap items-baseline justify-between gap-x-3">
+                          <span className="font-medium">{student.name}</span>
+                          {student.admission_number ? (
+                            <span className="font-mono text-xs text-ink/70">{student.admission_number}</span>
+                          ) : null}
+                        </p>
+                        <StatusChoice student={student} value={mark.status} onChange={(status) => setStatus(student.id, status)} />
+                        <Input
+                          aria-label={`${student.name} remarks`}
+                          value={mark.remarks}
+                          placeholder="Remark (optional)"
+                          onChange={(event) => setRemarks(student.id, event.target.value)}
+                          className="py-1.5 text-sm"
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
               <Table bare>
                 <THead>
                   <TR>
@@ -417,54 +534,18 @@ function RegisterGrid({
                         <TD className={`${STICKY} min-w-40`}>
                           <span className="block">{student.name}</span>
                           {student.admission_number ? (
-                            <span
-                              className="block text-xs text-ink/60"
-                              style={{ fontFamily: "var(--font-mono)" }}
-                            >
-                              {student.admission_number}
-                            </span>
+                            <span className="block font-mono text-xs text-ink/70">{student.admission_number}</span>
                           ) : null}
                         </TD>
-                        <TD className="min-w-36">
-                          <Select
-                            aria-label={`${student.name} status`}
-                            value={mark.status}
-                            onChange={(event) => {
-                              const status = event.target.value as
-                                | AttendanceStatus
-                                | "";
-                              setMarks((current) => ({
-                                ...current,
-                                [student.id]: {
-                                  status,
-                                  remarks: current[student.id]?.remarks ?? "",
-                                },
-                              }));
-                            }}
-                            className="py-1.5 text-sm"
-                          >
-                            <option value="">—</option>
-                            {STATUS_OPTIONS.map((option) => (
-                              <option key={option.value} value={option.value}>
-                                {option.label}
-                              </option>
-                            ))}
-                          </Select>
+                        <TD className="min-w-80">
+                          <StatusChoice student={student} value={mark.status} onChange={(status) => setStatus(student.id, status)} />
                         </TD>
                         <TD className="min-w-40">
                           <Input
                             aria-label={`${student.name} remarks`}
                             value={mark.remarks}
                             placeholder="Optional"
-                            onChange={(event) =>
-                              setMarks((current) => ({
-                                ...current,
-                                [student.id]: {
-                                  status: current[student.id]?.status ?? "",
-                                  remarks: event.target.value,
-                                },
-                              }))
-                            }
+                            onChange={(event) => setRemarks(student.id, event.target.value)}
                             className="py-1.5 text-sm"
                           />
                         </TD>
@@ -473,9 +554,10 @@ function RegisterGrid({
                   })}
                 </TBody>
               </Table>
+              )}
             </CardBody>
           )}
-          <div className="flex flex-wrap items-center gap-3 border-t border-ink/15 px-5 py-4">
+          <div className="sticky bottom-0 z-20 flex flex-wrap items-center gap-3 border-t border-ink/15 bg-paper-card px-5 py-4">
             <Button type="submit" disabled={save.isPending || !ready || markedCount === 0}>
               {save.isPending ? "Saving…" : "Save register"}
             </Button>
@@ -489,8 +571,7 @@ function RegisterGrid({
               Mark unmarked present
             </Button>
             <p className="text-sm text-ink/70">
-              {markedCount} of {students.length} marked. Students left as — are
-              not changed.
+              {markedCount} of {students.length} marked. Unmarked students are left as they are.
             </p>
           </div>
           {error ? (
@@ -570,8 +651,11 @@ export default function TeacherAttendancePage() {
                   id="attendance-class"
                   value={selected.id}
                   onChange={(event) => {
-                    setClassId(event.target.value);
-                    setPicked("");
+                    const next = event.target.value;
+                    confirmDiscard(() => {
+                      setClassId(next);
+                      setPicked("");
+                    });
                   }}
                 >
                   {list.map((item) => (
@@ -590,7 +674,10 @@ export default function TeacherAttendancePage() {
                     value={date}
                     min={minDate || undefined}
                     max={maxDate}
-                    onChange={(event) => setPicked(clamp(event.target.value))}
+                    onChange={(event) => {
+                      const next = clamp(event.target.value);
+                      confirmDiscard(() => setPicked(next));
+                    }}
                   />
                 </div>
               ) : null}
@@ -602,7 +689,7 @@ export default function TeacherAttendancePage() {
               size="sm"
               variant={view === "day" ? "primary" : "ghost"}
               aria-pressed={view === "day"}
-              onClick={() => setView("day")}
+              onClick={() => confirmDiscard(() => setView("day"))}
             >
               Daily register
             </Button>
@@ -610,7 +697,7 @@ export default function TeacherAttendancePage() {
               size="sm"
               variant={view === "month" ? "primary" : "ghost"}
               aria-pressed={view === "month"}
-              onClick={() => setView("month")}
+              onClick={() => confirmDiscard(() => setView("month"))}
               disabled={notStarted || !term}
             >
               Month view

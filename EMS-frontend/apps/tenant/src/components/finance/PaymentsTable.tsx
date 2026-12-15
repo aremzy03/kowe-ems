@@ -196,7 +196,7 @@ export function PaymentsTable({
                     {payment.notes}
                   </span>
                 ) : (
-                  <span className="text-xs text-ink/60">No reference</span>
+                  <span className="text-xs text-ink/70">No reference</span>
                 )
               ) : (
                 <span style={{ fontFamily: "var(--font-mono)" }} className="text-xs">

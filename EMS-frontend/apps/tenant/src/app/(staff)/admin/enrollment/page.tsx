@@ -444,7 +444,7 @@ function AdminEnrollmentInner() {
                         </span>
                         {e.student_admission_number ? (
                           <span
-                            className="mt-0.5 block text-xs text-ink/65"
+                            className="mt-0.5 block text-xs text-ink/70"
                             style={{ fontFamily: "var(--font-mono)" }}
                           >
                             {e.student_admission_number}

@@ -11,7 +11,7 @@ function AnnouncementCard({ item, clamp }: { item: ParentAnnouncement; clamp?: b
   return (
     <Card>
       <CardBody className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2 text-sm text-ink/65">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-ink/70">
           <span>{formatDay(item.sent_at)}</span>
           {item.audience !== "school" ? <Badge>{`For ${item.audience_label}`}</Badge> : null}
         </div>

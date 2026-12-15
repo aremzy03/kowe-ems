@@ -60,7 +60,7 @@ export function AnalyticsPreferenceCard() {
             />
           </button>
         </div>
-        <p className="text-xs text-ink/65">{on ? "On" : "Off: nothing is recorded from this browser."}</p>
+        <p className="text-xs text-ink/70">{on ? "On" : "Off: nothing is recorded from this browser."}</p>
       </CardBody>
     </Card>
   );

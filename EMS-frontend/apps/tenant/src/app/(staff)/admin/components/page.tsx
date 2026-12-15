@@ -463,7 +463,7 @@ export default function AdminAssessmentSchemePage() {
               options={(assignments.data ?? []).map((a) => ({ id: a.id, label: assignmentLabel(a) }))}
               placeholder="Optional: type a class or subject"
             />
-            <p className="mt-1 text-xs text-ink/60">
+            <p className="mt-1 text-xs text-ink/70">
               Schemes are per subject, class level, and term — not per arm.
             </p>
           </div>

@@ -182,7 +182,7 @@ export default function StudentFeesPage() {
                         <TD>
                           {paymentMethod(p)}
                           {p.recorded_by_name ? (
-                            <span className="block text-xs text-ink/65">{p.recorded_by_name}</span>
+                            <span className="block text-xs text-ink/70">{p.recorded_by_name}</span>
                           ) : null}
                         </TD>
                         <TD className="text-right"><Money amount={n(p.amount)} /></TD>
@@ -215,7 +215,7 @@ export default function StudentFeesPage() {
                         <span className="font-medium">{g.name}</span> · {g.relationship}
                         {g.is_primary_contact ? " · primary contact" : ""}
                         {!g.has_account ? (
-                          <span className="block text-xs text-ink/65">No parent account yet</span>
+                          <span className="block text-xs text-ink/70">No parent account yet</span>
                         ) : null}
                       </span>
                       {g.phone_number ? (

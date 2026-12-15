@@ -100,7 +100,7 @@ function GuardianCell({ row }: { row: DefaulterRow }) {
             </a>
           ) : null}
           {!g.can_email ? (
-            <span className="ml-2 text-xs text-ink/55">no parent account</span>
+            <span className="ml-2 text-xs text-ink/70">no parent account</span>
           ) : null}
         </li>
       ))}
@@ -455,7 +455,7 @@ export function DefaultersPanel() {
                           {row.student_name}
                         </Link>
                         <div
-                          className="text-xs text-ink/60"
+                          className="text-xs text-ink/70"
                           style={{ fontFamily: "var(--font-mono)" }}
                         >
                           {row.admission_number}
@@ -467,7 +467,7 @@ export function DefaultersPanel() {
                           amount={Number(row.balance)}
                           className="font-semibold"
                         />
-                        <div className="text-xs text-ink/60">
+                        <div className="text-xs text-ink/70">
                           of {formatNaira(Number(row.invoice_total))}
                           {row.fee_names ? ` · ${row.fee_names}` : ""}
                         </div>
@@ -476,7 +476,7 @@ export function DefaultersPanel() {
                         {row.last_payment_at ? (
                           formatDay(row.last_payment_at)
                         ) : (
-                          <span className="text-ink/55">None yet</span>
+                          <span className="text-ink/70">None yet</span>
                         )}
                       </TD>
                       <TD>
@@ -488,14 +488,14 @@ export function DefaultersPanel() {
                             {formatDay(row.last_reminded_at)}
                             {row.reminder_available_at &&
                             new Date(row.reminder_available_at) > new Date() ? (
-                              <div className="text-xs text-ink/55">
+                              <div className="text-xs text-ink/70">
                                 again from{" "}
                                 {formatDay(row.reminder_available_at)}
                               </div>
                             ) : null}
                           </>
                         ) : (
-                          <span className="text-ink/55">Never</span>
+                          <span className="text-ink/70">Never</span>
                         )}
                       </TD>
                     </TR>
@@ -591,7 +591,7 @@ export function DefaultersPanel() {
           ) : null}
 
           <div className="rounded-[var(--radius-nb-sm)] border-[1.5px] border-dashed border-ink/40 bg-paper px-3 py-2 text-ink/80">
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink/60">
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink/70">
               What parents get
             </p>
             <p className="mt-1">

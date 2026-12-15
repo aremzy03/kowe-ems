@@ -179,7 +179,7 @@ export function ResolveOverpaymentModal({
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                 />
-                <p className="mt-1 text-xs text-ink/65">Up to {formatNaira(cap)}.</p>
+                <p className="mt-1 text-xs text-ink/70">Up to {formatNaira(cap)}.</p>
               </div>
               <div>
                 <Label htmlFor="resolve-reason">
@@ -194,7 +194,7 @@ export function ResolveOverpaymentModal({
                 />
               </div>
               {mode === "refund" && method === "paystack" ? (
-                <p className="text-xs text-ink/65">
+                <p className="text-xs text-ink/70">
                   Make the refund in the Paystack dashboard first; this only records it.
                 </p>
               ) : null}

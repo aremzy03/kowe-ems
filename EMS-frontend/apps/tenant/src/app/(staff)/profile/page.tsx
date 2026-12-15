@@ -81,7 +81,7 @@ export default function ProfilePage() {
                 />
               </div>
             </div>
-            <p className="text-xs text-ink/65">
+            <p className="text-xs text-ink/70">
               Your name is shared by every school you belong to on Kowe.
             </p>
             {error ? <p className="text-sm text-danger">{error}</p> : null}

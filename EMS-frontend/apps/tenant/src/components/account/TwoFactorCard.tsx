@@ -150,7 +150,7 @@ export function TwoFactorCard() {
               {s.enrolled ? "Set up again" : "Set up now"}
             </Button>
             {s.enrolled ? (
-              <p className="text-xs text-ink/65">
+              <p className="text-xs text-ink/70">
                 Use this when moving to a new phone. Lost your phone? Ask another admin to reset
                 your two-factor sign-in from the Staff page.
               </p>

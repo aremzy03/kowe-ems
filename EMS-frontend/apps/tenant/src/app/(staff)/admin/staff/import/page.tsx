@@ -43,13 +43,13 @@ function plural(n: number, one: string, many = `${one}s`) {
 
 /** "Form teacher of JSS1 A" then each subject and class. */
 function ClassesCell({ row }: { row: StaffImportRow }) {
-  if (!row.form_class && !row.subjects.length) return <span className="text-ink/50">—</span>;
+  if (!row.form_class && !row.subjects.length) return <span className="text-ink/70">—</span>;
   return (
     <ul className="space-y-0.5 text-sm">
       {row.form_class ? <li>Form teacher of {row.form_class}</li> : null}
       {row.subjects.map((s) => (
         <li key={`${s.subject}-${s.class_name}`}>
-          {s.subject} <span className="text-ink/65">in {s.class_name}</span>
+          {s.subject} <span className="text-ink/70">in {s.class_name}</span>
         </li>
       ))}
     </ul>
@@ -67,7 +67,7 @@ function NewSubjects({ subjects, done = false }: { subjects: StaffImportResult["
         {subjects.map((s) => (
           <li key={s.code}>
             {s.name}{" "}
-            <span className="text-xs text-ink/65" style={{ fontFamily: "var(--font-mono)" }}>
+            <span className="text-xs text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
               {s.code}
             </span>
           </li>
@@ -253,7 +253,7 @@ export default function StaffImportPage() {
                   setFile(e.target.files?.[0] ?? null);
                 }}
               />
-              <p className="mt-1 text-xs text-ink/65">Only the first sheet of an Excel file is read.</p>
+              <p className="mt-1 text-xs text-ink/70">Only the first sheet of an Excel file is read.</p>
             </div>
           ) : (
             <div className="space-y-2">
@@ -266,7 +266,7 @@ export default function StaffImportPage() {
                 onChange={(e) => setDraft(e.target.value)}
                 style={{ fontFamily: "var(--font-mono)" }}
               />
-              <p className="text-xs text-ink/65">Copy the cells from Excel or Google Sheets and paste them here.</p>
+              <p className="text-xs text-ink/70">Copy the cells from Excel or Google Sheets and paste them here.</p>
               <Button
                 size="sm"
                 variant="secondary"
@@ -315,7 +315,7 @@ export default function StaffImportPage() {
                 ] as const
               ).map(([label, value]) => (
                 <div key={label} className="rounded-[var(--radius-nb-sm)] border border-ink/25 p-2">
-                  <p className="text-xs text-ink/65">{label}</p>
+                  <p className="text-xs text-ink/70">{label}</p>
                   <p className="text-lg font-bold" style={{ fontFamily: "var(--font-mono)" }}>
                     {value}
                   </p>
@@ -340,7 +340,7 @@ export default function StaffImportPage() {
                       <TD style={{ fontFamily: "var(--font-mono)" }}>{r.row}</TD>
                       <TD>
                         <span className="block font-medium">{r.name || "—"}</span>
-                        <span className="block text-xs text-ink/65">{r.email || "No email"}</span>
+                        <span className="block text-xs text-ink/70">{r.email || "No email"}</span>
                       </TD>
                       <TD className="capitalize">{r.role || "—"}</TD>
                       <TD>
@@ -356,7 +356,7 @@ export default function StaffImportPage() {
                           </ul>
                         ) : null}
                         {r.warnings.map((w) => (
-                          <p key={w} className="mt-1 text-xs text-ink/65">
+                          <p key={w} className="mt-1 text-xs text-ink/70">
                             {w}
                           </p>
                         ))}

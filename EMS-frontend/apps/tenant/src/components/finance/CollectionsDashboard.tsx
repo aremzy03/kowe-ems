@@ -147,7 +147,7 @@ export function CollectionsDashboard({
   return (
     <div className="space-y-4">
       {termLabel ? (
-        <p className="text-sm text-ink/65">
+        <p className="text-sm text-ink/70">
           Term{" "}
           <span className="font-mono">{termLabel}</span>
         </p>
@@ -192,7 +192,7 @@ export function CollectionsDashboard({
       {/* Phone: one compact card per class instead of a six-column table. */}
       <ul className="space-y-2 sm:hidden" aria-label="Collections by class">
         {byClass.length === 0 ? (
-          <li className="rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card p-4 text-sm text-ink/65">
+          <li className="rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card p-4 text-sm text-ink/70">
             No invoices for this term yet.
           </li>
         ) : (
@@ -216,15 +216,15 @@ export function CollectionsDashboard({
                 </div>
                 <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
                   <div>
-                    <dt className="text-ink/65">Invoiced</dt>
+                    <dt className="text-ink/70">Invoiced</dt>
                     <dd className="mt-0.5 text-sm [overflow-wrap:anywhere]"><Money amount={moneyNumber(row.invoiced_total)} /></dd>
                   </div>
                   <div>
-                    <dt className="text-ink/65">Collected</dt>
+                    <dt className="text-ink/70">Collected</dt>
                     <dd className="mt-0.5 text-sm text-success-ink [overflow-wrap:anywhere]"><Money amount={moneyNumber(row.collected_total)} /></dd>
                   </div>
                   <div>
-                    <dt className="text-ink/65">Outstanding</dt>
+                    <dt className="text-ink/70">Outstanding</dt>
                     <dd className="mt-0.5 text-sm text-accent-2-ink [overflow-wrap:anywhere]"><Money amount={moneyNumber(row.outstanding_total)} /></dd>
                   </div>
                 </dl>
@@ -249,7 +249,7 @@ export function CollectionsDashboard({
             <TBody>
               {byClass.length === 0 ? (
                 <TR>
-                  <TD colSpan={6} className="text-sm text-ink/65">
+                  <TD colSpan={6} className="text-sm text-ink/70">
                     No invoices for this term yet.
                   </TD>
                 </TR>

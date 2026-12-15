@@ -36,7 +36,7 @@ export function TimetableGrid({
                 style={{ fontFamily: "var(--font-heading)" }}
               >
                 {d.name}
-                {today === d.n ? <span className="ml-1 text-xs font-normal text-ink/65">today</span> : null}
+                {today === d.n ? <span className="ml-1 text-xs font-normal text-ink/70">today</span> : null}
               </th>
             ))}
           </tr>
@@ -45,19 +45,19 @@ export function TimetableGrid({
           {grid.periods.map((p) =>
             p.kind === "break" ? (
               <tr key={p.id} className="bg-paper-tint/70">
-                <th scope="row" className="border-b border-ink/15 px-2 py-1 text-left text-xs font-normal text-ink/65">
+                <th scope="row" className="border-b border-ink/15 px-2 py-1 text-left text-xs font-normal text-ink/70">
                   <span className="font-semibold text-ink/80">{p.label}</span>
                   <span className="block" style={{ fontFamily: "var(--font-mono)" }}>
                     {p.start}–{p.end}
                   </span>
                 </th>
-                <td colSpan={grid.days.length} className="border-b border-ink/15 px-2 py-1 text-center text-xs uppercase tracking-wider text-ink/55">
+                <td colSpan={grid.days.length} className="border-b border-ink/15 px-2 py-1 text-center text-xs uppercase tracking-wider text-ink/70">
                   {p.label}
                 </td>
               </tr>
             ) : (
               <tr key={p.id}>
-                <th scope="row" className="border-b border-ink/15 px-2 py-1.5 text-left align-top text-xs font-normal text-ink/65">
+                <th scope="row" className="border-b border-ink/15 px-2 py-1.5 text-left align-top text-xs font-normal text-ink/70">
                   <span className="font-semibold text-ink/80">{p.label}</span>
                   <span className="block" style={{ fontFamily: "var(--font-mono)" }}>
                     {p.start}–{p.end}
@@ -68,7 +68,7 @@ export function TimetableGrid({
                   const body = cell ? (
                     <>
                       <span className="block truncate font-semibold">{compact ? cell.subject_code || cell.subject_name : cell.subject_name}</span>
-                      <span className="block truncate text-xs text-ink/65">{cell.teacher_name || "No teacher"}</span>
+                      <span className="block truncate text-xs text-ink/70">{cell.teacher_name || "No teacher"}</span>
                     </>
                   ) : onPick ? (
                     <span className="text-xs text-ink/35">+</span>

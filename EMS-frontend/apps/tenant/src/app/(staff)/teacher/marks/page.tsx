@@ -32,6 +32,7 @@ import {
 import { assessmentApi, type AssessmentComponent } from "@/lib/api/assessment";
 import { formatApiError, partialBulkFailureMessage } from "@/lib/api/errors";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { confirmDiscard, useUnsavedChanges } from "@/lib/unsaved-changes";
 
 type SchemeComponent = AssessmentComponent & {
   weight_percentage?: string | number;
@@ -83,6 +84,14 @@ function scoreError(raw: string, component: SchemeComponent): string | null {
   const max = Number(component.max_score);
   if (Number.isFinite(max) && Number(value) > max) return `Max is ${max}`;
   return null;
+}
+
+/** True when a typed score differs from the saved one ("80" matches "80.00"). */
+function scoreChanged(typed: string, saved: string): boolean {
+  const a = typed.trim();
+  const b = saved.trim();
+  if (!a || a === b) return false;
+  return !(b !== "" && Number(a) === Number(b));
 }
 
 /** Sticky first column so names stay put while scores scroll (item 11h). */
@@ -142,6 +151,8 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
   const locked = Boolean(sheet.data?.is_published);
   const className = [sheet.data?.class_level_name, sheet.data?.arm_name].filter(Boolean).join(" ") || "this class";
   const [scores, setScores] = useState<Record<string, string>>({});
+  // What the server holds, to tell typed-but-unsaved scores apart.
+  const [saved, setSaved] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const seeded = useRef(false);
@@ -158,6 +169,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
       }
     }
     setScores(next);
+    setSaved(next);
     seeded.current = true;
   }, [sheet.isSuccess, sheet.data, components.isSuccess, components.data]);
 
@@ -176,6 +188,9 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
     return { filledCount: count, cellErrors: errors };
   }, [rows, scheme, scores]);
   const invalidCount = Object.keys(cellErrors).length;
+  // Cleared cells don't count: blanks are never sent, so nothing would be lost.
+  const dirty = Object.entries(scores).some(([key, raw]) => scoreChanged(raw, saved[key] ?? ""));
+  useUnsavedChanges(dirty && !locked, "scores");
 
   const save = useMutation({
     mutationFn: (entries: {
@@ -183,7 +198,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
       assessment_component_id: string;
       score: string;
     }[]) => assessmentApi.bulkUpsertScores({ entries }),
-    onSuccess: (data) => {
+    onSuccess: (data, entries) => {
       void qc.invalidateQueries({ queryKey: ["assessment", "broadsheet"] });
       void qc.invalidateQueries({ queryKey: ["assessment", "my-progress"] });
       const partial = partialBulkFailureMessage(data);
@@ -191,6 +206,11 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
         setError(partial);
         return;
       }
+      setSaved((current) => {
+        const next = { ...current };
+        for (const e of entries) next[cellKey(e.student_id, e.assessment_component_id)] = e.score;
+        return next;
+      });
       setError(null);
       setToast("Scores saved.");
     },
@@ -369,7 +389,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                   <legend className="px-1 text-sm font-semibold">
                     {row.student_name}
                     {row.admission_number ? (
-                      <span className="ml-2 text-xs font-normal text-ink/60" style={{ fontFamily: "var(--font-mono)" }}>
+                      <span className="ml-2 text-xs font-normal text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
                         {row.admission_number}
                       </span>
                     ) : null}
@@ -398,7 +418,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                       <TH key={component.id}>
                         <span className="block">{component.name}</span>
                         {componentMeta(component) ? (
-                          <span className="mt-0.5 block text-xs font-normal text-ink/60">
+                          <span className="mt-0.5 block text-xs font-normal text-ink/70">
                             {componentMeta(component)}
                           </span>
                         ) : null}
@@ -413,7 +433,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                         <span className="block">{row.student_name}</span>
                         {row.admission_number ? (
                           <span
-                            className="block text-xs text-ink/60"
+                            className="block text-xs text-ink/70"
                             style={{ fontFamily: "var(--font-mono)" }}
                           >
                             {row.admission_number}
@@ -538,7 +558,7 @@ export default function TeacherMarksPage() {
               <SearchPicker
                 id="marks-assignment"
                 value={selected.id}
-                onChange={setAssignmentId}
+                onChange={(next) => confirmDiscard(() => setAssignmentId(next))}
                 options={list.map((assignment) => ({ id: assignment.id, label: assignmentLabel(assignment) }))}
                 placeholder="Type a class or subject"
               />

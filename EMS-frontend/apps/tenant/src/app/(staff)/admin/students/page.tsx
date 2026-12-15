@@ -434,7 +434,7 @@ function AdminStudentsInner() {
             </Select>
           </div>
           {error ? <p className="text-sm text-danger sm:col-span-2">{error}</p> : null}
-          <p className="text-xs text-ink/60 sm:col-span-2">
+          <p className="text-xs text-ink/70 sm:col-span-2">
             A linking code for the parent is made when you add the student.
           </p>
         </div>

@@ -207,7 +207,7 @@ export default function ParentAttendancePage() {
                 <TBody>
                   {days.length === 0 ? (
                     <TR>
-                      <TD colSpan={4} className="text-sm text-ink/65">
+                      <TD colSpan={4} className="text-sm text-ink/70">
                         No daily attendance rows for this term.
                       </TD>
                     </TR>

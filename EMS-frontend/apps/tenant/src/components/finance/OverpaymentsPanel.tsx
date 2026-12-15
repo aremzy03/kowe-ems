@@ -49,10 +49,10 @@ export function OverpaymentsPanel({ invoiceHrefBase }: { invoiceHrefBase: string
                     <Link href={`${invoiceHrefBase}/${row.invoice_id}`} className="font-semibold underline-offset-2 hover:underline">
                       {row.student_name}
                     </Link>{" "}
-                    <span className="text-sm text-ink/65" style={{ fontFamily: "var(--font-mono)" }}>
+                    <span className="text-sm text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
                       {row.admission_number}
                     </span>
-                    <span className="block text-sm text-ink/65">
+                    <span className="block text-sm text-ink/70">
                       {row.term_name}
                       {row.class_level_name ? ` · ${row.class_level_name}` : ""}
                     </span>

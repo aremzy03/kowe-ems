@@ -280,7 +280,7 @@ export function DiscountsPanel() {
                     <TR key={a.id}>
                       <TD>
                         <span className="font-semibold">{a.student_name}</span>
-                        <span className="block text-xs text-ink/65" style={{ fontFamily: "var(--font-mono)" }}>
+                        <span className="block text-xs text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
                           {a.admission_number}
                         </span>
                       </TD>
@@ -294,12 +294,12 @@ export function DiscountsPanel() {
                             <Money amount={Number(a.applied.amount)} /> off the invoice
                           </Link>
                         ) : a.status === "approved" ? (
-                          <span className="block text-xs text-ink/65">Goes on the bill when invoices are generated</span>
+                          <span className="block text-xs text-ink/70">Goes on the bill when invoices are generated</span>
                         ) : null}
                       </TD>
                       <TD className="max-w-[18rem] text-sm">
                         {a.reason}
-                        <span className="block text-xs text-ink/60">
+                        <span className="block text-xs text-ink/70">
                           {a.proposed_by_name ? `By ${a.proposed_by_name}` : ""}
                           {a.decided_by_name && a.decided_by_name !== a.proposed_by_name
                             ? ` · ${a.status === "rejected" ? "rejected" : "approved"} by ${a.decided_by_name}`
@@ -390,7 +390,7 @@ export function DiscountsPanel() {
                   {debouncedQuery ? (
                     <ul className="mt-1 max-h-48 overflow-y-auto rounded-[var(--radius-nb-sm)] border border-ink/25 bg-paper-card">
                       {(students.data?.results ?? []).length === 0 ? (
-                        <li className="px-3 py-2 text-ink/60">{students.isFetching ? "Searching…" : "No student in a class this term matches."}</li>
+                        <li className="px-3 py-2 text-ink/70">{students.isFetching ? "Searching…" : "No student in a class this term matches."}</li>
                       ) : (
                         students.data?.results.map((st) => (
                           <li key={st.id}>
@@ -400,10 +400,10 @@ export function DiscountsPanel() {
                               onClick={() => setDraft({ ...draft, student: st.id, studentLabel: `${st.name} · ${st.class_name}` })}
                             >
                               {st.name}{" "}
-                              <span className="text-xs text-ink/60" style={{ fontFamily: "var(--font-mono)" }}>
+                              <span className="text-xs text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
                                 {st.admission_number}
                               </span>{" "}
-                              <span className="text-xs text-ink/60">· {st.class_name}</span>
+                              <span className="text-xs text-ink/70">· {st.class_name}</span>
                             </button>
                           </li>
                         ))

@@ -182,7 +182,7 @@ export default function TeacherBroadsheetPage() {
           >
             {recompute.isPending ? "Recomputing…" : "Recompute"}
           </Button>
-          <p className="text-xs text-ink/65">
+          <p className="text-xs text-ink/70">
             {payload?.is_published
               ? "Results for this class are published, so they can't be recomputed."
               : "Recompute works out averages and positions for the whole class."}
@@ -213,7 +213,7 @@ export default function TeacherBroadsheetPage() {
       ) : (
         <Card>
           <CardBody className="space-y-3 p-0 pt-3">
-            <p className="px-4 text-sm text-ink/65">
+            <p className="px-4 text-sm text-ink/70">
               {[
                 [payload?.class_level_name, payload?.arm_name].filter(Boolean).join(" "),
                 payload?.term_name,
@@ -248,7 +248,7 @@ export default function TeacherBroadsheetPage() {
                   <TR key={row.student ?? row.admission_number}>
                     <TD className={`${STICKY} min-w-36 font-medium`}>
                       <span className="block whitespace-nowrap">{row.student_name ?? "—"}</span>
-                      <span className="block text-xs font-normal text-ink/60" style={{ fontFamily: "var(--font-mono)" }}>
+                      <span className="block text-xs font-normal text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
                         {row.admission_number}
                       </span>
                     </TD>
@@ -271,7 +271,7 @@ export default function TeacherBroadsheetPage() {
                 ))}
               </TBody>
             </Table>
-            <p className="px-4 pb-3 text-xs text-ink/60">
+            <p className="px-4 pb-3 text-xs text-ink/70">
               {payload?.stale_hint ? `${payload.stale_hint} ` : ""}
               {recomputedLabel(payload?.computed_at)}
             </p>

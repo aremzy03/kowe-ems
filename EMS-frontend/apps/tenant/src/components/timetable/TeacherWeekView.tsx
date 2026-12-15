@@ -21,14 +21,14 @@ export function TeacherWeekView({ week, today }: { week: TeacherWeek; today?: nu
             <h3 className="mb-2 flex items-baseline justify-between text-sm font-semibold" style={{ fontFamily: "var(--font-heading)" }}>
               <span>
                 {d.name}
-                {today === d.n ? <span className="ml-1 text-xs font-normal text-ink/65">today</span> : null}
+                {today === d.n ? <span className="ml-1 text-xs font-normal text-ink/70">today</span> : null}
               </span>
-              <span className="text-xs font-normal text-ink/60">
+              <span className="text-xs font-normal text-ink/70">
                 {week.per_day[i]} {week.per_day[i] === 1 ? "lesson" : "lessons"}
               </span>
             </h3>
             {lessons.length === 0 ? (
-              <p className="text-xs text-ink/55">No lessons</p>
+              <p className="text-xs text-ink/70">No lessons</p>
             ) : (
               <ul className="space-y-1.5">
                 {lessons.map((l, j) => (
@@ -39,7 +39,7 @@ export function TeacherWeekView({ week, today }: { week: TeacherWeek; today?: nu
                       l.clash ? "border-danger bg-wash-danger" : "border-ink/15 bg-paper",
                     )}
                   >
-                    <span className="block text-xs text-ink/65" style={{ fontFamily: "var(--font-mono)" }}>
+                    <span className="block text-xs text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
                       {l.start}–{l.end}
                     </span>
                     <span className="block font-semibold">{l.class_name}</span>

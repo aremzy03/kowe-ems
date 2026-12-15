@@ -59,7 +59,7 @@ export function ReversalRequestsPanel() {
               <span className="min-w-0">
                 <span className="font-semibold">{row.student_name}</span>{" "}
                 <Money amount={Number(row.payment_amount)} /> {row.method ? row.method.toLowerCase() : ""}{" "}
-                <span className="text-ink/65" style={{ fontFamily: "var(--font-mono)" }}>
+                <span className="text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
                   {row.receipt_number}
                 </span>
                 <span className="block text-ink/75">

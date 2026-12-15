@@ -222,7 +222,7 @@ export default function StudentImportPage() {
                 </option>
               ))}
             </Select>
-            <p className="mt-1 text-xs text-ink/65">
+            <p className="mt-1 text-xs text-ink/70">
               Rows with a class (and arm) are enrolled into this term.
             </p>
           </div>
@@ -269,7 +269,7 @@ export default function StudentImportPage() {
                 ] as const
               ).map(([label, value]) => (
                 <div key={label} className="rounded-[var(--radius-nb-sm)] border border-ink/25 p-2">
-                  <p className="text-xs text-ink/65">{label}</p>
+                  <p className="text-xs text-ink/70">{label}</p>
                   <p className="text-lg font-bold" style={{ fontFamily: "var(--font-mono)" }}>{value}</p>
                 </div>
               ))}
@@ -336,7 +336,7 @@ export default function StudentImportPage() {
                           <Badge variant="success">Ready</Badge>
                         )}
                         {r.warnings.map((w) => (
-                          <p key={w} className="text-xs text-ink/65">{w}</p>
+                          <p key={w} className="text-xs text-ink/70">{w}</p>
                         ))}
                       </TD>
                     </TR>

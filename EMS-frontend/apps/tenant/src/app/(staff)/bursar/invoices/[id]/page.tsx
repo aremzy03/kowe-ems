@@ -220,7 +220,7 @@ export default function BursarInvoiceDetailPage() {
                 <p className="mt-1 text-lg font-bold">
                   <Money amount={moneyAmount(data.amount_paid)} />
                 </p>
-                <p className="mt-1 text-xs text-ink/60">
+                <p className="mt-1 text-xs text-ink/70">
                   Successful payments only. Pending Paystack is not counted.
                 </p>
               </CardBody>
@@ -277,7 +277,7 @@ export default function BursarInvoiceDetailPage() {
                               row.target_term_name
                             )}
                             {row.receipt_number ? (
-                              <span className="text-ink/65" style={{ fontFamily: "var(--font-mono)" }}>
+                              <span className="text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
                                 {" "}
                                 {row.receipt_number}
                               </span>
@@ -289,7 +289,7 @@ export default function BursarInvoiceDetailPage() {
                             {row.refund_reference ? ` (${row.refund_reference})` : ""}
                           </>
                         )}
-                        <span className="block text-xs text-ink/65">
+                        <span className="block text-xs text-ink/70">
                           {[row.reason, row.created_by_name,
                             new Date(row.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })]
                             .filter(Boolean)
@@ -335,7 +335,7 @@ export default function BursarInvoiceDetailPage() {
                             </Badge>
                           ) : null}
                           {item.kind !== "fee" && item.added_reason ? (
-                            <span className="block text-xs text-ink/65">
+                            <span className="block text-xs text-ink/70">
                               {item.added_reason}
                               {item.added_by_name ? ` · ${item.added_by_name}` : ""}
                             </span>
@@ -376,12 +376,12 @@ export default function BursarInvoiceDetailPage() {
                     <li key={item.id} className="flex flex-wrap justify-between gap-2">
                       <span>
                         <span className="line-through">{item.name}</span>
-                        <span className="block text-xs text-ink/65">
+                        <span className="block text-xs text-ink/70">
                           {item.removed_reason}
                           {item.removed_by_name ? ` · ${item.removed_by_name}` : ""}
                         </span>
                       </span>
-                      <Money className="text-ink/60 line-through" amount={moneyAmount(item.amount)} />
+                      <Money className="text-ink/70 line-through" amount={moneyAmount(item.amount)} />
                     </li>
                   ))}
                 </ul>
@@ -390,7 +390,7 @@ export default function BursarInvoiceDetailPage() {
           ) : null}
 
           {!isAdmin && !cancelled ? (
-            <p className="text-sm text-ink/65">
+            <p className="text-sm text-ink/70">
               Only a school admin can cancel this invoice or change its lines.
             </p>
           ) : null}

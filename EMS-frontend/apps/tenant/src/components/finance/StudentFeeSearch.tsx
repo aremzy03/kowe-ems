@@ -50,7 +50,7 @@ export function StudentFeeSearch({ autoFocus = false }: { autoFocus?: boolean })
                     className="flex flex-wrap items-baseline justify-between gap-x-3 px-3 py-2 text-sm hover:bg-ink/[0.03]"
                   >
                     <span className="font-semibold">{row.name}</span>
-                    <span className="text-ink/65">
+                    <span className="text-ink/70">
                       <span style={{ fontFamily: "var(--font-mono)" }}>{row.admission_number}</span>
                       {row.class_name ? ` · ${row.class_name}` : ""}
                     </span>

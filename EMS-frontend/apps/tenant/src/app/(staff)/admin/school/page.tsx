@@ -115,11 +115,11 @@ function ImagePanel({
             // eslint-disable-next-line @next/next/no-img-element
             <img src={preview} alt={title} className="max-h-full max-w-full object-contain" />
           ) : (
-            <span className="text-sm text-ink/55">None uploaded</span>
+            <span className="text-sm text-ink/70">None uploaded</span>
           )}
         </div>
-        <p className="text-xs text-ink/65">{hint} PNG or JPEG, up to 1 MB.</p>
-        {stamp ? <p className="text-xs text-ink/55">Updated {formatDateTime(stamp)}</p> : null}
+        <p className="text-xs text-ink/70">{hint} PNG or JPEG, up to 1 MB.</p>
+        {stamp ? <p className="text-xs text-ink/70">Updated {formatDateTime(stamp)}</p> : null}
         <input
           ref={inputRef}
           type="file"
@@ -252,7 +252,7 @@ export default function AdminSchoolProfilePage() {
                   <Input id="sp-title" maxLength={80} placeholder="Principal" {...field("principal_title")} />
                 </div>
               </div>
-              <p className="text-xs text-ink/65">
+              <p className="text-xs text-ink/70">
                 The school name comes from your Kowe account. Contact support to change it.
               </p>
               {error ? <p className="text-sm text-danger">{error}</p> : null}

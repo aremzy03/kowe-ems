@@ -136,7 +136,7 @@ function TwoFaVerifyForm() {
           </Button>
         </form>
 
-        <p className="mt-5 text-sm text-ink/65">
+        <p className="mt-5 text-sm text-ink/70">
           First time?{" "}
           <Link href="/2fa/setup" className="font-semibold text-accent-1 underline">
             Set up authenticator

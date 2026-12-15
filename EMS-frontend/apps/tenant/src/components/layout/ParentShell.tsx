@@ -81,7 +81,7 @@ export function ParentShell({ children }: ParentShellProps) {
                   "rounded-[var(--radius-nb-sm)] px-3 py-2 text-sm",
                   active
                     ? "bg-paper-tint font-semibold text-ink"
-                    : "font-medium text-ink/65 hover:bg-paper-tint/70 hover:text-ink",
+                    : "font-medium text-ink/70 hover:bg-paper-tint/70 hover:text-ink",
                 )}
                 style={{ fontFamily: "var(--font-heading)" }}
                 aria-current={active ? "page" : undefined}
@@ -93,7 +93,7 @@ export function ParentShell({ children }: ParentShellProps) {
           <button
             type="button"
             onClick={handleLogout}
-            className="ml-auto px-3 py-2 text-sm font-medium text-ink/65 hover:text-ink"
+            className="ml-auto px-3 py-2 text-sm font-medium text-ink/70 hover:text-ink"
             style={{ fontFamily: "var(--font-heading)" }}
           >
             Log out
@@ -121,7 +121,7 @@ export function ParentShell({ children }: ParentShellProps) {
                   "flex min-w-[4.5rem] flex-1 flex-col items-center justify-center rounded-[var(--radius-nb-sm)] px-1 py-2 text-[11px]",
                   active
                     ? "bg-paper-tint font-semibold text-ink"
-                    : "font-medium text-ink/60",
+                    : "font-medium text-ink/70",
                 )}
                 style={{ fontFamily: "var(--font-heading)" }}
                 aria-current={active ? "page" : undefined}

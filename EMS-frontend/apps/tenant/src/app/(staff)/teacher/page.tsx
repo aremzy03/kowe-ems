@@ -80,7 +80,7 @@ function AssignmentCard({ a }: { a: AssignmentProgress }) {
         ) : (
           <p className="text-sm text-ink/70">Ask an admin to set this subject&apos;s assessment scheme.</p>
         )}
-        {missing && !a.is_published ? <p className="text-xs text-ink/65">{missing}</p> : null}
+        {missing && !a.is_published ? <p className="text-xs text-ink/70">{missing}</p> : null}
         {!a.is_published ? (
           <Link href={`/teacher/marks?assignment=${a.assignment}`} className={LINK} style={{ fontFamily: "var(--font-heading)" }}>
             {a.is_complete ? "Review marks" : "Enter marks"}

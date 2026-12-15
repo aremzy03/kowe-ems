@@ -354,7 +354,7 @@ function AdminNotificationsInner() {
                       <TD className="text-sm">
                         <div>{recipient.primary}</div>
                         {recipient.secondary ? (
-                          <div className="text-xs text-ink/60">
+                          <div className="text-xs text-ink/70">
                             {recipient.secondary}
                           </div>
                         ) : null}

@@ -363,7 +363,7 @@ function AdminStaffInner() {
                         fullName(m)
                       ) : (
                         <span className="flex flex-wrap items-center gap-2">
-                          <span className="text-ink/60">No name yet</span>
+                          <span className="text-ink/70">No name yet</span>
                           <Button
                             variant="ghost"
                             size="sm"
@@ -406,7 +406,7 @@ function AdminStaffInner() {
                     </TD>
                     <TD className="whitespace-nowrap text-sm">
                       {m.role === "teacher" ? (
-                        <span className="text-ink/50">Not used</span>
+                        <span className="text-ink/70">Not used</span>
                       ) : m.has_two_factor ? (
                         <Badge variant="success">On</Badge>
                       ) : (
@@ -498,7 +498,7 @@ function AdminStaffInner() {
               {formatApiError(invites.error, "Failed to load invites")}
             </p>
           ) : (invites.data?.count ?? 0) === 0 ? (
-            <p className="p-4 text-sm text-ink/65">
+            <p className="p-4 text-sm text-ink/70">
               {inviteList.filters.q ? "No pending invites match." : "No pending invites."}
             </p>
           ) : (
@@ -521,7 +521,7 @@ function AdminStaffInner() {
                           {[inv.first_name, inv.last_name].filter(Boolean).join(" ")}
                         </span>
                       ) : null}
-                      <span className={inv.first_name || inv.last_name ? "block text-xs text-ink/65" : ""}>
+                      <span className={inv.first_name || inv.last_name ? "block text-xs text-ink/70" : ""}>
                         {inv.email}
                       </span>
                     </TD>
@@ -536,7 +536,7 @@ function AdminStaffInner() {
                           ))}
                         </ul>
                       ) : (
-                        <span className="text-ink/50">—</span>
+                        <span className="text-ink/70">—</span>
                       )}
                     </TD>
                     <TD

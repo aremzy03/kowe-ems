@@ -75,7 +75,7 @@ export function TermMonths({ start, end, events, onDayClick, onEventClick, hideB
             <h3 className="mb-2 font-bold" style={{ fontFamily: "var(--font-heading)" }}>
               {label}
             </h3>
-            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold uppercase tracking-wide text-ink/55">
+            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold uppercase tracking-wide text-ink/70">
               {WEEKDAYS.map((d) => (
                 <span key={d}>{d}</span>
               ))}

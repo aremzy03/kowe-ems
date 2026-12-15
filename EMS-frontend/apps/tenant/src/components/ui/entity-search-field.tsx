@@ -308,9 +308,9 @@ export function EntitySearchField({
           className="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card shadow-nb-sm"
         >
           {loading ? (
-            <li className="px-3 py-2 text-sm text-ink/65">Loading…</li>
+            <li className="px-3 py-2 text-sm text-ink/70">Loading…</li>
           ) : filtered.length === 0 ? (
-            <li className="px-3 py-2 text-sm text-ink/65">{emptyMessage}</li>
+            <li className="px-3 py-2 text-sm text-ink/70">{emptyMessage}</li>
           ) : (
             filtered.map((option, index) => {
               const active = index === highlight;

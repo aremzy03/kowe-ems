@@ -62,7 +62,7 @@ export default function TeacherClassPage() {
               <section key={`${klass.class_level}:${klass.arm}`} aria-label={klass.class_name} className="space-y-3">
                 <h2 className="text-lg font-bold" style={{ fontFamily: "var(--font-heading)" }}>
                   {klass.class_name}{" "}
-                  <span className="text-sm font-normal text-ink/65">
+                  <span className="text-sm font-normal text-ink/70">
                     · {klass.students.length} {klass.students.length === 1 ? "student" : "students"}
                   </span>
                 </h2>
@@ -76,20 +76,20 @@ export default function TeacherClassPage() {
                           <li key={s.id} className="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
                             <div>
                               <p className="font-medium">{s.name}</p>
-                              <p className="text-xs text-ink/60">
+                              <p className="text-xs text-ink/70">
                                 <span style={{ fontFamily: "var(--font-mono)" }}>{s.admission_number}</span>
                                 {s.gender ? ` · ${s.gender}` : ""}
                               </p>
                             </div>
                             {s.guardians.length === 0 ? (
-                              <p className="text-sm text-ink/60">No guardian on record</p>
+                              <p className="text-sm text-ink/70">No guardian on record</p>
                             ) : (
                               <ul className="space-y-1 text-sm">
                                 {s.guardians.map((g, i) => (
                                   <li key={`${g.name}-${i}`} className="flex flex-wrap items-baseline justify-between gap-x-3">
                                     <span>
                                       {g.name}
-                                      <span className="text-ink/60">
+                                      <span className="text-ink/70">
                                         {" "}
                                         · {g.relationship}
                                         {g.is_primary_contact ? " · primary" : ""}
@@ -105,7 +105,7 @@ export default function TeacherClassPage() {
                                         {g.phone_number}
                                       </a>
                                     ) : (
-                                      <span className="text-xs text-ink/50">No phone</span>
+                                      <span className="text-xs text-ink/70">No phone</span>
                                     )}
                                   </li>
                                 ))}

@@ -283,7 +283,7 @@ export function PaymentAccountPanel() {
                   {account.bank_name}
                   {account.bank_code ? (
                     <span
-                      className="ml-2 text-xs text-ink/60"
+                      className="ml-2 text-xs text-ink/70"
                       style={{ fontFamily: "var(--font-mono)" }}
                     >
                       {account.bank_code}
@@ -294,7 +294,7 @@ export function PaymentAccountPanel() {
                   {account.account_number ? (
                     <span style={{ fontFamily: "var(--font-mono)" }}>{account.account_number}</span>
                   ) : (
-                    <span className="text-ink/60">
+                    <span className="text-ink/70">
                       Not on record (added before Kowe kept the last four digits)
                     </span>
                   )}

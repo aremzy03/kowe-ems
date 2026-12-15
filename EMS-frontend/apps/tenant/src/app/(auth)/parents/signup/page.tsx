@@ -153,7 +153,7 @@ function ParentSignupForm() {
           </Button>
           {/* Analytics notice (playbook Prompt 8, D2). There is no privacy
               page on kowe.app yet; link it here once there is. */}
-          <p className="text-xs text-ink/65">
+          <p className="text-xs text-ink/70">
             Kowe records how the app is used, including your email so we can follow up on a problem. Student
             details stay hidden. You can turn this off in Account.
           </p>

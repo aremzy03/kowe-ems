@@ -94,7 +94,7 @@ export function ChangePasswordCard() {
               {errors.confirm ? <p className="mt-1 text-sm text-danger">{errors.confirm}</p> : null}
             </div>
           </div>
-          <p className="text-xs text-ink/65">
+          <p className="text-xs text-ink/70">
             At least 8 characters, not all numbers, and not a common password. You&apos;ll be
             signed out on every device and sign in again with the new one.
           </p>

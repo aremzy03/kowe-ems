@@ -163,7 +163,7 @@ export default function ParentAccountPage() {
                     Save number
                   </Button>
                 </div>
-                <p className="text-xs text-ink/65">The school also uses this number to reach you.</p>
+                <p className="text-xs text-ink/70">The school also uses this number to reach you.</p>
               </form>
 
               <fieldset className="space-y-2">

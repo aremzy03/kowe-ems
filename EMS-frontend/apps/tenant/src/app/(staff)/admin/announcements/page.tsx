@@ -227,7 +227,7 @@ function AnnouncementsInner() {
               placeholder="School resumes on Monday 12 January at 7:30am. Pupils should come in full uniform."
               onChange={(e) => setBody(e.target.value)}
             />
-            <p className="mt-1 text-right text-xs text-ink/60">
+            <p className="mt-1 text-right text-xs text-ink/70">
               {body.length} / {MAX_BODY}
             </p>
           </div>
@@ -444,7 +444,7 @@ function AnnouncementsInner() {
             </>
           ) : null}
           <div className="rounded-[var(--radius-nb-sm)] border-[1.5px] border-dashed border-ink/40 bg-paper px-3 py-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink/60">
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink/70">
               What parents see
             </p>
             <p className="mt-1 font-semibold">{draft.title}</p>
@@ -489,7 +489,7 @@ function AnnouncementsInner() {
                     </li>
                   ))}
                 </ul>
-                <p className="mt-2 text-xs text-ink/60">
+                <p className="mt-2 text-xs text-ink/70">
                   You can retry failed messages from the Notifications page.
                 </p>
               </div>

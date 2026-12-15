@@ -200,7 +200,7 @@ function PayForm() {
                 />
                 {partAmount && partError ? <p className="mt-1 text-xs text-danger">{partError}</p> : null}
                 {!partError ? (
-                  <p className="mt-1 text-xs text-ink/65">
+                  <p className="mt-1 text-xs text-ink/70">
                     Balance after this payment: <Money amount={Math.max(0, total - partValue)} />
                   </p>
                 ) : null}
@@ -215,7 +215,7 @@ function PayForm() {
             {charge === null ? <span className="text-ink/40">₦ —</span> : <Money amount={charge} />}
           </p>
           {charge === null ? (
-            <p className="mt-1 text-xs text-ink/65">Enter a valid amount above to see what you&apos;ll pay.</p>
+            <p className="mt-1 text-xs text-ink/70">Enter a valid amount above to see what you&apos;ll pay.</p>
           ) : null}
         </div>
 

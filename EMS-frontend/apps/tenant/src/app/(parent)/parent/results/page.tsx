@@ -179,7 +179,7 @@ export default function ParentResultsPage() {
             <div className="grid gap-3 sm:grid-cols-3">
               <Card>
                 <CardBody className="space-y-1 py-4">
-                  <p className="text-sm font-medium text-ink/65">Average</p>
+                  <p className="text-sm font-medium text-ink/70">Average</p>
                   <p className="text-2xl font-bold" style={{ fontFamily: "var(--font-mono)" }}>
                     {mono(summary.overall_average)}
                   </p>
@@ -187,7 +187,7 @@ export default function ParentResultsPage() {
               </Card>
               <Card>
                 <CardBody className="space-y-1 py-4">
-                  <p className="text-sm font-medium text-ink/65">Position in class</p>
+                  <p className="text-sm font-medium text-ink/70">Position in class</p>
                   <p className="text-2xl font-bold" style={{ fontFamily: "var(--font-mono)" }}>
                     {mono(summary.position_display ?? summary.class_position)}
                   </p>
@@ -195,7 +195,7 @@ export default function ParentResultsPage() {
               </Card>
               <Card>
                 <CardBody className="space-y-1 py-4">
-                  <p className="text-sm font-medium text-ink/65">Term</p>
+                  <p className="text-sm font-medium text-ink/70">Term</p>
                   <p className="text-lg font-bold" style={{ fontFamily: "var(--font-heading)" }}>
                     {termTitle || "—"}
                   </p>
@@ -220,7 +220,7 @@ export default function ParentResultsPage() {
                 <TBody>
                   {subjects.length === 0 ? (
                     <TR>
-                      <TD colSpan={4} className="text-sm text-ink/65">
+                      <TD colSpan={4} className="text-sm text-ink/70">
                         No subject scores for this term.
                       </TD>
                     </TR>
@@ -251,7 +251,7 @@ export default function ParentResultsPage() {
                             </TD>
                             <TD className="text-right" style={{ fontFamily: "var(--font-mono)" }}>
                               {row.is_assessed === false ? (
-                                <span className="text-sm text-ink/60" style={{ fontFamily: "var(--font-body)" }}>
+                                <span className="text-sm text-ink/70" style={{ fontFamily: "var(--font-body)" }}>
                                   Not assessed
                                 </span>
                               ) : (
@@ -263,7 +263,7 @@ export default function ParentResultsPage() {
                                 <span>
                                   <strong style={{ fontFamily: "var(--font-mono)" }}>{row.grade}</strong>
                                   {row.grade_remark ? (
-                                    <span className="text-ink/65 max-sm:block max-sm:text-xs">
+                                    <span className="text-ink/70 max-sm:block max-sm:text-xs">
                                       <span className="max-sm:hidden"> · </span>
                                       {row.grade_remark}
                                     </span>
@@ -301,14 +301,14 @@ export default function ParentResultsPage() {
           </Card>
 
           {subjects.some((row) => row.is_assessed === false) ? (
-            <p className="text-sm text-ink/65">
+            <p className="text-sm text-ink/70">
               &ldquo;Not assessed&rdquo; means no marks were entered for that subject this term. It is not
               counted in the average.
             </p>
           ) : null}
 
           {payload.grading_scale?.length ? (
-            <p className="text-xs text-ink/60">
+            <p className="text-xs text-ink/70">
               Grades: {payload.grading_scale.map((b) => `${b.grade} ${b.range}`).join(" · ")}
             </p>
           ) : null}
