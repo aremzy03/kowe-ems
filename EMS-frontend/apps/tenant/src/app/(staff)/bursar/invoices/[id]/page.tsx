@@ -261,7 +261,7 @@ export default function BursarInvoiceDetailPage() {
           {(data.overpayment_resolutions ?? []).length > 0 ? (
             <Card>
               <CardHeader>
-                <CardTitle>Overpayment carried over or refunded</CardTitle>
+                <CardTitle as="h2">Overpayment carried over or refunded</CardTitle>
               </CardHeader>
               <CardBody>
                 <ul className="space-y-2 text-sm">
@@ -308,7 +308,7 @@ export default function BursarInvoiceDetailPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Line items</CardTitle>
+              <CardTitle as="h2">Line items</CardTitle>
             </CardHeader>
             <CardBody className="p-0">
               {(data.line_items ?? []).length === 0 ? (
@@ -370,7 +370,7 @@ export default function BursarInvoiceDetailPage() {
           {removed.length > 0 ? (
             <Card>
               <CardHeader>
-                <CardTitle>Removed from this invoice</CardTitle>
+                <CardTitle as="h2">Removed from this invoice</CardTitle>
               </CardHeader>
               <CardBody>
                 <ul className="space-y-2 text-sm">
@@ -399,7 +399,7 @@ export default function BursarInvoiceDetailPage() {
 
           <Card>
             <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle>Payments</CardTitle>
+              <CardTitle as="h2">Payments</CardTitle>
               <Link
                 href={`${financeBase}/payments?invoice=${data.id}`}
                 className="text-sm font-medium text-ink underline"

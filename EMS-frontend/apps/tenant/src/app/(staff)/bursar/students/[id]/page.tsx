@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ReceiptButton } from "@/components/finance/ReceiptButton";
 import {
   Badge,
+  buttonClass,
   Card,
   CardBody,
   CardHeader,
@@ -24,7 +25,7 @@ import {
 } from "@/components/ui";
 import { formatApiError } from "@/lib/api/errors";
 import { financeApi } from "@/lib/api/finance";
-import { formatNaira } from "@/lib/format-money";
+import { formatNaira, formatNairaTotal } from "@/lib/format-money";
 import { useFinanceBase } from "@/lib/finance/use-finance-base";
 
 const n = (value?: string | null) => Number(value ?? 0);
@@ -87,19 +88,19 @@ export default function StudentFeesPage() {
       ) : data ? (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KpiCard label="Billed" value={formatNaira(n(data.totals.billed))} />
-            <KpiCard label="Paid" value={formatNaira(n(data.totals.paid))} tone="green" />
-            <KpiCard label="Still owed" value={formatNaira(n(data.totals.outstanding))} tone="coral" />
+            <KpiCard label="Billed" value={formatNairaTotal(n(data.totals.billed))} />
+            <KpiCard label="Paid" value={formatNairaTotal(n(data.totals.paid))} tone="green" />
+            <KpiCard label="Still owed" value={formatNairaTotal(n(data.totals.outstanding))} tone="coral" />
             <KpiCard
               label="Overpaid"
-              value={formatNaira(n(data.totals.credit))}
+              value={formatNairaTotal(n(data.totals.credit))}
               delta={n(data.totals.credit) > 0 ? "Carry over or refund it from the invoice" : undefined}
             />
           </div>
 
           <Card>
             <CardHeader>
-              <CardTitle>Invoices</CardTitle>
+              <CardTitle as="h2">Invoices</CardTitle>
             </CardHeader>
             <CardBody className="p-0">
               {data.invoices.length === 0 ? (
@@ -136,17 +137,23 @@ export default function StudentFeesPage() {
                           <Badge variant={statusVariant(inv.status)}>{inv.status_label}</Badge>
                         </TD>
                         <TD className="text-right">
-                          <Link href={`${base}/invoices/${inv.id}`} className="text-sm font-medium underline">
-                            View
-                          </Link>
-                          {n(inv.outstanding_amount) > 0 ? (
+                          <div className="flex items-center justify-end gap-3">
                             <Link
-                              href={`${base}/payments/manual?invoice=${inv.id}`}
-                              className="ml-3 text-sm font-medium underline"
+                              href={`${base}/invoices/${inv.id}`}
+                              className="inline-flex min-h-9 items-center text-sm font-medium underline"
                             >
-                              Record
+                              View
                             </Link>
-                          ) : null}
+                            {n(inv.outstanding_amount) > 0 ? (
+                              <Link
+                                href={`${base}/payments/manual?invoice=${inv.id}`}
+                                aria-label={`Record a payment for ${inv.term_name}`}
+                                className={buttonClass({ variant: "secondary", size: "sm", className: "whitespace-nowrap" })}
+                              >
+                                Record payment
+                              </Link>
+                            ) : null}
+                          </div>
                         </TD>
                       </TR>
                     ))}
@@ -158,7 +165,7 @@ export default function StudentFeesPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Payments</CardTitle>
+              <CardTitle as="h2">Payments</CardTitle>
             </CardHeader>
             <CardBody className="p-0">
               {data.payments.length === 0 ? (
@@ -203,7 +210,7 @@ export default function StudentFeesPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Parents and guardians</CardTitle>
+              <CardTitle as="h2">Parents and guardians</CardTitle>
             </CardHeader>
             <CardBody>
               {data.guardians.length === 0 ? (
