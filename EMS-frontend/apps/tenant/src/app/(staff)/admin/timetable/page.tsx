@@ -21,7 +21,7 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { Modal, Toast } from "@/components/ui/client";
+import { Modal, Toast, SearchPicker } from "@/components/ui/client";
 import { TeacherWeekView } from "@/components/timetable/TeacherWeekView";
 import { TimetableGrid } from "@/components/timetable/TimetableGrid";
 import { academicsApi, currentTerm } from "@/lib/api/academics";
@@ -189,13 +189,13 @@ export default function AdminTimetablePage() {
         {view === "classes" ? (
           <div>
             <Label htmlFor="tt-class">Class</Label>
-            <Select id="tt-class" value={armId} onChange={(e) => setArmId(e.target.value)}>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+            <SearchPicker
+              id="tt-class"
+              value={armId}
+              onChange={setArmId}
+              options={classes.map((c) => ({ id: c.id, label: c.name }))}
+              placeholder="Type a class, e.g. JSS1"
+            />
           </div>
         ) : null}
       </div>

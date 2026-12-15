@@ -15,7 +15,7 @@ import {
   PageHeader,
   Select,
 } from "@/components/ui";
-import { Modal } from "@/components/ui/client";
+import { Modal, SearchPicker } from "@/components/ui/client";
 import {
   academicsApi,
   currentTerm,
@@ -291,28 +291,30 @@ export default function RolloverPage() {
                         <span className="text-sm font-normal text-ink/65">({c.students} students)</span>
                       </p>
                       <span className="hidden text-ink/50 sm:inline">→</span>
-                      <Select
-                        aria-label={`Destination for ${c.from_class_name}`}
+                      <SearchPicker
+                        id={`rollover-dest-${c.from_class}`}
+                        ariaLabel={`Destination for ${c.from_class_name}`}
                         className="sm:max-w-xs"
                         value={dest ?? GRADUATE}
-                        onChange={(e) => {
+                        onChange={(next) => {
                           setTouched((prev) => ({ ...prev, [c.from_class]: true }));
                           setClassMap((prev) => ({
                             ...prev,
                             [c.from_class]: {
-                              to: e.target.value === GRADUATE ? null : e.target.value,
+                              to: next === GRADUATE ? null : next,
                               arm_map: {},
                             },
                           }));
                         }}
-                      >
-                        {(classes.data ?? []).map((cl) => (
-                          <option key={cl.id} value={cl.id}>
-                            {cl.name}{cl.id === c.from_class ? " (stay)" : ""}
-                          </option>
-                        ))}
-                        <option value={GRADUATE}>Graduate (leaves the school)</option>
-                      </Select>
+                        options={[
+                          { id: GRADUATE, label: "Graduate (leaves the school)", keywords: "leave finish" },
+                          ...(classes.data ?? []).map((cl) => ({
+                            id: cl.id,
+                            label: `${cl.name}${cl.id === c.from_class ? " (stay)" : ""}`,
+                          })),
+                        ]}
+                        placeholder="Type a class, e.g. JSS1"
+                      />
                       {suggested[c.from_class] && !touched[c.from_class] ? (
                         <span className="text-xs text-ink/60">suggested — check</span>
                       ) : null}

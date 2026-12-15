@@ -25,7 +25,7 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { Modal, Toast } from "@/components/ui/client";
+import { Modal, Toast, SearchPicker } from "@/components/ui/client";
 import { academicsApi, currentTerm } from "@/lib/api/academics";
 import { formatApiError } from "@/lib/api/errors";
 import {
@@ -280,24 +280,20 @@ export function DefaultersPanel() {
           </div>
           <div>
             <Label htmlFor="owed-class">Class</Label>
-            <Select
+            <SearchPicker
               id="owed-class"
               value={filters.class_level ?? ""}
-              onChange={(e) =>
+              onChange={(next) =>
                 setFilters((f) => ({
                   ...f,
-                  class_level: e.target.value || undefined,
+                  class_level: next || undefined,
                   arm: undefined,
                 }))
               }
-            >
-              <option value="">All classes</option>
-              {(classLevels.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+              allLabel="All classes"
+              options={(classLevels.data ?? []).map((c) => ({ id: c.id, label: c.name }))}
+              placeholder="Type a class, e.g. JSS1"
+            />
           </div>
           <div>
             <Label htmlFor="owed-arm">Arm</Label>

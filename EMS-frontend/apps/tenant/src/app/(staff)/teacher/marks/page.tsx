@@ -17,7 +17,6 @@ import {
   Input,
   Label,
   PageHeader,
-  Select,
   Table,
   TBody,
   TD,
@@ -25,7 +24,7 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { Toast } from "@/components/ui/client";
+import { Toast, SearchPicker } from "@/components/ui/client";
 import {
   academicsApi,
   type ClassSubjectAssignment,
@@ -536,17 +535,13 @@ export default function TeacherMarksPage() {
           <Card>
             <CardBody>
               <Label htmlFor="marks-assignment">Assignment</Label>
-              <Select
+              <SearchPicker
                 id="marks-assignment"
                 value={selected.id}
-                onChange={(event) => setAssignmentId(event.target.value)}
-              >
-                {list.map((assignment) => (
-                  <option key={assignment.id} value={assignment.id}>
-                    {assignmentLabel(assignment)}
-                  </option>
-                ))}
-              </Select>
+                onChange={setAssignmentId}
+                options={list.map((assignment) => ({ id: assignment.id, label: assignmentLabel(assignment) }))}
+                placeholder="Type a class or subject"
+              />
             </CardBody>
           </Card>
           <MarksGrid key={selected.id} assignment={selected} />

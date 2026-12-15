@@ -1,635 +1,430 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  CardTitle,
-  EmptyState,
-  Label,
-  PageHeader,
-  Select,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-} from "@/components/ui";
-import { ConfirmDeleteModal } from "@/components/ui/client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Button, buttonClass, Label, PageHeader, Select } from "@/components/ui";
+import { BulkAssignPanel, CopyTermPanel } from "@/components/assignments/BulkTools";
+import { FormTeachersPanel } from "@/components/assignments/FormTeachersPanel";
+import { SubjectTeachersPanel } from "@/components/assignments/SubjectTeachersPanel";
+import { NextStepLine, StepTabs, type NextAction } from "@/components/setup/StepTabs";
 import {
   academicsApi,
+  currentTerm,
+  type Arm,
+  type ClassLevel,
   type ClassSubjectAssignment,
   type ClassTeacherAssignment,
-  type Session,
+  type Subject,
   type Term,
 } from "@/lib/api/academics";
 import { formatApiError } from "@/lib/api/errors";
+import { membershipsApi, type SchoolMembership } from "@/lib/api/memberships";
 import {
-  membershipsApi,
-  type SchoolMembership,
-} from "@/lib/api/memberships";
+  classRows,
+  countedRows,
+  formTeacherFor,
+  plural,
+  shortList,
+  subjectCoverage,
+  teacherNames,
+  termLabel,
+  termsInOrder,
+} from "@/lib/assignments";
+import { useAppSession } from "@/lib/auth/use-app-session";
+import { usePageTitle } from "@/lib/use-page-title";
 
-function teacherLabel(m: SchoolMembership) {
-  const name = [m.first_name, m.last_name].filter(Boolean).join(" ").trim();
-  return name ? `${name} · ${m.email}` : m.email;
-}
+type AssignmentsTab = "form" | "subjects";
 
-function termOptionLabel(term: Term, sessions: Session[]) {
-  const session = sessions.find((s) => s.id === term.session);
-  return session ? `${session.name} · ${term.name}` : term.name;
-}
+const TAB_ITEMS: { key: AssignmentsTab; label: string }[] = [
+  { key: "form", label: "Form teachers" },
+  { key: "subjects", label: "Subject teachers" },
+];
 
-function subjectAssignmentLabel(row: ClassSubjectAssignment) {
-  const who = row.teacher_email || "assignment";
-  const what = [
-    row.subject_name || row.subject_code,
-    [row.class_level_name, row.arm_name].filter(Boolean).join(" "),
-    row.term_name,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return what ? `${who} — ${what}` : who;
-}
+// Stable empties, so memos don't rerun on every render while loading.
+const NO_TERMS: Term[] = [];
+const NO_LEVELS: ClassLevel[] = [];
+const NO_ARMS: Arm[] = [];
+const NO_SUBJECTS: Subject[] = [];
+const NO_MEMBERS: SchoolMembership[] = [];
+const NO_SUBJECT_ROWS: ClassSubjectAssignment[] = [];
+const NO_FORM_ROWS: ClassTeacherAssignment[] = [];
 
-function formTeacherLabel(row: ClassTeacherAssignment) {
-  const who = row.teacher_email || "assignment";
-  const what = [
-    [row.class_level_name, row.arm_name].filter(Boolean).join(" "),
-    row.term_name,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return what ? `${who} — ${what}` : who;
+function focusSoon(id: string) {
+  window.setTimeout(() => document.getElementById(id)?.focus(), 60);
 }
 
 export default function AdminAssignmentsPage() {
-  const qc = useQueryClient();
+  const router = useRouter();
+  const { schoolName } = useAppSession();
+  usePageTitle("Assignments", schoolName);
 
-  const subjectAssignments = useQuery({
-    queryKey: ["academics", "class-subject-assignments"],
-    queryFn: () => academicsApi.classSubjectAssignments.list(),
-  });
-  const formTeacherAssignments = useQuery({
-    queryKey: ["academics", "class-teacher-assignments"],
-    queryFn: () => academicsApi.classTeacherAssignments.list(),
-  });
-  const teachers = useQuery({
+  const terms = useQuery({ queryKey: ["academics", "terms"], queryFn: () => academicsApi.terms.list() });
+  const levels = useQuery({ queryKey: ["academics", "class-levels"], queryFn: () => academicsApi.classLevels.list() });
+  const arms = useQuery({ queryKey: ["academics", "arms"], queryFn: () => academicsApi.arms.list() });
+  const subjects = useQuery({ queryKey: ["academics", "subjects"], queryFn: () => academicsApi.subjects.list() });
+  const members = useQuery({
     queryKey: ["memberships", "members", "teacher", "active"],
-    queryFn: () =>
-      membershipsApi.members.list({ role: "teacher", is_active: true }),
-  });
-  const sessions = useQuery({
-    queryKey: ["academics", "sessions"],
-    queryFn: () => academicsApi.sessions.list(),
-  });
-  const terms = useQuery({
-    queryKey: ["academics", "terms"],
-    queryFn: () => academicsApi.terms.list(),
-  });
-  const classLevels = useQuery({
-    queryKey: ["academics", "class-levels"],
-    queryFn: () => academicsApi.classLevels.list(),
-  });
-  const arms = useQuery({
-    queryKey: ["academics", "arms"],
-    queryFn: () => academicsApi.arms.list(),
-  });
-  const subjects = useQuery({
-    queryKey: ["academics", "subjects"],
-    queryFn: () => academicsApi.subjects.list(),
+    queryFn: () => membershipsApi.members.list({ role: "teacher", is_active: true }),
   });
 
-  const [subjectError, setSubjectError] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  const termList = useMemo(() => termsInOrder(terms.data ?? NO_TERMS), [terms.data]);
+  const [termId, setTermId] = useState("");
+  // ?term= and ?tab= are read once on mount; changes go back into the
+  // address with replaceState, so a refresh or a shared link lands here.
+  const [tab, setTab] = useState<AssignmentsTab>("form");
+  const tabSettled = useRef(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get("tab");
+    if (fromUrl === "form" || fromUrl === "subjects") {
+      tabSettled.current = true;
+      setTab(fromUrl);
+    }
+    const term = params.get("term");
+    if (term) setTermId(term);
+  }, []);
+  // Default to the current term, else the latest one.
+  const term =
+    termList.find((t) => t.id === termId) ?? currentTerm(termList) ?? termList[termList.length - 1];
 
-  const [subjectTeacher, setSubjectTeacher] = useState("");
-  const [subjectId, setSubjectId] = useState("");
-  const [subjectClassLevel, setSubjectClassLevel] = useState("");
-  const [subjectArm, setSubjectArm] = useState("");
-  const [subjectTerm, setSubjectTerm] = useState("");
+  function setUrl(key: string, value: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set(key, value);
+    window.history.replaceState(window.history.state, "", url);
+  }
+  function goTab(next: AssignmentsTab) {
+    tabSettled.current = true;
+    setTab(next);
+    setUrl("tab", next);
+  }
 
-  const [formTeacher, setFormTeacher] = useState("");
-  const [formClassLevel, setFormClassLevel] = useState("");
-  const [formArm, setFormArm] = useState("");
-  const [formTerm, setFormTerm] = useState("");
+  const subjectRows = useQuery({
+    queryKey: ["academics", "class-subject-assignments", { term: term?.id }],
+    queryFn: () => academicsApi.classSubjectAssignments.list(term!.id),
+    enabled: Boolean(term),
+  });
+  const formRows = useQuery({
+    queryKey: ["academics", "class-teacher-assignments", { term: term?.id }],
+    queryFn: () => academicsApi.classTeacherAssignments.list(term!.id),
+    enabled: Boolean(term),
+  });
 
-  const [pendingSubjectDelete, setPendingSubjectDelete] =
-    useState<ClassSubjectAssignment | null>(null);
-  const [pendingFormDelete, setPendingFormDelete] =
-    useState<ClassTeacherAssignment | null>(null);
+  // The term before this one, to offer copying its teachers.
+  const termIndex = term ? termList.findIndex((t) => t.id === term.id) : -1;
+  const previousTerm = termIndex > 0 ? termList[termIndex - 1] : undefined;
+  const thisTermEmpty = subjectRows.isSuccess && formRows.isSuccess && !subjectRows.data.length && !formRows.data.length;
+  const previousSubjects = useQuery({
+    queryKey: ["academics", "class-subject-assignments", { term: previousTerm?.id }],
+    queryFn: () => academicsApi.classSubjectAssignments.list(previousTerm!.id),
+    enabled: Boolean(previousTerm) && thisTermEmpty,
+  });
+  const inUse = useQuery({
+    queryKey: ["academics", "classes-in-use", { term: term?.id }],
+    queryFn: () => academicsApi.classSubjectAssignments.classesInUse(term!.id),
+    enabled: Boolean(term),
+  });
+  const canCopyPrevious = Boolean(previousTerm) && thisTermEmpty && (previousSubjects.data?.length ?? 0) > 0;
 
-  const subjectArms = useMemo(
+  const levelList = levels.data ?? NO_LEVELS;
+  const armList = arms.data ?? NO_ARMS;
+  const subjectList = useMemo(
+    () => [...(subjects.data ?? NO_SUBJECTS)].sort((a, b) => a.name.localeCompare(b.name)),
+    [subjects.data],
+  );
+  const memberList = members.data ?? NO_MEMBERS;
+  const rows = useMemo(() => classRows(levelList, armList), [levelList, armList]);
+  const names = useMemo(() => teacherNames(memberList), [memberList]);
+  const teachers = useMemo(
     () =>
-      (arms.data ?? []).filter(
-        (a) => !subjectClassLevel || a.class_level === subjectClassLevel,
-      ),
-    [arms.data, subjectClassLevel],
+      memberList
+        .map((m) => ({ id: m.user, name: names.get(m.user) ?? m.email, email: m.email }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [memberList, names],
+  );
+  const subjectAssignments = subjectRows.data ?? NO_SUBJECT_ROWS;
+  const formAssignments = formRows.data ?? NO_FORM_ROWS;
+
+  const [openArm, setOpenArm] = useState<string | null>(null);
+  const [tool, setTool] = useState<"bulk" | "copy" | null>(null);
+
+  const [statusText, setStatusText] = useState("");
+  const statusSeq = useRef(0);
+  function announce(message: string) {
+    const seq = statusSeq.current + 1;
+    statusSeq.current = seq;
+    setStatusText("");
+    window.setTimeout(() => {
+      if (statusSeq.current === seq) setStatusText(message);
+    }, 40);
+    window.setTimeout(() => {
+      if (statusSeq.current === seq) setStatusText("");
+    }, 4000);
+  }
+
+  const loaded =
+    terms.isSuccess && levels.isSuccess && arms.isSuccess && subjects.isSuccess && members.isSuccess &&
+    (!term || (subjectRows.isSuccess && formRows.isSuccess && inUse.isSuccess));
+  const loadError = [terms, levels, arms, subjects, members, subjectRows, formRows].find((q) => q.isError)?.error;
+
+  // Classes with students drive the counts, as on the setup checklist.
+  const counted = useMemo(() => countedRows(rows, inUse.data?.arms), [rows, inUse.data]);
+  const empty = useMemo(() => {
+    const ids = new Set(counted.map((row) => row.arm.id));
+    return new Set(rows.filter((row) => !ids.has(row.arm.id)).map((row) => row.arm.id));
+  }, [rows, counted]);
+  // Classes with students first; empty ones follow, marked "No students yet".
+  const shownRows = useMemo(
+    () => [...counted, ...rows.filter((row) => empty.has(row.arm.id))],
+    [counted, rows, empty],
+  );
+  const noFormTeacher = counted.filter((row) => !formTeacherFor(row, formAssignments));
+  const subjectGaps = counted
+    .map((row) => ({ row, cov: subjectCoverage(row, subjectList, subjectAssignments) }))
+    .filter(({ cov }) => cov.needsWork);
+  const listlessLevel = levelList.find(
+    (level) => !level.subjects?.length && counted.some((row) => row.level.id === level.id),
   );
 
-  const formArms = useMemo(
-    () =>
-      (arms.data ?? []).filter(
-        (a) => !formClassLevel || a.class_level === formClassLevel,
-      ),
-    [arms.data, formClassLevel],
-  );
+  // Once loaded, open on the first unfinished tab unless the address chose one.
+  useEffect(() => {
+    if (!loaded || tabSettled.current) return;
+    tabSettled.current = true;
+    if (!noFormTeacher.length && subjectGaps.length) setTab("subjects");
+  }, [loaded, noFormTeacher.length, subjectGaps.length]);
 
-  const catalogsLoading =
-    teachers.isLoading ||
-    sessions.isLoading ||
-    terms.isLoading ||
-    classLevels.isLoading ||
-    arms.isLoading ||
-    subjects.isLoading;
+  function openClass(armId: string) {
+    goTab("subjects");
+    setOpenArm(armId);
+    focusSoon(`class-${armId}`);
+  }
 
-  const createSubject = useMutation({
-    mutationFn: () =>
-      academicsApi.classSubjectAssignments.create({
-        teacher: subjectTeacher,
-        subject: subjectId,
-        class_level: subjectClassLevel,
-        arm: subjectArm,
-        term: subjectTerm,
-      }),
-    onSuccess: () => {
-      setSubjectTeacher("");
-      setSubjectId("");
-      setSubjectClassLevel("");
-      setSubjectArm("");
-      setSubjectTerm("");
-      setSubjectError(null);
-      void qc.invalidateQueries({
-        queryKey: ["academics", "class-subject-assignments"],
-      });
-    },
-    onError: (err) => {
-      setSubjectError(
-        formatApiError(err, "Could not create subject assignment"),
-      );
-    },
-  });
+  let nextAction: NextAction<AssignmentsTab> | null = null;
+  if (!term) {
+    nextAction = {
+      tab: "form",
+      text: "Set up the school year first: a session and its terms.",
+      button: "Go to Academics",
+      go: () => router.push("/admin/academics?tab=terms"),
+    };
+  } else if (!rows.length) {
+    nextAction = {
+      tab: "form",
+      text: "Add classes and their arms first, then come back to give them teachers.",
+      button: "Add classes",
+      go: () => router.push("/admin/academics?tab=classes"),
+    };
+  } else if (!teachers.length) {
+    nextAction = {
+      tab: "form",
+      text: "Invite your teachers first, or import them with their classes from a spreadsheet.",
+      button: "Invite teachers",
+      go: () => router.push("/admin/staff"),
+    };
+  } else if (canCopyPrevious && previousTerm) {
+    nextAction = {
+      tab: "form",
+      text: `${termLabel(term)} has no teachers yet. Copy them from ${termLabel(previousTerm)}, then change what is different.`,
+      button: `Copy from ${previousTerm.name} term`,
+      go: () => {
+        setTool("copy");
+        focusSoon("copy-from");
+      },
+    };
+  } else if (noFormTeacher.length) {
+    const first = noFormTeacher[0];
+    nextAction = {
+      tab: "form",
+      text:
+        noFormTeacher.length === 1
+          ? `${first.label} has no form teacher, so nobody can take its attendance.`
+          : `${plural(noFormTeacher.length, "class", "classes")} have no form teacher, so nobody can take their attendance. Start with ${first.label}.`,
+      button: `Choose a form teacher for ${first.label}`,
+      go: () => {
+        goTab("form");
+        focusSoon(`form-${first.arm.id}`);
+      },
+    };
+  } else if (listlessLevel) {
+    nextAction = {
+      tab: "subjects",
+      text: `${listlessLevel.name} has no subject list, so this page cannot tell which of its subjects still need a teacher.`,
+      button: `Choose subjects for ${listlessLevel.name}`,
+      go: () => router.push("/admin/academics?tab=classes"),
+    };
+  } else if (subjectGaps.length) {
+    const { row, cov } = subjectGaps[0];
+    const what = cov.missing.length ? shortList(cov.missing.map((s) => s.name)) : "its subjects";
+    nextAction = {
+      tab: "subjects",
+      text:
+        subjectGaps.length === 1
+          ? `${row.label} still needs teachers for ${what}.`
+          : `${plural(subjectGaps.length, "class", "classes")} still need subject teachers. ${row.label} needs ${what}.`,
+      button: `Fill in ${row.label}`,
+      go: () => openClass(row.arm.id),
+    };
+  }
 
-  const removeSubject = useMutation({
-    mutationFn: (id: string) => academicsApi.classSubjectAssignments.remove(id),
-    onSuccess: () => {
-      setPendingSubjectDelete(null);
-      setSubjectError(null);
-      void qc.invalidateQueries({
-        queryKey: ["academics", "class-subject-assignments"],
-      });
-    },
-    onError: (err) => {
-      setPendingSubjectDelete(null);
-      setSubjectError(
-        formatApiError(err, "Could not delete subject assignment"),
-      );
-    },
-  });
-
-  const createFormTeacher = useMutation({
-    mutationFn: () =>
-      academicsApi.classTeacherAssignments.create({
-        teacher: formTeacher,
-        class_level: formClassLevel,
-        arm: formArm,
-        term: formTerm,
-      }),
-    onSuccess: () => {
-      setFormTeacher("");
-      setFormClassLevel("");
-      setFormArm("");
-      setFormTerm("");
-      setFormError(null);
-      void qc.invalidateQueries({
-        queryKey: ["academics", "class-teacher-assignments"],
-      });
-    },
-    onError: (err) => {
-      setFormError(
-        formatApiError(err, "Could not create form-teacher assignment"),
-      );
-    },
-  });
-
-  const removeFormTeacher = useMutation({
-    mutationFn: (id: string) => academicsApi.classTeacherAssignments.remove(id),
-    onSuccess: () => {
-      setPendingFormDelete(null);
-      setFormError(null);
-      void qc.invalidateQueries({
-        queryKey: ["academics", "class-teacher-assignments"],
-      });
-    },
-    onError: (err) => {
-      setPendingFormDelete(null);
-      setFormError(
-        formatApiError(err, "Could not delete form-teacher assignment"),
-      );
-    },
-  });
-
-  const canCreateSubject =
-    Boolean(subjectTeacher) &&
-    Boolean(subjectId) &&
-    Boolean(subjectClassLevel) &&
-    Boolean(subjectArm) &&
-    Boolean(subjectTerm) &&
-    !createSubject.isPending;
-
-  const canCreateFormTeacher =
-    Boolean(formTeacher) &&
-    Boolean(formClassLevel) &&
-    Boolean(formArm) &&
-    Boolean(formTerm) &&
-    !createFormTeacher.isPending;
-
-  const teacherOptions = teachers.data ?? [];
-  const termOptions = terms.data ?? [];
-  const sessionRows = sessions.data ?? [];
+  const doneTabs: Record<AssignmentsTab, boolean> | null = loaded && term
+    ? { form: counted.length > 0 && !noFormTeacher.length, subjects: counted.length > 0 && !subjectGaps.length }
+    : null;
+  const copySources = termList.filter((t) => t.id !== term?.id);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Assignments"
-        description="Assign teachers to subjects and form classes"
+        description="Give every class a form teacher and a teacher for each subject it takes, term by term."
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Class–subject</CardTitle>
-        </CardHeader>
-        <CardBody className="space-y-4">
-          {subjectError ? (
-            <p className="text-sm text-danger">{subjectError}</p>
-          ) : null}
-          {teachers.isError ? (
-            <p className="text-sm text-danger">
-              {formatApiError(teachers.error, "Could not load teachers")}
-            </p>
-          ) : null}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <Label htmlFor="subject-teacher">Teacher</Label>
-              <Select
-                id="subject-teacher"
-                value={subjectTeacher}
-                disabled={catalogsLoading}
-                onChange={(e) => setSubjectTeacher(e.target.value)}
-              >
-                <option value="">
-                  {teachers.isLoading
-                    ? "Loading…"
-                    : teacherOptions.length === 0
-                      ? "No active teachers"
-                      : "Choose teacher"}
-                </option>
-                {teacherOptions.map((m) => (
-                  <option key={m.id} value={m.user}>
-                    {teacherLabel(m)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="subject-subject">Subject</Label>
-              <Select
-                id="subject-subject"
-                value={subjectId}
-                disabled={catalogsLoading}
-                onChange={(e) => setSubjectId(e.target.value)}
-              >
-                <option value="">
-                  {subjects.isLoading ? "Loading…" : "Choose subject"}
-                </option>
-                {(subjects.data ?? []).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code ? `${s.name} (${s.code})` : s.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="subject-term">Term</Label>
-              <Select
-                id="subject-term"
-                value={subjectTerm}
-                disabled={catalogsLoading}
-                onChange={(e) => setSubjectTerm(e.target.value)}
-              >
-                <option value="">
-                  {terms.isLoading ? "Loading…" : "Choose term"}
-                </option>
-                {termOptions.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {termOptionLabel(t, sessionRows)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="subject-class">Class level</Label>
-              <Select
-                id="subject-class"
-                value={subjectClassLevel}
-                disabled={catalogsLoading}
-                onChange={(e) => {
-                  setSubjectClassLevel(e.target.value);
-                  setSubjectArm("");
-                }}
-              >
-                <option value="">
-                  {classLevels.isLoading ? "Loading…" : "Choose class"}
-                </option>
-                {(classLevels.data ?? []).map((level) => (
-                  <option key={level.id} value={level.id}>
-                    {level.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="subject-arm">Arm</Label>
-              <Select
-                id="subject-arm"
-                value={subjectArm}
-                disabled={catalogsLoading || !subjectClassLevel}
-                onChange={(e) => setSubjectArm(e.target.value)}
-              >
-                <option value="">
-                  {!subjectClassLevel
-                    ? "Choose class first"
-                    : arms.isLoading
-                      ? "Loading…"
-                      : "Choose arm"}
-                </option>
-                {subjectArms.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex items-end">
-              <Button
-                size="sm"
-                disabled={!canCreateSubject}
-                onClick={() => createSubject.mutate()}
-              >
-                {createSubject.isPending ? "Assigning…" : "Assign subject"}
-              </Button>
-            </div>
-          </div>
-        </CardBody>
-        <CardBody className="border-t border-ink/10 p-0">
-          {subjectAssignments.isLoading ? (
-            <p className="p-4 text-sm text-ink/70">Loading…</p>
-          ) : subjectAssignments.isError ? (
-            <p className="p-4 text-sm text-danger">
-              {formatApiError(
-                subjectAssignments.error,
-                "Failed to load subject assignments",
-              )}
-            </p>
-          ) : (subjectAssignments.data?.length ?? 0) === 0 ? (
-            <div className="p-4">
-              <EmptyState
-                headline="No subject assignments"
-                body="Pick a teacher, subject, class, arm, and term above."
-              />
-            </div>
-          ) : (
-            <Table>
-              <THead>
-                <TR>
-                  <TH>Teacher</TH>
-                  <TH>Subject</TH>
-                  <TH>Class</TH>
-                  <TH>Term</TH>
-                  <TH>Actions</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {(subjectAssignments.data ?? []).map((a) => (
-                  <TR key={a.id}>
-                    <TD>{a.teacher_email ?? "—"}</TD>
-                    <TD>{a.subject_name ?? a.subject_code ?? "—"}</TD>
-                    <TD>
-                      {[a.class_level_name, a.arm_name]
-                        .filter(Boolean)
-                        .join(" ") || "—"}
-                    </TD>
-                    <TD>{a.term_name ?? "—"}</TD>
-                    <TD>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => setPendingSubjectDelete(a)}
-                      >
-                        Remove
-                      </Button>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          )}
-        </CardBody>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Form teachers</CardTitle>
-        </CardHeader>
-        <CardBody className="space-y-4">
-          {formError ? <p className="text-sm text-danger">{formError}</p> : null}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <Label htmlFor="form-teacher">Teacher</Label>
-              <Select
-                id="form-teacher"
-                value={formTeacher}
-                disabled={catalogsLoading}
-                onChange={(e) => setFormTeacher(e.target.value)}
-              >
-                <option value="">
-                  {teachers.isLoading
-                    ? "Loading…"
-                    : teacherOptions.length === 0
-                      ? "No active teachers"
-                      : "Choose teacher"}
-                </option>
-                {teacherOptions.map((m) => (
-                  <option key={m.id} value={m.user}>
-                    {teacherLabel(m)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="form-term">Term</Label>
-              <Select
-                id="form-term"
-                value={formTerm}
-                disabled={catalogsLoading}
-                onChange={(e) => setFormTerm(e.target.value)}
-              >
-                <option value="">
-                  {terms.isLoading ? "Loading…" : "Choose term"}
-                </option>
-                {termOptions.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {termOptionLabel(t, sessionRows)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="form-class">Class level</Label>
-              <Select
-                id="form-class"
-                value={formClassLevel}
-                disabled={catalogsLoading}
-                onChange={(e) => {
-                  setFormClassLevel(e.target.value);
-                  setFormArm("");
-                }}
-              >
-                <option value="">
-                  {classLevels.isLoading ? "Loading…" : "Choose class"}
-                </option>
-                {(classLevels.data ?? []).map((level) => (
-                  <option key={level.id} value={level.id}>
-                    {level.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="form-arm">Arm</Label>
-              <Select
-                id="form-arm"
-                value={formArm}
-                disabled={catalogsLoading || !formClassLevel}
-                onChange={(e) => setFormArm(e.target.value)}
-              >
-                <option value="">
-                  {!formClassLevel
-                    ? "Choose class first"
-                    : arms.isLoading
-                      ? "Loading…"
-                      : "Choose arm"}
-                </option>
-                {formArms.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex items-end">
-              <Button
-                size="sm"
-                disabled={!canCreateFormTeacher}
-                onClick={() => createFormTeacher.mutate()}
-              >
-                {createFormTeacher.isPending
-                  ? "Assigning…"
-                  : "Assign form teacher"}
-              </Button>
-            </div>
-          </div>
-        </CardBody>
-        <CardBody className="border-t border-ink/10 p-0">
-          {formTeacherAssignments.isLoading ? (
-            <p className="p-4 text-sm text-ink/70">Loading…</p>
-          ) : formTeacherAssignments.isError ? (
-            <p className="p-4 text-sm text-danger">
-              {formatApiError(
-                formTeacherAssignments.error,
-                "Failed to load form-teacher assignments",
-              )}
-            </p>
-          ) : (formTeacherAssignments.data?.length ?? 0) === 0 ? (
-            <div className="p-4">
-              <EmptyState
-                headline="No form-teacher assignments"
-                body="Pick a teacher, class, arm, and term above."
-              />
-            </div>
-          ) : (
-            <Table>
-              <THead>
-                <TR>
-                  <TH>Teacher</TH>
-                  <TH>Class</TH>
-                  <TH>Arm</TH>
-                  <TH>Term</TH>
-                  <TH>Actions</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {(formTeacherAssignments.data ?? []).map((a) => (
-                  <TR key={a.id}>
-                    <TD>{a.teacher_email ?? "—"}</TD>
-                    <TD>{a.class_level_name ?? "—"}</TD>
-                    <TD>{a.arm_name ?? "—"}</TD>
-                    <TD>{a.term_name ?? "—"}</TD>
-                    <TD>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => setPendingFormDelete(a)}
-                      >
-                        Remove
-                      </Button>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          )}
-        </CardBody>
-      </Card>
-
-      <ConfirmDeleteModal
-        open={pendingSubjectDelete !== null}
-        onClose={() => setPendingSubjectDelete(null)}
-        onConfirm={() => {
-          if (pendingSubjectDelete) {
-            removeSubject.mutate(pendingSubjectDelete.id);
-          }
-        }}
-        title="Remove subject assignment"
-        description={
-          pendingSubjectDelete
-            ? `Remove ${subjectAssignmentLabel(pendingSubjectDelete)}? Teachers will lose mark-entry access for this subject.`
-            : ""
+      <p
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className={
+          statusText
+            ? "sticky top-0 z-10 rounded-[var(--radius-nb)] border border-rule bg-paper px-3 py-2 text-sm font-medium text-ink"
+            : "sr-only"
         }
-        pending={removeSubject.isPending}
-        confirmLabel="Remove"
-      />
+      >
+        {statusText}
+      </p>
 
-      <ConfirmDeleteModal
-        open={pendingFormDelete !== null}
-        onClose={() => setPendingFormDelete(null)}
-        onConfirm={() => {
-          if (pendingFormDelete) {
-            removeFormTeacher.mutate(pendingFormDelete.id);
-          }
-        }}
-        title="Remove form-teacher assignment"
-        description={
-          pendingFormDelete
-            ? `Remove ${formTeacherLabel(pendingFormDelete)}? That teacher will lose attendance marking for this class.`
-            : ""
-        }
-        pending={removeFormTeacher.isPending}
-        confirmLabel="Remove"
-      />
+      {loadError ? (
+        <p role="alert" className="text-sm font-medium text-danger-ink">
+          {formatApiError(loadError, "Could not load assignments. Refresh to try again.")}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="w-full max-w-xs">
+          <Label htmlFor="assign-term">Term</Label>
+          <Select
+            id="assign-term"
+            className="min-h-11"
+            value={term?.id ?? ""}
+            disabled={!termList.length}
+            onChange={(e) => {
+              setTermId(e.target.value);
+              setUrl("term", e.target.value);
+              setTool(null);
+              setOpenArm(null);
+            }}
+          >
+            {!termList.length ? <option value="">{terms.isLoading ? "Loading…" : "No terms yet"}</option> : null}
+            {termList.map((t) => (
+              <option key={t.id} value={t.id}>
+                {termLabel(t)}
+                {t.is_active ? " (current)" : ""}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            className="min-h-11"
+            aria-expanded={tool === "bulk"}
+            disabled={!term || !rows.length || !teachers.length}
+            onClick={() => {
+              setTool(tool === "bulk" ? null : "bulk");
+              if (tool !== "bulk") focusSoon("bulk-teacher");
+            }}
+          >
+            One teacher, several classes
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="min-h-11"
+            aria-expanded={tool === "copy"}
+            disabled={!term || !copySources.length}
+            onClick={() => {
+              setTool(tool === "copy" ? null : "copy");
+              if (tool !== "copy") focusSoon("copy-from");
+            }}
+          >
+            Copy from another term
+          </Button>
+          <Link href="/admin/staff/import" className={buttonClass({ variant: "ghost", size: "sm", className: "min-h-11" })}>
+            Import from a spreadsheet
+          </Link>
+        </div>
+      </div>
+
+      {term && tool === "bulk" ? (
+        <BulkAssignPanel
+          term={term}
+          rows={shownRows}
+          subjects={subjectList}
+          assignments={subjectAssignments}
+          empty={empty}
+          teachers={teachers}
+          names={names}
+          onClose={() => setTool(null)}
+          announce={announce}
+        />
+      ) : null}
+      {term && tool === "copy" ? (
+        <CopyTermPanel
+          term={term}
+          sources={copySources}
+          defaultSource={previousTerm?.id}
+          onClose={() => setTool(null)}
+          announce={announce}
+        />
+      ) : null}
+
+      {loaded ? (
+        <NextStepLine
+          action={nextAction}
+          doneText={`Every class has a form teacher and a teacher for each of its subjects in ${term ? termLabel(term) : "this term"}.`}
+        />
+      ) : null}
+
+      {term && rows.length ? (
+        <div className="space-y-4">
+          <StepTabs
+            items={TAB_ITEMS}
+            label="Assignments"
+            tab={tab}
+            onChange={goTab}
+            done={doneTabs}
+            counts={loaded ? { form: noFormTeacher.length || undefined, subjects: subjectGaps.length || undefined } : undefined}
+          />
+          <div role="tabpanel" id={`tab-panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+            {!loaded ? (
+              <p className="text-sm text-ink/70">Loading…</p>
+            ) : tab === "form" ? (
+              <FormTeachersPanel
+                term={term}
+                rows={shownRows}
+                assignments={formAssignments}
+                empty={empty}
+                teachers={teachers}
+                names={names}
+                announce={announce}
+              />
+            ) : (
+              <SubjectTeachersPanel
+                term={term}
+                rows={shownRows}
+                subjects={subjectList}
+                assignments={subjectAssignments}
+                empty={empty}
+                teachers={teachers}
+                names={names}
+                openArm={openArm}
+                setOpenArm={setOpenArm}
+                announce={announce}
+              />
+            )}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

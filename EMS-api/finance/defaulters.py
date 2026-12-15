@@ -108,7 +108,8 @@ def defaulter_rows(term, *, class_level_id=None, arm_id=None, min_balance=None, 
     from academics.models import Enrollment
 
     invoices = (
-        Invoice.objects.filter(term=term)
+        # Optional fees are never owed, so never a defaulter.
+        Invoice.objects.filter(term=term, is_optional=False)
         .exclude(status=Invoice.Status.CANCELLED)
         .select_related('student')
         .prefetch_related(
@@ -368,7 +369,7 @@ class DefaulterRemindView(APIView):
             return Response({'detail': 'Term not found.'}, status=status.HTTP_400_BAD_REQUEST)
 
         invoices = list(
-            Invoice.objects.filter(term=term, pk__in=data['invoice_ids'])
+            Invoice.objects.filter(term=term, pk__in=data['invoice_ids'], is_optional=False)
             .exclude(status=Invoice.Status.CANCELLED)
             .select_related('student')
             .annotate(amount_paid_total=paid_amount_annotation())

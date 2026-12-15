@@ -25,9 +25,11 @@ import { academicsApi, currentTerm } from "@/lib/api/academics";
 import { financeApi } from "@/lib/api/finance";
 import { attendanceApi } from "@/lib/api/attendance";
 import { useAppSession } from "@/lib/auth/use-app-session";
+import { usePageTitle } from "@/lib/use-page-title";
 
 export default function AdminHomePage() {
   const { displayName, schoolName } = useAppSession();
+  usePageTitle("Dashboard", schoolName);
   const terms = useQuery({
     queryKey: ["academics", "terms"],
     queryFn: () => academicsApi.terms.list(),
@@ -54,7 +56,6 @@ export default function AdminHomePage() {
 
   return (
     <div className="space-y-8">
-      <title>{`Dashboard · ${schoolName} · Kowe`}</title>
       <PageHeader
         title={`Welcome, ${displayName}`}
         description="School operations overview"

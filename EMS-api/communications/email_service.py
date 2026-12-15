@@ -218,6 +218,7 @@ class EmailNotificationService:
             portal_url=portal_url,
         )
         context['amount_due'] = format_naira(invoice.total_amount)
+        context['is_optional'] = invoice.is_optional
         context['line_items'] = [
             {
                 'name': line.name,

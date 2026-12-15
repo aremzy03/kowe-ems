@@ -146,6 +146,35 @@ class ClassLevelViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
         created = bool(result['created_levels'] or result['created_arms'])
         return Response(result, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
+    @action(detail=False, methods=['post'], url_path='set-subjects')
+    def set_subjects(self, request):
+        """
+        POST /api/academics/class-levels/set-subjects/ {class_levels: [id], subjects: [id]}
+
+        Gives each class the same subject list, replacing what it had.
+        """
+        level_ids = request.data.get('class_levels')
+        subject_ids = request.data.get('subjects')
+        errors = {}
+        if not isinstance(level_ids, list) or not level_ids or not all(_is_uuid(i) for i in level_ids):
+            errors['class_levels'] = 'Choose at least one class.'
+        if not isinstance(subject_ids, list) or not all(_is_uuid(i) for i in subject_ids):
+            errors['subjects'] = 'Send the subjects as a list.'
+        if errors:
+            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+        levels = list(ClassLevel.objects.filter(pk__in=level_ids))
+        subjects = list(Subject.objects.filter(pk__in=subject_ids))
+        if len(levels) != len(set(level_ids)) or len(subjects) != len(set(subject_ids)):
+            return Response(
+                {'detail': 'A class or subject no longer exists. Refresh and try again.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        with transaction.atomic():
+            for level in levels:
+                level.subjects.set(subjects)
+        levels.sort(key=lambda level: (level.order, level.name))
+        return Response(ClassLevelSerializer(levels, many=True).data)
+
     @action(detail=False, methods=['post'], url_path='reorder')
     def reorder(self, request):
         """
@@ -496,6 +525,98 @@ class ClassSubjectAssignmentViewSet(viewsets.ModelViewSet):
     serializer_class = ClassSubjectAssignmentSerializer
     permission_classes = [IsSchoolAdmin]
 
+    def get_queryset(self):
+        return _for_term(super().get_queryset(), self.request)
+
+    @action(detail=False, methods=['post'], url_path='bulk')
+    def bulk(self, request):
+        """
+        POST /api/academics/class-subject-assignments/bulk/
+        {teacher, subject, term, arms: [id], replace: false}
+
+        One teacher takes one subject in many classes. A class someone else
+        already teaches it in is reported, or handed over when ``replace``.
+        """
+        from academics.assignment_bulk import assign_subject_to_arms
+
+        arm_ids = request.data.get('arms')
+        if not isinstance(arm_ids, list) or not arm_ids or not all(_is_uuid(i) for i in arm_ids):
+            return Response({'arms': 'Choose at least one class.'}, status=status.HTTP_400_BAD_REQUEST)
+        if Arm.objects.filter(pk__in=arm_ids).count() != len(set(arm_ids)):
+            return Response({'arms': 'One of those classes no longer exists. Refresh and try again.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        fields = ClassSubjectAssignmentSerializer().fields
+        values, errors = {}, {}
+        for key in ('teacher', 'subject', 'term'):
+            try:
+                values[key] = fields[key].run_validation(request.data.get(key))
+            except serializers.ValidationError as exc:
+                errors[key] = exc.detail
+        if 'teacher' in values:
+            try:
+                ClassSubjectAssignmentSerializer().validate_teacher(values['teacher'])
+            except serializers.ValidationError as exc:
+                errors['teacher'] = exc.detail
+        if errors:
+            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+        result = assign_subject_to_arms(
+            teacher=values['teacher'], subject=values['subject'], term=values['term'],
+            arm_ids=arm_ids, replace=bool(request.data.get('replace')),
+        )
+        changed = result['created'] or result['replaced']
+        return Response(result, status=status.HTTP_201_CREATED if changed else status.HTTP_200_OK)
+
+    @action(detail=False, methods=['get'], url_path='classes-in-use')
+    def classes_in_use(self, request):
+        """
+        GET /api/academics/class-subject-assignments/classes-in-use/?term=<id>
+
+        Arm ids with active students this term: the classes the setup
+        checklist and to-dos count, so the assignments page counts the same.
+        """
+        from academics.todos import _enrolled_arms
+
+        term = Term.objects.filter(pk=request.query_params.get('term')).first() \
+            if _is_uuid(request.query_params.get('term')) else None
+        if term is None:
+            return Response({'term': 'Choose a term.'}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'arms': [str(arm_id) for _, arm_id in _enrolled_arms(term)]})
+
+    @action(detail=False, methods=['post'], url_path='copy')
+    def copy(self, request):
+        """
+        POST /api/academics/class-subject-assignments/copy/
+        {from_term, to_term, subject_teachers: true, form_teachers: true}
+
+        Carries over another term's teachers where ``to_term`` has none yet.
+        """
+        from academics.assignment_bulk import copy_term_assignments
+
+        terms = {
+            str(t.pk): t for t in Term.objects.filter(
+                pk__in=[i for i in (request.data.get('from_term'), request.data.get('to_term')) if _is_uuid(i)],
+            )
+        }
+        source = terms.get(str(request.data.get('from_term')))
+        target = terms.get(str(request.data.get('to_term')))
+        if source is None or target is None or source.pk == target.pk:
+            return Response({'detail': 'Choose two different terms.'}, status=status.HTTP_400_BAD_REQUEST)
+        result = copy_term_assignments(
+            source=source, target=target,
+            subject_teachers=request.data.get('subject_teachers', True) is not False,
+            form_teachers=request.data.get('form_teachers', True) is not False,
+        )
+        changed = result['subject_teachers'] or result['form_teachers']
+        return Response(result, status=status.HTTP_201_CREATED if changed else status.HTTP_200_OK)
+
+
+def _for_term(queryset, request):
+    """``?term=<id>`` limits a list to one term; without it every term is listed."""
+    term = request.query_params.get('term')
+    if term and _is_uuid(term):
+        return queryset.filter(term_id=term)
+    return queryset
+
 
 class ClassTeacherAssignmentViewSet(viewsets.ModelViewSet):
     """
@@ -514,6 +635,9 @@ class ClassTeacherAssignmentViewSet(viewsets.ModelViewSet):
     ).all()
     serializer_class = ClassTeacherAssignmentSerializer
     permission_classes = [IsSchoolAdmin]
+
+    def get_queryset(self):
+        return _for_term(super().get_queryset(), self.request)
 
 
 # ---------------------------------------------------------------------------

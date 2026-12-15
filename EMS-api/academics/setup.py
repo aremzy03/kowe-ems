@@ -114,18 +114,26 @@ def school_year_gaps(term):
     if session is not None:
         have = set(Term.objects.filter(session=session).values_list('name', flat=True))
         missing_terms = [f'{name} term' for name in TERM_NAMES if name not in have]
-    levels = list(ClassLevel.objects.annotate(n=Count('arms')).order_by('order', 'name'))
+    levels = list(
+        ClassLevel.objects.annotate(n=Count('arms', distinct=True), n_subjects=Count('subjects', distinct=True))
+        .order_by('order', 'name')
+    )
     no_arm = [level.name for level in levels if level.n == 0]
     to_add = list(missing_terms)
     if not levels:
         to_add.append('classes')
-    if not Subject.objects.exists():
+    has_subjects = Subject.objects.exists()
+    if not has_subjects:
         to_add.append('subjects')
+    # Each class's subject list is what the assignments page checks teachers against.
+    no_list = [level.name for level in levels if level.n_subjects == 0] if has_subjects else []
     gaps = []
     if to_add:
         gaps.append(_gap('Still to add', to_add))
     if no_arm:
         gaps.append(_gap('Classes with no arm', no_arm))
+    if no_list:
+        gaps.append(_gap('Classes with no subjects chosen', no_list))
     return session, gaps
 
 
@@ -236,8 +244,8 @@ def _staff_step(term, todos, enrolled):
         gaps.append(f'{_plural(no_form, "class", "classes")} {"has" if no_form == 1 else "have"} no form teacher')
     if no_subjects:
         gaps.append(
-            f'{_plural(no_subjects, "class", "classes")} {"has" if no_subjects == 1 else "have"} '
-            'no subject teachers'
+            f'{_plural(no_subjects, "class", "classes")} {"needs" if no_subjects == 1 else "need"} '
+            'subject teachers'
         )
     if invited:
         gaps.append(f'{_plural(invited, "invite")} not accepted yet')
@@ -249,7 +257,7 @@ def _staff_step(term, todos, enrolled):
         if no_form:
             lists.append(_gap('No form teacher', todos['no_form_teacher']['items'], total=no_form))
         if no_subjects:
-            lists.append(_gap('No subject teachers', todos['no_subject_teachers']['items'], total=no_subjects))
+            lists.append(_gap('Needs subject teachers', todos['no_subject_teachers']['items'], total=no_subjects))
         return _step('staff', title, IN_PROGRESS, summary, '/admin/assignments', counts, gaps=lists)
     summary = f'{_plural(teachers, "teacher")} on staff and every class has its teachers.'
     if invited:

@@ -73,7 +73,8 @@ export default function ParentHomePage() {
   });
 
   const mine = (invoices.data ?? []).filter((inv) => inv.student === childId);
-  const open = mine.filter((inv) => balanceOf(inv) > 0);
+  // Optional fees (uniform, bus) are never owed; they show on the Fees page.
+  const open = mine.filter((inv) => !inv.is_optional && balanceOf(inv) > 0);
   const owed = open.reduce((sum, inv) => sum + balanceOf(inv), 0);
   const payHref =
     open.length === 1

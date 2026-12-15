@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
 import { Badge, Button, EditButton, Input, Label, Select } from "@/components/ui";
-import { ConfirmDeleteModal, CopyButton, Modal } from "@/components/ui/client";
+import { ConfirmDeleteModal, CopyButton, Modal, SearchPicker } from "@/components/ui/client";
 import {
   academicsApi,
   type Guardian,
@@ -477,15 +477,18 @@ function DrawerBody({
           >
             <div className="min-w-0 flex-1">
               <Label htmlFor="gd-existing">Guardian</Label>
-              <Select id="gd-existing" value={existingId} onChange={(e) => setExistingId(e.target.value)}>
-                <option value="">Choose a guardian</option>
-                {unlinkedGuardians.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {guardianLabel(g)}
-                    {g.phone_number ? ` · ${g.phone_number}` : ""}
-                  </option>
-                ))}
-              </Select>
+              <SearchPicker
+                id="gd-existing"
+                value={existingId}
+                onChange={setExistingId}
+                options={unlinkedGuardians.map((g) => ({
+                  id: g.id,
+                  label: `${guardianLabel(g)}${g.phone_number ? ` · ${g.phone_number}` : ""}`,
+                  keywords: [g.phone_number, g.email].filter(Boolean).join(" "),
+                }))}
+                placeholder="Type a name, phone or email"
+                emptyMessage="No guardian matches. Add them as a new guardian instead."
+              />
             </div>
             <Button type="submit" variant="secondary" size="sm" disabled={linkExisting.isPending || !existingId}>
               {linkExisting.isPending ? "Linking…" : "Link"}

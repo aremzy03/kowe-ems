@@ -233,9 +233,12 @@ export default function BursarInvoiceDetailPage() {
                     <Money amount={balance} />
                   </p>
                 </div>
-                <Badge variant={statusVariant(data.status)}>
-                  {statusLabel(data.status)}
-                </Badge>
+                <span className="inline-flex flex-wrap gap-1.5">
+                  {data.is_optional ? <Badge variant="info">Optional: never chased if unpaid</Badge> : null}
+                  <Badge variant={statusVariant(data.status)}>
+                    {statusLabel(data.status)}
+                  </Badge>
+                </span>
               </CardBody>
             </Card>
           </div>

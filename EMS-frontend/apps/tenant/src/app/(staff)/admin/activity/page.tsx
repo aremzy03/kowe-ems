@@ -30,6 +30,7 @@ import {
 import { formatApiError } from "@/lib/api/errors";
 import { membershipsApi } from "@/lib/api/memberships";
 import { formatDateTime } from "@/lib/format-date";
+import { SearchPicker } from "@/components/ui/client";
 
 const AREAS: { value: ActivityArea; label: string; variant: BadgeVariant }[] = [
   { value: "grades", label: "Grades", variant: "info" },
@@ -127,18 +128,14 @@ export default function ActivityLogPage() {
           </div>
           <div>
             <Label htmlFor="act-person">Person</Label>
-            <Select
+            <SearchPicker
               id="act-person"
               value={actor}
-              onChange={(e) => setActor(e.target.value)}
-            >
-              <option value="">Anyone</option>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </Select>
+              onChange={setActor}
+              allLabel="Anyone"
+              options={people.map((p) => ({ id: p.id, label: p.label }))}
+              placeholder="Type a name"
+            />
           </div>
           <div>
             <Label htmlFor="act-from">From</Label>

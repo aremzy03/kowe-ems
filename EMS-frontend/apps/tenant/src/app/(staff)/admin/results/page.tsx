@@ -21,7 +21,7 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { Modal, Toast } from "@/components/ui/client";
+import { Modal, Toast, SearchPicker } from "@/components/ui/client";
 import {
   academicsApi,
   currentTerm,
@@ -289,17 +289,14 @@ export default function AdminPublishResultsPage() {
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <Label htmlFor="publish-class-level">Class level</Label>
-              <Select
+              <SearchPicker
                 id="publish-class-level"
                 value={classLevel}
-                disabled={catalogsLoading}
-                onChange={(event) => onClassLevelChange(event.target.value)}
-              >
-                <option value="">{catalogsLoading ? "Loading…" : "Select class level"}</option>
-                {levelOptions.map((level) => (
-                  <option key={level.id} value={level.id}>{level.name}</option>
-                ))}
-              </Select>
+                loading={catalogsLoading}
+                onChange={onClassLevelChange}
+                options={levelOptions.map((level) => ({ id: level.id, label: level.name }))}
+                placeholder="Type a class, e.g. JSS1"
+              />
             </div>
             <div>
               <Label htmlFor="publish-arm">Arm</Label>

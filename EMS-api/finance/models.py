@@ -134,6 +134,11 @@ class FeeStructure(models.Model):
     ``class_level`` set: only that class (e.g. JSS1 / 1st term / Tuition).
     ``class_level`` null: every class in the term (textbook, uniform, bus).
 
+    ``is_optional``: billed to everyone, but the parent may choose not to
+    pay it (uniform, bus fare). It goes on its own invoice, marked
+    optional, and an unpaid optional invoice is never counted as owed:
+    not in balances, arrears, defaulters, reminders or transcript checks.
+
     Invoice generation bills class fees as one itemized invoice and each
     school-wide fee as its own invoice, so a parent can pay them separately
     or together. Amounts are Decimal end-to-end — never float.
@@ -158,6 +163,7 @@ class FeeStructure(models.Model):
         help_text='What the charge is for, e.g. "Tuition", "PTA Levy", "Sports Fee".',
     )
     amount = models.DecimalField(max_digits=12, decimal_places=2)
+    is_optional = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['term', 'class_level', 'name']
@@ -224,6 +230,9 @@ class Invoice(models.Model):
         related_name='invoices',
     )
     total_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    # One optional fee (see FeeStructure.is_optional). Counted as owed only
+    # as far as it has been paid; see services.counted_amounts.
+    is_optional = models.BooleanField(default=False, db_index=True)
     status = models.CharField(
         max_length=20,
         choices=Status.choices,

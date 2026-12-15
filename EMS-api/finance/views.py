@@ -1,8 +1,9 @@
 import uuid
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Exists, F, OuterRef, Prefetch, ProtectedError
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, ProtectedError
 from rest_framework import serializers, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -355,6 +356,14 @@ class SchoolPaymentAccountView(APIView):
 # ---------------------------------------------------------------------------
 
 
+def _looks_like_uuid(value):
+    try:
+        uuid.UUID(str(value))
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
 class FeeStructureViewSet(viewsets.ModelViewSet):
     """Full CRUD for fee items — school admin or bursar."""
 
@@ -362,9 +371,86 @@ class FeeStructureViewSet(viewsets.ModelViewSet):
         'class_level',
         'term',
         'term__session',
-    ).all()
+    ).annotate(billed_count=Count('invoice_line_items')).all()
     serializer_class = FeeStructureSerializer
     permission_classes = [IsAdminOrBursar]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        term = self.request.query_params.get('term')
+        if term and _looks_like_uuid(term):
+            qs = qs.filter(term_id=term)
+        return qs
+
+    @action(detail=False, methods=['post'], url_path='bulk')
+    def bulk(self, request):
+        """
+        POST /api/finance/fee-structures/bulk/
+        {term, name, amount, is_optional, class_levels: [id]}
+
+        The same fee for many classes, one fee item per class. A class that
+        already has a fee with this name in the term is skipped.
+        """
+        from academics.models import ClassLevel
+        from finance.fee_bulk import add_fee_to_classes
+
+        ids = request.data.get('class_levels')
+        if not isinstance(ids, list) or not ids or not all(_looks_like_uuid(i) for i in ids):
+            return Response({'class_levels': 'Choose at least one class.'}, status=status.HTTP_400_BAD_REQUEST)
+        levels = list(ClassLevel.objects.filter(pk__in=ids))
+        if len(levels) != len(set(map(str, ids))):
+            return Response(
+                {'class_levels': 'A class no longer exists. Refresh and try again.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        check = FeeStructureSerializer(data={
+            'term': request.data.get('term'), 'name': request.data.get('name'),
+            'amount': request.data.get('amount'), 'is_optional': request.data.get('is_optional', False),
+            'class_level': str(levels[0].pk),
+        })
+        if not check.is_valid():
+            return Response(check.errors, status=status.HTTP_400_BAD_REQUEST)
+        data = check.validated_data
+        result = add_fee_to_classes(
+            term=data['term'], class_levels=levels, name=data['name'].strip(),
+            amount=data['amount'], is_optional=data.get('is_optional', False), actor=request.user,
+        )
+        return Response(result, status=status.HTTP_201_CREATED if result['created'] else status.HTTP_200_OK)
+
+    @action(detail=False, methods=['get'], url_path='coverage')
+    def coverage(self, request):
+        """
+        GET /api/finance/fee-structures/coverage/?term=<id>
+
+        Classes with students this term, and those of them with no required
+        fee: what the setup checklist counts.
+        """
+        from academics.models import Term
+        from finance.fee_bulk import fee_coverage
+
+        term_id = request.query_params.get('term')
+        term = Term.objects.filter(pk=term_id).first() if _looks_like_uuid(term_id) else None
+        if term is None:
+            return Response({'term': 'Choose a term.'}, status=status.HTTP_400_BAD_REQUEST)
+        result = fee_coverage(term)
+        return Response({
+            'in_use': [str(level.pk) for level in result['in_use']],
+            'missing': [str(level.pk) for level in result['missing']],
+        })
+
+    @action(detail=False, methods=['post'], url_path='copy')
+    def copy(self, request):
+        """POST /api/finance/fee-structures/copy/ {from_term, to_term}: carry another term's fees over."""
+        from academics.models import Term
+        from finance.fee_bulk import copy_term_fees
+
+        ids = [request.data.get('from_term'), request.data.get('to_term')]
+        terms = {str(t.pk): t for t in Term.objects.filter(pk__in=[i for i in ids if _looks_like_uuid(i)])}
+        source, target = terms.get(str(ids[0])), terms.get(str(ids[1]))
+        if source is None or target is None or source.pk == target.pk:
+            return Response({'detail': 'Choose two different terms.'}, status=status.HTTP_400_BAD_REQUEST)
+        result = copy_term_fees(source=source, target=target, actor=request.user)
+        return Response(result, status=status.HTTP_201_CREATED if result['copied'] else status.HTTP_200_OK)
 
     def _audit(self, action, instance, **extra):
         audit(

@@ -13,3 +13,4 @@ export {
   type EntitySearchFieldProps,
   type EntitySearchOption,
 } from "./entity-search-field";
+export { SearchPicker, type SearchPickerOption } from "./search-picker";

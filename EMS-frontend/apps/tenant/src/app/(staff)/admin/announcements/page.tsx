@@ -23,7 +23,7 @@ import {
   TR,
   Textarea,
 } from "@/components/ui";
-import { Modal, Toast } from "@/components/ui/client";
+import { Modal, Toast, SearchPicker } from "@/components/ui/client";
 import { academicsApi, currentTerm } from "@/lib/api/academics";
 import { LIST_PAGE_SIZE } from "@/lib/api/paginate";
 import { useClampPage, useListParams } from "@/lib/list-params";
@@ -247,31 +247,25 @@ function AnnouncementsInner() {
             {audience === "class_level" ? (
               <div>
                 <Label htmlFor="ann-class">Class</Label>
-                <Select
+                <SearchPicker
                   id="ann-class"
                   value={classLevel}
-                  onChange={(e) => setClassLevel(e.target.value)}
-                >
-                  <option value="">Choose a class</option>
-                  {(classLevels.data ?? []).map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                </Select>
+                  onChange={setClassLevel}
+                  options={(classLevels.data ?? []).map((l) => ({ id: l.id, label: l.name }))}
+                  placeholder="Type a class, e.g. JSS1"
+                />
               </div>
             ) : null}
             {audience === "arm" ? (
               <div>
                 <Label htmlFor="ann-arm">Arm</Label>
-                <Select id="ann-arm" value={arm} onChange={(e) => setArm(e.target.value)}>
-                  <option value="">Choose an arm</option>
-                  {armOptions.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.label}
-                    </option>
-                  ))}
-                </Select>
+                <SearchPicker
+                  id="ann-arm"
+                  value={arm}
+                  onChange={setArm}
+                  options={armOptions}
+                  placeholder="Type a class and arm, e.g. JSS1 A"
+                />
               </div>
             ) : null}
             <div>

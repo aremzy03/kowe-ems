@@ -9,7 +9,6 @@ import {
   EmptyState,
   Label,
   PageHeader,
-  Select,
   Table,
   TBody,
   TD,
@@ -21,6 +20,7 @@ import { academicsApi } from "@/lib/api/academics";
 import { assessmentApi } from "@/lib/api/assessment";
 import { formatApiError } from "@/lib/api/errors";
 import { teacherClasses, teacherClassLabel } from "@/lib/teacher/classes";
+import { SearchPicker } from "@/components/ui/client";
 
 type BroadsheetColumn = {
   key: string;
@@ -143,34 +143,30 @@ export default function TeacherBroadsheetPage() {
           <CardBody className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="bs-class">Class</Label>
-              <Select
+              <SearchPicker
                 id="bs-class"
                 value={selected?.key ?? ""}
-                onChange={(e) => {
-                  setPicked(e.target.value);
+                onChange={(next) => {
+                  setPicked(next);
                   setSubject("");
                   setDone(false);
                 }}
                 disabled={options.length === 1}
-              >
-                {options.map((c) => (
-                  <option key={c.key} value={c.key}>
-                    {teacherClassLabel(c)}
-                  </option>
-                ))}
-              </Select>
+                options={options.map((c) => ({ id: c.key, label: teacherClassLabel(c) }))}
+                placeholder="Type a class, e.g. JSS1 A"
+              />
             </div>
             {selected && selected.subjects.length > 0 && (selected.isFormClass || selected.subjects.length > 1) ? (
               <div>
                 <Label htmlFor="bs-subject">Subject</Label>
-                <Select id="bs-subject" value={subject} onChange={(e) => setSubject(e.target.value)}>
-                  <option value="">{selected.isFormClass ? "All subjects" : "All my subjects"}</option>
-                  {selected.subjects.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </Select>
+                <SearchPicker
+                  id="bs-subject"
+                  value={subject}
+                  onChange={setSubject}
+                  allLabel={selected.isFormClass ? "All subjects" : "All my subjects"}
+                  options={selected.subjects.map((s) => ({ id: s.id, label: s.name }))}
+                  placeholder="Type a subject"
+                />
               </div>
             ) : null}
           </CardBody>

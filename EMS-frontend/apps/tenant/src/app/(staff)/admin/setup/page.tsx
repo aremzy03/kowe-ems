@@ -27,6 +27,7 @@ import {
 import { formatApiError } from "@/lib/api/errors";
 import { track } from "@/lib/analytics";
 import { useAppSession } from "@/lib/auth/use-app-session";
+import { usePageTitle } from "@/lib/use-page-title";
 import { cn } from "@/lib/cn";
 
 const STATE: Record<SetupStepState, { label: string; variant: BadgeVariant }> = {
@@ -171,6 +172,7 @@ function StepRow({
 
 export default function SchoolSetupPage() {
   const { schoolName } = useAppSession();
+  usePageTitle("Setup", schoolName);
   const queryClient = useQueryClient();
   const setup = useSchoolSetup();
 
@@ -200,7 +202,6 @@ export default function SchoolSetupPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-8">
-      <title>{`Setup · ${schoolName} · Kowe`}</title>
       <PageHeader
         title={`Set up ${schoolName}`}
         description="Work through these in order. You can leave and come back; each step updates as you go."

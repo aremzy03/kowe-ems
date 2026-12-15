@@ -15,8 +15,6 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from academics.models import (
-    ClassSubjectAssignment,
-    ClassTeacherAssignment,
     Enrollment,
     SchoolProfile,
     Student,
@@ -100,10 +98,9 @@ def _term_checks(term):
         ))
         return todos
 
-    with_form_teacher = set(
-        ClassTeacherAssignment.objects.filter(term=term).values_list('class_level_id', 'arm_id')
-    )
-    no_form_teacher = [label for key, label in arms.items() if key not in with_form_teacher]
+    from academics.coverage import form_teacher_gaps, subject_gaps
+
+    no_form_teacher = [arms[key] for key in form_teacher_gaps(term, arms)]
     if no_form_teacher:
         n = len(no_form_teacher)
         todos.append(_todo(
@@ -115,16 +112,15 @@ def _term_checks(term):
             count=n, items=no_form_teacher,
         ))
 
-    with_subjects = set(
-        ClassSubjectAssignment.objects.filter(term=term).values_list('class_level_id', 'arm_id')
-    )
-    no_subjects = [label for key, label in arms.items() if key not in with_subjects]
+    # A class with a subject list needs a teacher for each subject on it;
+    # one without a list needs at least one subject teacher.
+    no_subjects = [arms[key] for key in subject_gaps(term, arms)]
     if no_subjects:
         n = len(no_subjects)
         todos.append(_todo(
             'no_subject_teachers', BLOCKER,
-            f'Assign subject teachers to {_plural(n, "class", "classes")}',
-            'No teacher can enter marks for these classes yet.',
+            f'Assign subject teachers in {_plural(n, "class", "classes")}',
+            'Some subjects in these classes have no teacher, so nobody can enter their marks.',
             '/admin/assignments',
             count=n, items=no_subjects,
         ))
@@ -166,22 +162,18 @@ def _results_checks(term, arms):
 def _fee_checks(term, arms):
     from finance.models import FeeStructure
 
+    from finance.fee_bulk import fee_coverage
+
     todos = []
-    fees = FeeStructure.objects.filter(term=term)
-    class_levels = {}
-    for (class_level_id, _arm_id), label in arms.items():
-        class_levels.setdefault(class_level_id, label.rsplit(' ', 1)[0])
-    with_class_fees = set(
-        fees.exclude(class_level__isnull=True).values_list('class_level_id', flat=True)
-    )
-    no_fees = [name for cid, name in class_levels.items() if cid not in with_class_fees]
+    # Classes with students and no required fee (see fee_coverage).
+    no_fees = [level.name for level in fee_coverage(term)['missing']]
     if no_fees:
         n = len(no_fees)
         todos.append(_todo(
             'no_class_fees', WARNING,
             f'Set fees for {_plural(n, "class", "classes")}',
             f'There are students in {"this class" if n == 1 else "these classes"} '
-            f'but no class fees for {term}.',
+            f'but no required fee for {term}, so they would not be billed.',
             '/admin/fee-structures',
             count=n, items=no_fees,
         ))

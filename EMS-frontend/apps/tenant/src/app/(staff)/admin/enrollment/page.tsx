@@ -22,7 +22,7 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { ConfirmDeleteModal } from "@/components/ui/client";
+import { ConfirmDeleteModal, SearchPicker } from "@/components/ui/client";
 import {
   academicsApi,
   currentTerm,
@@ -275,24 +275,18 @@ function AdminEnrollmentInner() {
           </div>
           <div>
             <Label htmlFor="enroll-class">Class level</Label>
-            <Select
+            <SearchPicker
               id="enroll-class"
               value={classLevel}
+              loading={classLevels.isLoading}
               disabled={catalogsLoading}
-              onChange={(e) => {
-                setClassLevel(e.target.value);
+              onChange={(next) => {
+                setClassLevel(next);
                 setArm("");
               }}
-            >
-              <option value="">
-                {classLevels.isLoading ? "Loading…" : "Choose class"}
-              </option>
-              {(classLevels.data ?? []).map((level) => (
-                <option key={level.id} value={level.id}>
-                  {level.name}
-                </option>
-              ))}
-            </Select>
+              options={(classLevels.data ?? []).map((level) => ({ id: level.id, label: level.name }))}
+              placeholder="Type a class, e.g. JSS1"
+            />
           </div>
           <div>
             <Label htmlFor="enroll-arm">Arm</Label>
@@ -360,18 +354,14 @@ function AdminEnrollmentInner() {
         </div>
         <div className="w-[calc(50%-0.375rem)] sm:w-40">
           <Label htmlFor="enr-class">Class</Label>
-          <Select
+          <SearchPicker
             id="enr-class"
             value={list.filters.class}
-            onChange={(e) => list.setFilters({ class: e.target.value, arm: "" })}
-          >
-            <option value="">All classes</option>
-            {(classLevels.data ?? []).map((level) => (
-              <option key={level.id} value={level.id}>
-                {level.name}
-              </option>
-            ))}
-          </Select>
+            onChange={(next) => list.setFilters({ class: next, arm: "" })}
+            allLabel="All classes"
+            options={(classLevels.data ?? []).map((level) => ({ id: level.id, label: level.name }))}
+            placeholder="Type a class, e.g. JSS1"
+          />
         </div>
         {list.filters.class && filterArms.length > 0 ? (
           <div className="w-[calc(50%-0.375rem)] sm:w-32">
