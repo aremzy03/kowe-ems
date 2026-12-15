@@ -237,10 +237,8 @@ function ManualPaymentForm() {
           ) : null}
         </div>
         {invoices.error ? (
-          <p className="text-sm text-danger-ink">
-            {invoices.error instanceof Error
-              ? invoices.error.message
-              : "Failed to load invoices"}
+          <p role="alert" className="text-sm text-danger-ink">
+            {formatApiError(invoices.error, "Could not load this student's invoices")}
           </p>
         ) : null}
         <div>

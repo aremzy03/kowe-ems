@@ -56,9 +56,14 @@ function lookupError(err: unknown): string {
   if (err instanceof ApiRequestError) {
     if (err.status === 429) return "Too many checks in a short time. Try again in a few minutes.";
     const mapped = mapDrfErrors(err.data);
-    return mapped.fields.account_number ?? mapped.fields.bank_code ?? mapped.form ?? err.message;
+    return (
+      mapped.fields.account_number ??
+      mapped.fields.bank_code ??
+      mapped.form ??
+      formatApiError(err, "Could not check the account")
+    );
   }
-  return err instanceof Error ? err.message : "Could not check the account.";
+  return formatApiError(err, "Could not check the account");
 }
 
 export function PaymentAccountPanel() {
@@ -160,10 +165,10 @@ export function PaymentAccountPanel() {
             mapped.fields.totp_code ??
             mapped.fields.account_name ??
             mapped.fields.account_number ??
-            err.message,
+            formatApiError(err, "Could not save the payment account"),
         );
       } else {
-        setError(err instanceof Error ? err.message : "Save failed");
+        setError(formatApiError(err, "Could not save the payment account"));
       }
     },
   });
@@ -232,7 +237,7 @@ export function PaymentAccountPanel() {
     ) : numberComplete && lookup.isFetching ? (
       <p className="text-ink/70">Checking the account with {bankName ?? "the bank"}…</p>
     ) : numberComplete && lookup.isError ? (
-      <p className="text-danger-ink">{lookupError(lookup.error)}</p>
+      <p role="alert" className="text-danger-ink">{lookupError(lookup.error)}</p>
     ) : null;
 
   return (
@@ -261,7 +266,7 @@ export function PaymentAccountPanel() {
         <CardBody className="space-y-5">
           {query.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
           {query.isError ? (
-            <p className="text-sm text-danger-ink">
+            <p role="alert" className="text-sm text-danger-ink">
               Could not load the payment account.{" "}
               <button
                 type="button"
@@ -354,7 +359,7 @@ export function PaymentAccountPanel() {
                     </div>
                   ) : null}
                   {withdrawChange.isError ? (
-                    <p className="text-danger-ink">
+                    <p role="alert" className="text-danger-ink">
                       {formatApiError(withdrawChange.error, "Could not withdraw")}
                     </p>
                   ) : null}
@@ -417,7 +422,7 @@ export function PaymentAccountPanel() {
                   debounceMs={0}
                 />
                 {banks.isError ? (
-                  <p className="mt-1.5 text-sm text-danger-ink">
+                  <p role="alert" className="mt-1.5 text-sm text-danger-ink">
                     {formatApiError(banks.error, "Could not load the list of banks.")}{" "}
                     <button
                       type="button"
@@ -588,7 +593,7 @@ export function PaymentAccountPanel() {
             />
           </div>
           {requestChange.isError ? (
-            <p className="text-danger-ink">
+            <p role="alert" className="text-danger-ink">
               {formatApiError(requestChange.error, "Could not send the request")}
             </p>
           ) : null}

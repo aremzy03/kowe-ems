@@ -1,5 +1,6 @@
 "use client";
 
+import { formatShortDay } from "@/lib/format-date";
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -250,7 +251,7 @@ export function CollectionsReport() {
                         {data.payments.map((p) => (
                           <TR key={p.id}>
                             <TD className="whitespace-nowrap">
-                              {single ? time(p.paid_at) : `${p.paid_at.slice(0, 10)} ${time(p.paid_at)}`}
+                              {single ? time(p.paid_at) : `${formatShortDay(p.paid_at)}, ${time(p.paid_at)}`}
                             </TD>
                             <TD style={{ fontFamily: "var(--font-mono)" }} className="text-xs">
                               {p.receipt_number ?? "—"}

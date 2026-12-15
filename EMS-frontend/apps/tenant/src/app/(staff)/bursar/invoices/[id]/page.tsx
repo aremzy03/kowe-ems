@@ -1,5 +1,6 @@
 "use client";
 
+import { formatShortDay } from "@/lib/format-date";
 import Link from "next/link";
 import { useState } from "react";
 import { useParams } from "next/navigation";
@@ -9,21 +10,22 @@ import { ResolveOverpaymentModal } from "@/components/finance/ResolveOverpayment
 import {
   Badge,
   Button,
+  buttonClass,
   Card,
   CardBody,
   CardHeader,
   CardTitle,
+  Input,
+  Label,
   Money,
   PageHeader,
   Table,
   TBody,
   TD,
+  Textarea,
   TH,
   THead,
   TR,
-  Input,
-  Label,
-  Textarea,
 } from "@/components/ui";
 import { Modal, Toast } from "@/components/ui/client";
 import { financeApi, type InvoiceLineItem } from "@/lib/api/finance";
@@ -136,47 +138,49 @@ export default function BursarInvoiceDetailPage() {
             : "Line items and payment history"
         }
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href={`${financeBase}/invoices`}
-              className="text-sm font-medium text-ink underline"
-            >
-              All invoices
-            </Link>
-            {data?.student ? (
-              <Link
-                href={`${financeBase}/students/${data.student}`}
-                className="text-sm font-medium text-ink underline"
-              >
-                Fee history
+          <div className="flex flex-col items-start gap-3 sm:items-end">
+            {/* Where to go: plain links. What to do: buttons, the main one last and filled. */}
+            <nav aria-label="Related pages" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              <Link href={`${financeBase}/invoices`} className="font-medium text-ink underline">
+                All invoices
               </Link>
-            ) : null}
-            {data && balance > 0 ? (
-              <Link
-                href={`${financeBase}/payments/manual?invoice=${data.id}`}
-                className="text-sm font-medium text-ink underline"
-              >
-                Record payment
-              </Link>
-            ) : null}
-            {data && !cancelled ? (
-              <Link
-                href={`${financeBase === "/bursar" ? "/bursar" : "/admin/finance"}/discounts?student=${data.student ?? ""}&term=${data.term ?? ""}`}
-                className="text-sm font-medium text-ink underline"
-              >
-                {isAdmin ? "Add discount" : "Propose discount"}
-              </Link>
-            ) : null}
-            {editable ? (
-              <Button size="sm" variant="secondary" onClick={() => openAction({ type: "add" })}>
-                Add charge
-              </Button>
-            ) : null}
-            {canCancel ? (
-              <Button size="sm" variant="secondary" onClick={() => openAction({ type: "cancel" })}>
-                Cancel invoice
-              </Button>
-            ) : null}
+              {data?.student ? (
+                <Link
+                  href={`${financeBase}/students/${data.student}`}
+                  className="font-medium text-ink underline"
+                >
+                  Fee history
+                </Link>
+              ) : null}
+            </nav>
+            <div className="flex flex-wrap gap-2 sm:justify-end">
+              {data && !cancelled ? (
+                <Link
+                  href={`${financeBase === "/bursar" ? "/bursar" : "/admin/finance"}/discounts?student=${data.student ?? ""}&term=${data.term ?? ""}`}
+                  className={buttonClass({ variant: "secondary", size: "sm" })}
+                >
+                  {isAdmin ? "Add discount" : "Propose discount"}
+                </Link>
+              ) : null}
+              {editable ? (
+                <Button size="sm" variant="secondary" onClick={() => openAction({ type: "add" })}>
+                  Add charge
+                </Button>
+              ) : null}
+              {canCancel ? (
+                <Button size="sm" variant="secondary" onClick={() => openAction({ type: "cancel" })}>
+                  Cancel invoice
+                </Button>
+              ) : null}
+              {data && balance > 0 && !cancelled ? (
+                <Link
+                  href={`${financeBase}/payments/manual?invoice=${data.id}`}
+                  className={buttonClass({ size: "sm" })}
+                >
+                  Record payment
+                </Link>
+              ) : null}
+            </div>
           </div>
         }
       />
@@ -184,10 +188,8 @@ export default function BursarInvoiceDetailPage() {
       {invoice.isLoading ? (
         <p className="text-sm text-ink/70">Loading invoice…</p>
       ) : invoice.error ? (
-        <p className="text-sm text-danger-ink">
-          {invoice.error instanceof Error
-            ? invoice.error.message
-            : "Failed to load invoice"}
+        <p role="alert" className="text-sm text-danger-ink">
+          {formatApiError(invoice.error, "Could not load this invoice")}
         </p>
       ) : data ? (
         <>
@@ -197,7 +199,7 @@ export default function BursarInvoiceDetailPage() {
               <p className="mt-1 text-ink/75">
                 {[
                   data.cancelled_by_name ? `By ${data.cancelled_by_name}` : null,
-                  data.cancelled_at ? new Date(data.cancelled_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : null,
+                  data.cancelled_at ? formatShortDay(data.cancelled_at) : null,
                 ]
                   .filter(Boolean)
                   .join(", ")}
@@ -291,7 +293,7 @@ export default function BursarInvoiceDetailPage() {
                         )}
                         <span className="block text-xs text-ink/70">
                           {[row.reason, row.created_by_name,
-                            new Date(row.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })]
+                            formatShortDay(row.created_at)]
                             .filter(Boolean)
                             .join(" · ")}
                         </span>
@@ -497,7 +499,7 @@ export default function BursarInvoiceDetailPage() {
               onChange={(e) => setReason(e.target.value)}
             />
           </div>
-          {act.isError ? <p className="text-danger-ink">{formatApiError(act.error, "Could not save")}</p> : null}
+          {act.isError ? <p role="alert" className="text-danger-ink">{formatApiError(act.error, "Could not save")}</p> : null}
         </div>
       </Modal>
       <ResolveOverpaymentModal

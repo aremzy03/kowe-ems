@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardBody, Input, Label } from "@/components/ui";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { formatApiError } from "@/lib/api/errors";
 import { financeApi } from "@/lib/api/finance";
 import { useFinanceBase } from "@/lib/finance/use-finance-base";
 
@@ -36,9 +37,18 @@ export function StudentFeeSearch({ autoFocus = false }: { autoFocus?: boolean })
           autoComplete="off"
           onChange={(e) => setText(e.target.value)}
         />
+        <div aria-live="polite" className="sr-only">
+          {search.length >= 2 && results.isSuccess
+            ? `${rows.length} ${rows.length === 1 ? "student" : "students"} found`
+            : ""}
+        </div>
         {search.length >= 2 ? (
           results.isLoading ? (
             <p className="text-sm text-ink/70">Searching…</p>
+          ) : results.isError ? (
+            <p role="alert" className="text-sm text-danger-ink">
+              {formatApiError(results.error, "Could not search students")}
+            </p>
           ) : rows.length === 0 ? (
             <p className="text-sm text-ink/70">No student matches “{search}”.</p>
           ) : (
@@ -51,7 +61,7 @@ export function StudentFeeSearch({ autoFocus = false }: { autoFocus?: boolean })
                   >
                     <span className="font-semibold">{row.name}</span>
                     <span className="text-ink/70">
-                      <span style={{ fontFamily: "var(--font-mono)" }}>{row.admission_number}</span>
+                      <span className="font-mono">{row.admission_number}</span>
                       {row.class_name ? ` · ${row.class_name}` : ""}
                     </span>
                   </Link>

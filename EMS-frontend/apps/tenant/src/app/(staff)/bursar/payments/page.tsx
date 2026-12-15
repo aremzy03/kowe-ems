@@ -1,5 +1,6 @@
 "use client";
 
+import { formatApiError } from "@/lib/api/errors";
 import { Suspense, useMemo } from "react";
 import { ExportButton } from "@/components/exports/ExportButton";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -128,10 +129,8 @@ function LedgerBody() {
           {payments.isPending ? (
             <p className="p-4 text-sm text-ink/70">Loading payments…</p>
           ) : payments.error ? (
-            <p className="p-4 text-sm text-danger-ink">
-              {payments.error instanceof Error
-                ? payments.error.message
-                : "Failed to load payments"}
+            <p role="alert" className="p-4 text-sm text-danger-ink">
+              {formatApiError(payments.error, "Could not load payments")}
             </p>
           ) : total === 0 ? (
             <div className="p-4">

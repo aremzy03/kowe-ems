@@ -1,5 +1,6 @@
 "use client";
 
+import { formatShortDay } from "@/lib/format-date";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -177,7 +178,7 @@ export default function StudentFeesPage() {
                   <TBody>
                     {data.payments.map((p) => (
                       <TR key={p.id}>
-                        <TD className="whitespace-nowrap">{(p.paid_at ?? p.created_at).slice(0, 10)}</TD>
+                        <TD className="whitespace-nowrap">{formatShortDay(p.paid_at ?? p.created_at)}</TD>
                         <TD>{p.term_name}</TD>
                         <TD>
                           {paymentMethod(p)}
@@ -219,7 +220,7 @@ export default function StudentFeesPage() {
                         ) : null}
                       </span>
                       {g.phone_number ? (
-                        <a href={`tel:${g.phone_number}`} className="underline" style={{ fontFamily: "var(--font-mono)" }}>
+                        <a href={`tel:${g.phone_number}`} className="-my-2.5 inline-flex min-h-11 items-center font-mono underline sm:my-0 sm:min-h-0">
                           {g.phone_number}
                         </a>
                       ) : null}

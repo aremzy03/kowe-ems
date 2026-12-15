@@ -93,8 +93,7 @@ function GuardianCell({ row }: { row: DefaulterRow }) {
           {g.phone ? (
             <a
               href={`tel:${g.phone}`}
-              className="ml-2 text-ink/70 underline decoration-dotted"
-              style={{ fontFamily: "var(--font-mono)" }}
+              className="-my-2.5 ml-2 inline-flex min-h-11 items-center font-mono text-ink/70 underline decoration-dotted sm:my-0 sm:min-h-0"
             >
               {g.phone}
             </a>
@@ -336,7 +335,7 @@ export function DefaultersPanel() {
       </Card>
 
       {list.isError ? (
-        <p className="text-sm text-danger-ink">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(list.error, "Could not load fees owed")}
         </p>
       ) : null}
@@ -407,19 +406,21 @@ export function DefaultersPanel() {
               <Table bare>
                 <THead>
                   <TR>
-                    <TH className="w-10">
-                      <input
-                        type="checkbox"
-                        aria-label="Select everyone who can be reminded"
-                        className="h-4 w-4 accent-[var(--color-accent-1)]"
-                        checked={allSelected}
-                        disabled={reachableIds.length === 0}
-                        onChange={() =>
-                          setSelected(
-                            allSelected ? new Set() : new Set(reachableIds),
-                          )
-                        }
-                      />
+                    <TH className="w-12">
+                      <label className="-m-2 flex size-11 cursor-pointer items-center justify-center has-[:disabled]:cursor-not-allowed">
+                        <input
+                          type="checkbox"
+                          aria-label="Select everyone on this page who can be reminded"
+                          className="size-5 accent-accent-1"
+                          checked={allSelected}
+                          disabled={reachableIds.length === 0}
+                          onChange={() =>
+                            setSelected(
+                              allSelected ? new Set() : new Set(reachableIds),
+                            )
+                          }
+                        />
+                      </label>
                     </TH>
                     <TH>Student</TH>
                     <TH>Class</TH>
@@ -433,19 +434,23 @@ export function DefaultersPanel() {
                   {rows.map((row) => (
                     <TR key={row.invoice_id}>
                       <TD>
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${row.student_name}`}
-                          className="h-4 w-4 accent-[var(--color-accent-1)]"
-                          checked={selected.has(row.invoice_id)}
-                          disabled={!row.reachable}
-                          title={
-                            row.reachable
-                              ? undefined
-                              : "No parent account to message"
-                          }
-                          onChange={() => toggle(row.invoice_id)}
-                        />
+                        <label
+                          className="-m-2 flex size-11 cursor-pointer items-center justify-center has-[:disabled]:cursor-not-allowed"
+                          title={row.reachable ? undefined : "No parent account to message"}
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label={
+                              row.reachable
+                                ? `Select ${row.student_name}`
+                                : `${row.student_name}: can't be reminded, no parent account to message`
+                            }
+                            className="size-5 accent-accent-1"
+                            checked={selected.has(row.invoice_id)}
+                            disabled={!row.reachable}
+                            onChange={() => toggle(row.invoice_id)}
+                          />
+                        </label>
                       </TD>
                       <TD>
                         <Link
@@ -454,10 +459,7 @@ export function DefaultersPanel() {
                         >
                           {row.student_name}
                         </Link>
-                        <div
-                          className="text-xs text-ink/70"
-                          style={{ fontFamily: "var(--font-mono)" }}
-                        >
+                        <div className="font-mono text-xs text-ink/70">
                           {row.admission_number}
                         </div>
                       </TD>
@@ -555,7 +557,7 @@ export function DefaultersPanel() {
             <p className="text-ink/70">Checking who can be reached…</p>
           ) : null}
           {preview.isError ? (
-            <p className="text-danger-ink">
+            <p role="alert" className="text-danger-ink">
               {formatApiError(preview.error, "Could not check recipients")}
             </p>
           ) : null}
@@ -602,7 +604,7 @@ export function DefaultersPanel() {
             </p>
           </div>
           {send.isError ? (
-            <p className="text-danger-ink">
+            <p role="alert" className="text-danger-ink">
               {formatApiError(send.error, "Could not send reminders")}
             </p>
           ) : null}

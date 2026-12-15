@@ -1,5 +1,6 @@
 "use client";
 
+import { formatShortDay } from "@/lib/format-date";
 import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -32,9 +33,9 @@ function moneyAmount(value?: string | null): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/** "3 Dec 2026", in local time: slicing the UTC string can show the wrong day. */
 function formatWhen(iso?: string | null): string {
-  if (!iso) return "—";
-  return iso.slice(0, 10);
+  return formatShortDay(iso);
 }
 
 function methodLabel(payment: Payment): string {
@@ -358,7 +359,7 @@ export function PaymentsTable({
             />
           </div>
           {reverse.isError ? (
-            <p className="text-danger-ink">{formatApiError(reverse.error, "Could not save")}</p>
+            <p role="alert" className="text-danger-ink">{formatApiError(reverse.error, "Could not save")}</p>
           ) : null}
         </div>
       ) : null}
