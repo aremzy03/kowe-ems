@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Card, CardBody, Label, PageHeader } from "@/components/ui";
+import { Button, Card, CardBody, Label, Money, PageHeader, Select } from "@/components/ui";
 import {
   EntitySearchField,
+  Modal,
   type EntitySearchOption,
 } from "@/components/ui/client";
-import { academicsApi, type Session, type Term } from "@/lib/api/academics";
+import { academicsApi, currentTerm, type Session, type Term } from "@/lib/api/academics";
 import { financeApi } from "@/lib/api/finance";
 import { useFinanceBase } from "@/lib/finance/use-finance-base";
 import { formatApiError } from "@/lib/api/errors";
@@ -32,7 +33,8 @@ function termOptionLabel(term: Term, sessions: Session[]) {
 export default function GenerateInvoicesPage() {
   const financeBase = useFinanceBase();
   const [classLevel, setClassLevel] = useState("");
-  const [term, setTerm] = useState("");
+  const [pickedTerm, setPickedTerm] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const [arm, setArm] = useState("");
   const [result, setResult] = useState<GenerateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +53,12 @@ export default function GenerateInvoicesPage() {
     queryKey: ["academics", "terms"],
     queryFn: () => academicsApi.terms.list(),
   });
+  // The current term unless another is picked: billing is almost always "now".
+  const term = pickedTerm || currentTerm(terms.data)?.id || "";
+  const orderedTerms = useMemo(
+    () => [...(terms.data ?? [])].sort((a, b) => (b.start_date ?? "").localeCompare(a.start_date ?? "")),
+    [terms.data],
+  );
   const arms = useQuery({
     queryKey: ["academics", "arms"],
     queryFn: () => academicsApi.arms.list(),
@@ -67,15 +75,6 @@ export default function GenerateInvoicesPage() {
     [classLevels.data],
   );
 
-  const termOptions: EntitySearchOption[] = useMemo(
-    () =>
-      (terms.data ?? []).map((t) => ({
-        id: t.id,
-        label: termOptionLabel(t, sessions.data ?? []),
-        keywords: t.name,
-      })),
-    [terms.data, sessions.data],
-  );
 
   const armOptions: EntitySearchOption[] = useMemo(
     () =>
@@ -95,6 +94,18 @@ export default function GenerateInvoicesPage() {
   const armName = armOptions.find((o) => o.id === arm)?.label;
   const targetLabel = armName ? `${className} ${armName} only` : `${className} (all arms)`;
 
+  // Exactly what this run would bill: the same rule Generate uses.
+  const preview = useQuery({
+    queryKey: ["finance", "unbilled", term, allClasses ? "" : classLevel, allClasses ? "" : arm],
+    queryFn: () =>
+      financeApi.unbilledFees(term, allClasses ? {} : { class_level: classLevel, arm: arm || undefined }),
+    enabled: Boolean(term && classLevel),
+  });
+  const previewRows = preview.data?.results ?? [];
+  const previewStudents = preview.data?.students ?? 0;
+  const previewTotal = previewRows.reduce((sum, r) => sum + Number(r.amount) * r.students, 0);
+  const nothingToBill = preview.isSuccess && previewRows.length === 0;
+
   const queryClient = useQueryClient();
   const generate = useMutation({
     mutationFn: () =>
@@ -104,6 +115,7 @@ export default function GenerateInvoicesPage() {
         ...(arm && !allClasses ? { arm } : {}),
       }) as Promise<GenerateResult>,
     onSuccess: (data) => {
+      setConfirming(false);
       // New invoices change balances, the unbilled-fee notice and discounts.
       void queryClient.invalidateQueries({ queryKey: ["finance"] });
       setResult(data ?? {});
@@ -118,11 +130,11 @@ export default function GenerateInvoicesPage() {
   const created = result?.created_count ?? 0;
   const skipped = result?.skipped_count ?? 0;
   const sample = result?.invoices?.[0];
-  const selectedTerm = termOptions.find((o) => o.id === term);
+  const selectedTerm = (terms.data ?? []).find((t) => t.id === term);
+  const pickedTermLabel = selectedTerm ? termOptionLabel(selectedTerm, sessions.data ?? []) : "the selected term";
   const termLabel =
-    [sample?.session_name, sample?.term_name].filter(Boolean).join(" · ") ||
-    selectedTerm?.label ||
-    "selected term";
+    [sample?.session_name, sample?.term_name].filter(Boolean).join(" · ") || pickedTermLabel;
+  const runTarget = allClasses ? "every class" : targetLabel;
 
   return (
     <div className="mx-auto max-w-lg space-y-6">
@@ -149,15 +161,15 @@ export default function GenerateInvoicesPage() {
           </div>
           <div>
             <Label htmlFor="gen-term">Term</Label>
-            <EntitySearchField
-              id="gen-term"
-              value={term}
-              onChange={setTerm}
-              options={termOptions}
-              loading={terms.isLoading || sessions.isLoading}
-              placeholder="Search session · term…"
-              emptyMessage="No terms found"
-            />
+            <Select id="gen-term" value={term} onChange={(e) => setPickedTerm(e.target.value)}>
+              {!term ? <option value="">{terms.isLoading ? "Loading terms…" : "Choose a term"}</option> : null}
+              {orderedTerms.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {termOptionLabel(t, sessions.data ?? [])}
+                  {t.is_active ? " (current)" : ""}
+                </option>
+              ))}
+            </Select>
           </div>
           <div>
             <Label htmlFor="gen-arm">Arm (optional)</Label>
@@ -178,12 +190,56 @@ export default function GenerateInvoicesPage() {
               emptyMessage="No arms for this class"
             />
           </div>
-          {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
+          {classLevel && term ? (
+            <div className="rounded-[var(--radius-nb-sm)] border border-ink/20 bg-paper p-4 text-sm" aria-live="polite">
+              {preview.isLoading ? (
+                <p className="text-ink/70">Working out who would be billed…</p>
+              ) : preview.isError ? (
+                <p role="alert" className="text-danger-ink">
+                  {formatApiError(preview.error, "Could not work out who would be billed")}
+                </p>
+              ) : nothingToBill ? (
+                <p>
+                  Everyone in {runTarget} already has every fee for {pickedTermLabel}. Generating would
+                  create nothing.
+                </p>
+              ) : (
+                <>
+                  <p className="font-semibold">
+                    This bills {previewStudents} {previewStudents === 1 ? "student" : "students"}{" "}
+                    <Money amount={previewTotal} /> in all
+                  </p>
+                  <ul className="mt-2 space-y-1 text-ink/80">
+                    {previewRows.map((r) => (
+                      <li key={r.fee_structure_id} className="flex flex-wrap justify-between gap-x-3">
+                        <span>
+                          {r.name}
+                          <span className="text-ink/70"> · {r.class_level_name ?? "all classes"}</span>
+                        </span>
+                        <span>
+                          {r.students} × <Money amount={Number(r.amount)} />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-ink/70">Students who already have a fee are not billed for it again.</p>
+                </>
+              )}
+            </div>
+          ) : null}
+          {error ? (
+            <p role="alert" className="text-sm text-danger-ink">
+              {error}
+            </p>
+          ) : null}
           <Button
-            disabled={generate.isPending || !classLevel || !term}
-            onClick={() => generate.mutate()}
+            disabled={generate.isPending || !classLevel || !term || !preview.isSuccess || nothingToBill}
+            onClick={() => {
+              setError(null);
+              setConfirming(true);
+            }}
           >
-            {generate.isPending ? "Generating…" : "Generate"}
+            Check and generate
           </Button>
           {result ? (
             <div className="space-y-3 rounded-[var(--radius-nb-sm)] border border-ink/20 bg-paper p-4">
@@ -213,6 +269,41 @@ export default function GenerateInvoicesPage() {
           ) : null}
         </CardBody>
       </Card>
+
+      <Modal
+        open={confirming}
+        onClose={() => !generate.isPending && setConfirming(false)}
+        title={`Bill ${previewStudents} ${previewStudents === 1 ? "student" : "students"}?`}
+        footer={
+          <>
+            <Button variant="secondary" size="sm" disabled={generate.isPending} onClick={() => setConfirming(false)}>
+              Go back
+            </Button>
+            <Button size="sm" disabled={generate.isPending} onClick={() => generate.mutate()}>
+              {generate.isPending ? "Generating…" : "Generate invoices"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          <p>
+            <strong>
+              <Money amount={previewTotal} />
+            </strong>{" "}
+            across {previewStudents} {previewStudents === 1 ? "student" : "students"} in {runTarget}, for{" "}
+            {pickedTermLabel}.
+          </p>
+          <p className="text-ink/80">
+            Parents with an account are sent a message about their new invoice. To take an invoice back,
+            a school admin has to cancel it.
+          </p>
+          {error ? (
+            <p role="alert" className="text-danger-ink">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      </Modal>
     </div>
   );
 }

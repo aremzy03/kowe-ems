@@ -14,6 +14,7 @@ import {
   Select,
 } from "@/components/ui";
 import Link from "next/link";
+import { Modal } from "@/components/ui/client";
 import { StudentSearchField } from "@/components/academics/StudentSearchField";
 import { ReceiptButton } from "@/components/finance/ReceiptButton";
 import { financeApi, type Invoice, type ManualPaymentResult } from "@/lib/api/finance";
@@ -51,6 +52,19 @@ function cleanAmount(value: string): string {
   return value.replace(/[₦,\s]/g, "");
 }
 
+const AMOUNT_PATTERN = /^\d+(\.\d{1,2})?$/;
+
+/** Why a typed amount can't be recorded, or null when it can. */
+function amountProblem(value: string): string | null {
+  const clean = cleanAmount(value);
+  if (!clean) return null;
+  if (!AMOUNT_PATTERN.test(clean)) return "Use numbers only, like 50000 or 50,000.50.";
+  if (Number(clean) <= 0) return "The amount must be more than ₦0.";
+  return null;
+}
+
+const METHOD_LABEL: Record<string, string> = { cash: "Cash", bank_transfer: "Bank transfer" };
+
 function ManualPaymentForm() {
   const searchParams = useSearchParams();
   const presetInvoice = searchParams.get("invoice") ?? "";
@@ -80,6 +94,8 @@ function ManualPaymentForm() {
   // Last recorded payment, shown with its receipt until the next one.
   const [recorded, setRecorded] = useState<(ManualPaymentResult & { who: string }) | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The confirm step: nothing is recorded until the bursar checks it here.
+  const [confirming, setConfirming] = useState(false);
 
   const chooseInvoice = useCallback((id: string, rows: Invoice[]) => {
     setInvoice(id);
@@ -99,6 +115,12 @@ function ManualPaymentForm() {
   }, [preset.data, chooseInvoice]);
 
   const selected = (invoices.data ?? []).find((row) => row.id === invoice);
+  const problem = amountProblem(amount);
+  const value = problem ? 0 : Number(cleanAmount(amount) || 0);
+  const balance = moneyAmount(selected?.outstanding_amount);
+  // More than the balance is allowed (a parent can overpay), but never silently.
+  const over = selected && value > balance ? value - balance : 0;
+  const canRecord = Boolean(invoice) && value > 0 && !problem;
 
   const idempotencyKey = useRef(newIdempotencyKey());
   const save = useMutation({
@@ -113,6 +135,7 @@ function ManualPaymentForm() {
         idempotency_key: idempotencyKey.current,
       }),
     onSuccess: (result) => {
+      setConfirming(false);
       idempotencyKey.current = newIdempotencyKey();
       setRecorded({ ...result, who: selected ? studentLabel(selected) : (studentName ?? "") });
       setError(null);
@@ -224,11 +247,31 @@ function ManualPaymentForm() {
           <Label htmlFor="manual-amount">Amount</Label>
           <Input
             id="manual-amount"
+            className="font-mono"
+            inputMode="decimal"
+            autoComplete="off"
             value={amount}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby="manual-amount-note"
             onChange={(e) => setAmount(e.target.value)}
             placeholder="0.00"
-            style={{ fontFamily: "var(--font-mono)" }}
           />
+          <p id="manual-amount-note" className="mt-1.5 text-sm" aria-live="polite">
+            {problem ? (
+              <span className="text-danger-ink">{problem}</span>
+            ) : value > 0 ? (
+              <span className="text-ink/70">
+                Recording <strong className="text-ink"><Money amount={value} /></strong>
+                {over > 0 ? null : selected && value < balance ? ", part of the balance" : ""}
+              </span>
+            ) : null}
+            {over > 0 ? (
+              <span className="mt-1 block rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-warning px-2.5 py-1.5 text-ink">
+                That is <Money amount={over} /> more than the balance. The extra becomes an overpayment
+                to carry over or refund. Check the amount if the parent didn&apos;t mean to pay extra.
+              </span>
+            ) : null}
+          </p>
         </div>
         <div>
           <Label htmlFor="manual-method">Method</Label>
@@ -250,15 +293,71 @@ function ManualPaymentForm() {
             placeholder="Receipt or teller number"
           />
         </div>
-        {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
+        {error && !confirming ? (
+          <p role="alert" className="text-sm text-danger-ink">
+            {error}
+          </p>
+        ) : null}
         <Button
-          disabled={save.isPending || !invoice || !amount}
-          onClick={() => save.mutate()}
+          disabled={save.isPending || !canRecord}
+          onClick={() => {
+            save.reset();
+            setError(null);
+            setConfirming(true);
+          }}
         >
-          {save.isPending ? "Recording…" : "Record payment"}
+          Check and record
         </Button>
       </CardBody>
     </Card>
+
+    <Modal
+      open={confirming}
+      onClose={() => !save.isPending && setConfirming(false)}
+      title="Record this payment?"
+      footer={
+        <>
+          <Button variant="secondary" size="sm" disabled={save.isPending} onClick={() => setConfirming(false)}>
+            Go back
+          </Button>
+          <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>
+            {save.isPending ? "Recording…" : <>Record <Money amount={value} /></>}
+          </Button>
+        </>
+      }
+    >
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        <dt className="text-ink/70">Amount</dt>
+        <dd className="text-lg font-bold">
+          <Money amount={value} />
+        </dd>
+        <dt className="text-ink/70">Student</dt>
+        <dd>{selected ? studentLabel(selected) : (studentName ?? "")}</dd>
+        <dt className="text-ink/70">Invoice</dt>
+        <dd>{selected ? invoiceLabel(selected) : ""}</dd>
+        <dt className="text-ink/70">Method</dt>
+        <dd>{METHOD_LABEL[method] ?? method}</dd>
+        {reference.trim() ? (
+          <>
+            <dt className="text-ink/70">Reference</dt>
+            <dd className="font-mono">{reference.trim()}</dd>
+          </>
+        ) : null}
+      </dl>
+      {over > 0 ? (
+        <p className="mt-3 rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-warning px-3 py-2 text-sm">
+          <Money amount={over} /> more than the balance: it becomes an overpayment.
+        </p>
+      ) : null}
+      <p className="mt-3 text-sm text-ink/80">
+        A receipt is issued straight away. Only a school admin can reverse it.
+      </p>
+      {error ? (
+        <p role="alert" className="mt-3 text-sm text-danger-ink">
+          {error}
+        </p>
+      ) : null}
+    </Modal>
     </div>
   );
 }
