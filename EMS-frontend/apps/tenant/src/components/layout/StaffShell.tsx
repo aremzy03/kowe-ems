@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { NamePrompt } from "@/components/account/NamePrompt";
+import { SetupStepBanner } from "@/components/setup/SetupStepBanner";
 import { StaffSidebar } from "./StaffSidebar";
 import { StaffTopbar } from "./StaffTopbar";
 
@@ -35,7 +36,12 @@ export function StaffShell({ children }: StaffShellProps) {
       <div className="flex min-w-0 flex-1 flex-col">
         <StaffTopbar onMenuClick={() => setDrawerOpen(true)} />
         <main className="flex-1 px-4 py-6 md:px-8 md:py-8">
-          <div className="mx-auto w-full max-w-6xl">{children}</div>
+          <div className="mx-auto w-full max-w-6xl">
+            <SetupStepBanner key="setup-banner" />
+            <div key="page" data-page-root>
+              {children}
+            </div>
+          </div>
         </main>
         <NamePrompt />
       </div>

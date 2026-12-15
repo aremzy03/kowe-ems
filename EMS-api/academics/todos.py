@@ -55,7 +55,7 @@ def _enrolled_arms(term):
         Enrollment.objects.filter(term=term, status=Enrollment.Status.ACTIVE)
         .values('class_level_id', 'arm_id', 'class_level__name', 'arm__name')
         .distinct()
-        .order_by('class_level__name', 'arm__name')
+        .order_by('class_level__order', 'class_level__name', 'arm__name')
     )
     return {
         (r['class_level_id'], r['arm_id']): _class_label(r['class_level__name'], r['arm__name'])

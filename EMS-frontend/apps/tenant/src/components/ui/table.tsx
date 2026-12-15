@@ -81,8 +81,7 @@ export function TH({
 }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
-      className={cn("px-3 py-2 font-semibold text-ink", className)}
-      style={{ fontFamily: "var(--font-heading)" }}
+      className={cn("font-heading px-3 py-2 font-semibold text-ink", className)}
       {...props}
     />
   );

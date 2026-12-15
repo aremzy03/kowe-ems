@@ -72,8 +72,7 @@ export function CardTitle({
 }: HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h3
-      className={cn("text-lg font-bold", className)}
-      style={{ fontFamily: "var(--font-heading)" }}
+      className={cn("font-heading text-lg font-bold", className)}
       {...props}
     />
   );

@@ -36,7 +36,7 @@ export function Badge({
         variantClasses[variant],
         className,
       )}
-      style={{ ...style, fontFamily: "var(--font-mono)" }}
+      style={style}
       {...props}
     >
       {children}

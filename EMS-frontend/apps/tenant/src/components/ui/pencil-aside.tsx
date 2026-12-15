@@ -10,10 +10,10 @@ export function PencilAside({ className, children, ...props }: PencilAsideProps)
   return (
     <p
       className={cn(
+        "font-accent",
         "border-l-[3px] border-accent-2 bg-paper-card px-4 py-3 text-base italic leading-relaxed text-ink",
         className,
       )}
-      style={{ fontFamily: "var(--font-accent)" }}
       {...props}
     >
       {children}

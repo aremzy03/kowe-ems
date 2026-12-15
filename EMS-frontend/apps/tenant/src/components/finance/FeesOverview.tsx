@@ -89,6 +89,7 @@ export function FeesOverview({ showUnbilled = false }: { showUnbilled?: boolean 
         data={collections.data}
         isLoading={terms.isLoading || collections.isLoading}
         error={collections.error}
+        onRetry={() => void collections.refetch()}
         ledger
       />
 

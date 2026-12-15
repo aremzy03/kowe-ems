@@ -224,8 +224,8 @@ class TermSerializer(serializers.ModelSerializer):
 class ClassLevelSerializer(serializers.ModelSerializer):
     class Meta:
         model = ClassLevel
-        fields = ('id', 'name')
-        read_only_fields = ('id',)
+        fields = ('id', 'name', 'order')
+        read_only_fields = ('id', 'order')
 
 
 class ArmSerializer(serializers.ModelSerializer):
@@ -240,6 +240,15 @@ class SubjectSerializer(serializers.ModelSerializer):
         model = Subject
         fields = ('id', 'name', 'code')
         read_only_fields = ('id',)
+
+    def validate_code(self, value):
+        code = (value or '').strip().upper()
+        taken = Subject.objects.filter(code__iexact=code)
+        if self.instance is not None:
+            taken = taken.exclude(pk=self.instance.pk)
+        if taken.exists():
+            raise serializers.ValidationError('subject with this code already exists.')
+        return code
 
 
 class InitialGuardianSerializer(serializers.Serializer):

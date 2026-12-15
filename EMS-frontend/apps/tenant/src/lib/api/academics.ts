@@ -46,7 +46,10 @@ export function currentTerm(
   return terms?.find((term) => term.is_active);
 }
 
-export type ClassLevel = { id: string; name: string; order?: number };
+/** ``order``: where the class sits, Nursery 1 first. Lists and rollover follow it. */
+export type ClassLevel = { id: string; name: string; order: number };
+export type SubjectBulkResult = { created: string[]; skipped: string[]; conflicts: string[] };
+
 export type ClassPresetGroup = "nursery" | "primary" | "jss" | "ss";
 export type ClassPresetResult = { created_levels: string[]; created_arms: string[]; skipped: number };
 export type Arm = { id: string; name: string; class_level: string };
@@ -268,6 +271,13 @@ export const academicsApi = {
         body,
         auth: true,
       }),
+    /** Every class level id, in the order they should run. Returns the new list. */
+    reorder: (ids: string[]) =>
+      apiFetch<ClassLevel[]>("/api/academics/class-levels/reorder/", {
+        method: "POST",
+        body: { ids },
+        auth: true,
+      }),
     create: (body: Partial<ClassLevel>) =>
       apiFetch<ClassLevel>("/api/academics/class-levels/", {
         method: "POST",
@@ -288,6 +298,13 @@ export const academicsApi = {
   },
   arms: {
     list: () => listResource<Arm>("/api/academics/arms/"),
+    /** Give each class an arm called ``name``; classes that have it are skipped. */
+    bulk: (body: { class_levels: string[]; name: string }) =>
+      apiFetch<{ created: string[]; skipped: string[] }>("/api/academics/arms/bulk/", {
+        method: "POST",
+        body,
+        auth: true,
+      }),
     create: (body: Partial<Arm>) =>
       apiFetch<Arm>("/api/academics/arms/", {
         method: "POST",
@@ -308,6 +325,13 @@ export const academicsApi = {
   },
   subjects: {
     list: () => listResource<Subject>("/api/academics/subjects/"),
+    /** Adds the subjects that are missing. A code another subject uses comes back in ``conflicts``. */
+    bulk: (subjects: { code: string; name: string }[]) =>
+      apiFetch<SubjectBulkResult>("/api/academics/subjects/bulk/", {
+        method: "POST",
+        body: { subjects },
+        auth: true,
+      }),
     create: (body: Partial<Subject>) =>
       apiFetch<Subject>("/api/academics/subjects/", {
         method: "POST",
@@ -749,6 +773,17 @@ export type SetupStep = {
   /** True until there is a current term (steps after the school year). */
   locked: boolean;
   counts: Record<string, number>;
+  /** What the step still needs, each with the first few names it applies to. */
+  gaps: SetupGap[];
+};
+
+export type SetupGap = {
+  label: string;
+  items: string[];
+  /** How many more beyond `items`. */
+  more: number;
+  /** Ids matching `items`, where the page can open one directly (students). */
+  ids?: string[];
 };
 
 export type SchoolSetup = {

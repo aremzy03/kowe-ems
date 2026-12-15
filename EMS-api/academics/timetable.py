@@ -382,7 +382,7 @@ def copy_timetable(*, source: Term, target: Term, arm: Arm | None = None) -> dic
     source_slots = (
         TimetableSlot.objects.filter(term=source)
         .select_related('period__schedule', 'subject', 'arm__class_level', 'arm__class_level__bell_schedule')
-        .order_by('arm__class_level__name', 'arm__name', 'weekday', 'period__start_time')
+        .order_by('arm__class_level__order', 'arm__class_level__name', 'arm__name', 'weekday', 'period__start_time')
     )
     if arm is not None:
         source_slots = source_slots.filter(arm=arm)

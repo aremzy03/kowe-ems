@@ -23,8 +23,7 @@ export function PageHeader({
     >
       <div className="min-w-0">
         <h1
-          className="text-[1.75rem] font-bold leading-tight tracking-tight [overflow-wrap:anywhere] md:text-[2rem]"
-          style={{ fontFamily: "var(--font-heading)" }}
+          className="font-heading text-[1.75rem] font-bold leading-tight tracking-tight [overflow-wrap:anywhere] md:text-[2rem]"
         >
           {title}
         </h1>

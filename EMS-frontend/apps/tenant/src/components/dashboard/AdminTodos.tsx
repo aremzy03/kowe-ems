@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Badge, Card, CardBody, type BadgeVariant } from "@/components/ui";
+import { nextSetupStep, useSchoolSetup } from "@/components/setup/use-school-setup";
 import {
   fetchAdminTodos,
   type AdminTodo,
@@ -17,10 +18,22 @@ const severity: Record<AdminTodoSeverity, { label: string; variant: BadgeVariant
 
 const MAX_ITEMS = 6;
 
+/** To-dos that say the same thing as a setup step the setup card is showing as "Next". */
+const SAME_AS_SETUP_STEP: Record<string, string[]> = {
+  profile: ["school_profile_incomplete"],
+};
+
+/** The item list, unless the detail line already names every item. */
+function listedItems(todo: AdminTodo): string[] {
+  const detail = todo.detail.toLowerCase();
+  return todo.items.every((item) => detail.includes(item.toLowerCase())) ? [] : todo.items;
+}
+
 function TodoRow({ todo }: { todo: AdminTodo }) {
   const { label, variant } = severity[todo.severity];
-  const shown = todo.items.slice(0, MAX_ITEMS);
-  const more = todo.items.length - shown.length;
+  const items = listedItems(todo);
+  const shown = items.slice(0, MAX_ITEMS);
+  const more = items.length - shown.length;
   return (
     <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0 space-y-1">
@@ -36,11 +49,22 @@ function TodoRow({ todo }: { todo: AdminTodo }) {
           </p>
         ) : null}
       </div>
+      {/* 44px tall hit area; on wide rows the negative margin keeps it level with the title. */}
       <Link
         href={todo.href}
-        className="shrink-0 self-start whitespace-nowrap text-sm font-semibold text-accent-1 underline underline-offset-4 hover:no-underline"
+        className="-mx-2 inline-flex min-h-11 shrink-0 items-center gap-1 self-start whitespace-nowrap px-2 text-sm font-semibold text-accent-1 underline underline-offset-4 hover:no-underline sm:-my-3"
       >
-        Fix this →
+        Fix this
+        <span className="sr-only">: {todo.title}</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden className="shrink-0">
+          <path
+            d="M5 12h14M13 6l6 6-6 6"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
       </Link>
     </li>
   );
@@ -52,7 +76,10 @@ export function AdminTodos() {
     queryKey: ["academics", "admin-todos"],
     queryFn: fetchAdminTodos,
   });
-  const items = todos.data?.results ?? [];
+  const setup = useSchoolSetup();
+  const nextStep = nextSetupStep(setup.data);
+  const shownBySetupCard = new Set(nextStep ? (SAME_AS_SETUP_STEP[nextStep.key] ?? []) : []);
+  const items = (todos.data?.results ?? []).filter((t) => !shownBySetupCard.has(t.key));
   if (todos.isLoading || todos.error || items.length === 0) return null;
 
   const needed = items.filter((t) => t.severity === "blocker").length;
@@ -61,8 +88,7 @@ export function AdminTodos() {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2
           id="admin-todos-heading"
-          className="text-lg font-bold tracking-tight"
-          style={{ fontFamily: "var(--font-heading)" }}
+          className="font-heading text-lg font-bold tracking-tight"
         >
           To do{todos.data?.term ? ` for ${todos.data.term.name}` : ""}
         </h2>

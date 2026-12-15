@@ -128,16 +128,27 @@ class ClassLevel(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=50)
+    # Where the class sits in the school, Nursery 1 first (academics.class_order).
+    # Lists and rollover's "moves up to" follow it.
+    order = models.PositiveIntegerField(default=0)
     # Item 14a. Null means "the school's first schedule" (see academics.timetable).
     bell_schedule = models.ForeignKey(
         BellSchedule, on_delete=models.SET_NULL, null=True, blank=True, related_name='class_levels',
     )
 
     class Meta:
-        ordering = ['name']
+        ordering = ['order', 'name']
         constraints = [
             models.UniqueConstraint(fields=['name'], name='uniq_classlevel_name'),
         ]
+
+    def save(self, *args, **kwargs):
+        placing = self._state.adding and not self.order
+        super().save(*args, **kwargs)
+        if placing:
+            from academics.class_order import place_new_level
+
+            place_new_level(self)
 
     def __str__(self):
         return self.name
@@ -179,6 +190,11 @@ class Subject(models.Model):
         constraints = [
             models.UniqueConstraint(fields=['code'], name='uniq_subject_code'),
         ]
+
+    def save(self, *args, **kwargs):
+        # One spelling per code, so "mth" can't sit beside "MTH".
+        self.code = (self.code or '').strip().upper()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f'{self.code} — {self.name}'

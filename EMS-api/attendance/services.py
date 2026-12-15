@@ -544,6 +544,8 @@ def build_admin_attendance_overview(*, overview_date: date | None = None, term=N
         'term_id',
         'teacher_id',
         'teacher__email',
+        'teacher__first_name',
+        'teacher__last_name',
     ):
         key = (row['class_level_id'], row['arm_id'], row['term_id'])
         entry = scopes.setdefault(
@@ -555,9 +557,13 @@ def build_admin_attendance_overview(*, overview_date: date | None = None, term=N
                 'enrolled_count': 0,
             },
         )
+        name = ' '.join(
+            part for part in (row['teacher__first_name'], row['teacher__last_name']) if part
+        )
         entry['class_teacher'] = {
             'id': str(row['teacher_id']),
             'email': row['teacher__email'] or '',
+            'name': name,
         }
 
     class_level_ids = {s['class_level_id'] for s in scopes.values()}
@@ -664,8 +670,10 @@ def build_admin_attendance_overview(*, overview_date: date | None = None, term=N
         (r['class_level_id'], r['arm_id']): r for r in day_rows
     }
 
+    so_far = _school_days_so_far(term_obj)
     pending_never_marked = 0
     empty_scopes = 0
+    term_counts = {'up_to_date': 0, 'behind': 0}
     for key, scope in sorted(
         scopes.items(),
         key=lambda item: (
@@ -683,6 +691,13 @@ def build_admin_attendance_overview(*, overview_date: date | None = None, term=N
             pending_never_marked += 1
         if scope['enrolled_count'] == 0:
             empty_scopes += 1
+        term_status = _term_mark_status(
+            enrolled=scope['enrolled_count'],
+            days_with_marks=days_with_marks,
+            school_days_so_far=so_far,
+        )
+        if term_status in term_counts:
+            term_counts[term_status] += 1
         classes_out.append(
             {
                 'class_level_id': str(cl_id),
@@ -702,6 +717,7 @@ def build_admin_attendance_overview(*, overview_date: date | None = None, term=N
                     last_marked.isoformat() if last_marked else None
                 ),
                 'never_marked': never_marked,
+                'status': term_status,
             }
         )
 
@@ -711,10 +727,12 @@ def build_admin_attendance_overview(*, overview_date: date | None = None, term=N
         'term_name': term_obj.name,
         'session_name': term_obj.session.name if term_obj.session_id else '',
         'total_school_days': _effective_school_days(term_obj),
+        'school_days_so_far': so_far,
         'classes': classes_out,
         'summary': {
             'total_classes': len(classes_out),
             'never_marked': pending_never_marked,
+            **term_counts,
             'with_any_marks': sum(
                 1 for c in classes_out if c['days_with_marks'] > 0
             ),
@@ -723,7 +741,11 @@ def build_admin_attendance_overview(*, overview_date: date | None = None, term=N
         'note': (
             'Term overview lists class/arm scopes with enrollments and/or a '
             'ClassTeacherAssignment. never_marked flags classes that have '
-            'students but zero daily attendance rows this term.'
+            'students but zero daily attendance rows this term. status: '
+            'up_to_date = a register for every school day so far; behind = '
+            'some school days so far have no register; pending = none yet; '
+            'not_due = the term has had no school days yet; empty = no '
+            'enrolled students.'
         ),
     }
 
@@ -768,6 +790,40 @@ def _resolve_register_date_window(*, term: Term, month: str | None, date_from, d
             'Requested date window does not overlap the term calendar.'
         )
     return start, end
+
+
+def _school_days_so_far(term, today: date | None = None) -> int:
+    """
+    Open school days from the term start through today (or the term end).
+
+    Calendar count only: ``Term.total_school_days`` is a whole-term override
+    and can't be spread over the days elapsed.
+    """
+    from django.utils import timezone
+
+    from academics.calendar import closed_dates, weekdays
+
+    today = today or timezone.localdate()
+    end = min(today, term.end_date)
+    if end < term.start_date:
+        return 0
+    closed = closed_dates(term.start_date, end)
+    return sum(1 for day in weekdays(term.start_date, end) if day not in closed)
+
+
+def _term_mark_status(
+    *, enrolled: int, days_with_marks: int, school_days_so_far: int
+) -> str:
+    """One class's register for the term so far."""
+    if enrolled == 0:
+        return 'empty'
+    if school_days_so_far == 0:
+        return 'not_due'
+    if days_with_marks == 0:
+        return 'pending'
+    if days_with_marks >= school_days_so_far:
+        return 'up_to_date'
+    return 'behind'
 
 
 def _effective_school_days(term):

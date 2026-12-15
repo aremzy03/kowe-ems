@@ -29,3 +29,12 @@ export function formatDateTime(value: string | null | undefined): string {
     ? new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" }).format(date)
     : value;
 }
+
+/** "11 Nov 2026" for a date: compact enough for a table cell. */
+export function formatShortDay(value: string | null | undefined): string {
+  if (!value) return "—";
+  const date = toDate(value);
+  return date
+    ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(date)
+    : value;
+}

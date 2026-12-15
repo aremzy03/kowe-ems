@@ -1,6 +1,7 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { StudentSearchField } from "@/components/academics/StudentSearchField";
 import {
@@ -111,6 +112,24 @@ function AdminEnrollmentInner() {
   const [student, setStudent] = useState("");
   const [session, setSession] = useState("");
   const [term, setTerm] = useState("");
+
+  // The setup banner links each student still waiting for a class here as
+  // ?student=<id>: pick that student and the current term, leaving the class.
+  const presetStudent = useSearchParams().get("student") ?? "";
+  useEffect(() => {
+    if (presetStudent) setStudent(presetStudent);
+  }, [presetStudent]);
+  useEffect(() => {
+    if (!presetStudent || !current) return;
+    setSession((s) => s || current.session);
+    setTerm((t) => t || current.id);
+  }, [presetStudent, current]);
+  const presetLabel = useQuery({
+    queryKey: ["academics", "students", "one", presetStudent],
+    queryFn: () => academicsApi.students.get(presetStudent),
+    enabled: Boolean(presetStudent),
+    select: (s) => s.full_name || [s.first_name, s.last_name].filter(Boolean).join(" "),
+  });
   const [classLevel, setClassLevel] = useState("");
   const [arm, setArm] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -206,6 +225,7 @@ function AdminEnrollmentInner() {
             <StudentSearchField
               id="enroll-student"
               value={student}
+              selectedLabel={student && student === presetStudent ? presetLabel.data : undefined}
               disabled={create.isPending}
               onChange={(id) => setStudent(id)}
             />

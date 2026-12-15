@@ -669,6 +669,41 @@ class ParentAndAdminAttendanceAccessTests(TenantTestCase):
         self.assertEqual(by_arm[str(self.arm.id)]['days_with_marks'], 2)
         self.assertTrue(by_arm[str(self.other_arm.id)]['never_marked'])
 
+    def test_admin_overview_term_status_counts_school_days_so_far(self):
+        # Two marked days in a term with many school days behind it is not complete.
+        self.api.force_authenticate(user=self.admin)
+        url = f'/api/attendance/admin/overview/?term={self.term.id}'
+        response = self.api.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertGreater(response.data['school_days_so_far'], 2)
+        by_arm = {c['arm_id']: c for c in response.data['classes']}
+        self.assertEqual(by_arm[str(self.arm.id)]['status'], 'behind')
+        self.assertEqual(by_arm[str(self.other_arm.id)]['status'], 'pending')
+        self.assertGreaterEqual(response.data['summary']['behind'], 1)
+
+    def test_term_mark_status_rules(self):
+        from attendance.services import _term_mark_status
+
+        def status_for(enrolled, marked, so_far):
+            return _term_mark_status(
+                enrolled=enrolled,
+                days_with_marks=marked,
+                school_days_so_far=so_far,
+            )
+
+        self.assertEqual(status_for(0, 0, 10), 'empty')
+        self.assertEqual(status_for(5, 0, 0), 'not_due')
+        self.assertEqual(status_for(5, 0, 10), 'pending')
+        self.assertEqual(status_for(5, 1, 10), 'behind')
+        self.assertEqual(status_for(5, 10, 10), 'up_to_date')
+
+    def test_school_days_so_far_skips_weekends_and_stops_at_today(self):
+        from attendance.services import _school_days_so_far
+
+        # 1 Sep 2026 is a Tuesday: Tue–Fri, then Mon 7 Sep.
+        self.assertEqual(_school_days_so_far(self.term, today=date(2026, 9, 7)), 5)
+        self.assertEqual(_school_days_so_far(self.term, today=date(2026, 8, 31)), 0)
+
     def test_teacher_cannot_access_admin_overview(self):
         self.api.force_authenticate(user=self.teacher)
         url = (

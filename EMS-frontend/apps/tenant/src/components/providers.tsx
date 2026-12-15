@@ -2,7 +2,9 @@
 
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
+import { SCHOOL_SETUP_KEY } from "@/components/setup/use-school-setup";
 import { captureError } from "@/lib/analytics";
+import type { SchoolSetup } from "@/lib/api/academics";
 import { ApiRequestError } from "@/lib/api/client";
 import { AuthProvider } from "@/lib/auth/auth-provider";
 import { MockSessionProvider } from "@/lib/mocks/session-client";
@@ -31,20 +33,31 @@ function reportQueryError(kind: "query" | "mutation") {
 }
 
 export function Providers({ children }: { children: ReactNode }) {
-  const [queryClient] = useState(
-    () =>
-      new QueryClient({
-        queryCache: new QueryCache({ onError: reportQueryError("query") }),
-        mutationCache: new MutationCache({ onError: reportQueryError("mutation") }),
-        defaultOptions: {
-          queries: {
-            staleTime: 30_000,
-            retry: 1,
-            refetchOnWindowFocus: false,
-          },
+  const [queryClient] = useState(() => {
+    const client: QueryClient = new QueryClient({
+      queryCache: new QueryCache({ onError: reportQueryError("query") }),
+      mutationCache: new MutationCache({
+        onError: reportQueryError("mutation"),
+        // Setup steps are worked out from the school's data, so any save can
+        // finish one. While setup is open, refetch the checklist after every
+        // save so the step banner notices; only mounted observers refetch,
+        // and only admins ever load it.
+        onSuccess: () => {
+          const setup = client.getQueryData<SchoolSetup>(SCHOOL_SETUP_KEY);
+          if (!setup || setup.completed_at) return;
+          void client.invalidateQueries({ queryKey: SCHOOL_SETUP_KEY });
         },
       }),
-  );
+      defaultOptions: {
+        queries: {
+          staleTime: 30_000,
+          retry: 1,
+          refetchOnWindowFocus: false,
+        },
+      },
+    });
+    return client;
+  });
 
   return (
     <QueryClientProvider client={queryClient}>

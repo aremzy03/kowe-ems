@@ -114,9 +114,11 @@ export function StaffSidebar({ onNavigate, className }: StaffSidebarProps) {
 
   const staffRole = isStaffRole(role) ? role : null;
   const items = staffRole ? STAFF_NAV[staffRole] : [];
-  // The setup checklist link shows only while the school's setup isn't finished.
+  // The setup checklist link shows until the school's setup is known to be
+  // finished. Showing it while loading keeps the nav from shifting during
+  // onboarding; a finished school sees it drop out once.
   const setup = useSchoolSetup(staffRole === "admin");
-  const showSetup = Boolean(setup.data && !setup.data.completed_at);
+  const showSetup = staffRole === "admin" && !setup.data?.completed_at && !setup.isError;
   const sections = (staffRole ? STAFF_NAV_SECTIONS[staffRole] : []).map((section) => ({
     ...section,
     items: section.items.filter((item) => item.href !== "/admin/setup" || showSetup),

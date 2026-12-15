@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { cn } from "@/lib/cn";
-import { SETUP_SEEN_KEY, useSchoolSetup } from "./use-school-setup";
+import { nextSetupStep, SETUP_SEEN_KEY, SETUP_SEGMENT, useSchoolSetup } from "./use-school-setup";
 
 /**
  * Dashboard strip while setup isn't finished: progress and a way back in.
@@ -29,14 +29,14 @@ export function SetupCard() {
   }, [unfinished, router]);
 
   if (!data || !unfinished) return null;
-  const next = data.steps.find((s) => !s.locked && s.state !== "done" && s.state !== "skipped");
+  const next = nextSetupStep(data);
   return (
     <section
       aria-label="School setup"
       className="flex flex-col gap-4 rounded-[var(--radius-nb)] border-2 border-ink bg-paper-card p-4 shadow-nb sm:flex-row sm:items-center sm:justify-between sm:p-5"
     >
       <div className="min-w-0 space-y-2">
-        <p className="font-bold" style={{ fontFamily: "var(--font-heading)" }}>
+        <p className="font-heading font-bold">
           Setup: {data.done} of {data.total} done
         </p>
         <ol className="flex w-56 max-w-full gap-1" aria-hidden="true">
@@ -45,7 +45,7 @@ export function SetupCard() {
               key={s.key}
               className={cn(
                 "h-2 flex-1 rounded-[2px] border border-ink",
-                s.state === "done" ? "bg-success" : s.state === "skipped" ? "bg-kraft" : "bg-paper-field",
+                SETUP_SEGMENT[s.state],
               )}
             />
           ))}

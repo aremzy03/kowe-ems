@@ -14,14 +14,20 @@ import {
 } from "@/components/finance/CollectionsDashboard";
 import { AdminTodos } from "@/components/dashboard/AdminTodos";
 import { SetupCard } from "@/components/setup/SetupCard";
-import { Button, EmptyState, PageHeader, PencilAside } from "@/components/ui";
+import {
+  buttonClass,
+  EmptyState,
+  PageHeader,
+  PencilAside,
+  SectionError,
+} from "@/components/ui";
 import { academicsApi, currentTerm } from "@/lib/api/academics";
 import { financeApi } from "@/lib/api/finance";
 import { attendanceApi } from "@/lib/api/attendance";
 import { useAppSession } from "@/lib/auth/use-app-session";
 
 export default function AdminHomePage() {
-  const { displayName } = useAppSession();
+  const { displayName, schoolName } = useAppSession();
   const terms = useQuery({
     queryKey: ["academics", "terms"],
     queryFn: () => academicsApi.terms.list(),
@@ -48,14 +54,16 @@ export default function AdminHomePage() {
 
   return (
     <div className="space-y-8">
+      <title>{`Dashboard · ${schoolName} · Kowe`}</title>
       <PageHeader
         title={`Welcome, ${displayName}`}
         description="School operations overview"
         actions={
-          <Link href="/admin/payment-account">
-            <Button variant="secondary" size="sm">
-              Payment account
-            </Button>
+          <Link
+            href="/admin/payment-account"
+            className={buttonClass({ variant: "secondary", size: "sm" })}
+          >
+            Payment account
           </Link>
         }
       />
@@ -64,7 +72,13 @@ export default function AdminHomePage() {
 
       <AdminTodos />
 
-      {!termId && !terms.isLoading ? (
+      {terms.error ? (
+        <SectionError
+          what="the current term"
+          error={terms.error}
+          onRetry={() => void terms.refetch()}
+        />
+      ) : !termId && !terms.isLoading ? (
         <EmptyState
           headline={hasTerms ? "No current term" : "No terms yet"}
           body={
@@ -78,8 +92,7 @@ export default function AdminHomePage() {
           {note ? <PencilAside>{note}</PencilAside> : null}
           <section className="space-y-3">
             <h2
-              className="text-lg font-bold tracking-tight"
-              style={{ fontFamily: "var(--font-heading)" }}
+              className="font-heading text-lg font-bold tracking-tight"
             >
               Collections
             </h2>
@@ -87,14 +100,14 @@ export default function AdminHomePage() {
               data={collections.data}
               isLoading={terms.isLoading || collections.isLoading}
               error={collections.error}
+              onRetry={() => void collections.refetch()}
               compact
             />
           </section>
 
           <section className="space-y-3">
             <h2
-              className="text-lg font-bold tracking-tight"
-              style={{ fontFamily: "var(--font-heading)" }}
+              className="font-heading text-lg font-bold tracking-tight"
             >
               Attendance
             </h2>
@@ -102,6 +115,7 @@ export default function AdminHomePage() {
               data={attendance.data}
               isLoading={terms.isLoading || attendance.isLoading}
               error={attendance.error}
+              onRetry={() => void attendance.refetch()}
             />
           </section>
         </>

@@ -160,7 +160,7 @@ def _schedules_payload():
     )
     schedules = list(BellSchedule.objects.prefetch_related('periods'))
     fallback = schedules[0].pk if schedules else None
-    levels = list(ClassLevel.objects.order_by('name'))
+    levels = list(ClassLevel.objects.order_by('order', 'name'))
     payload = []
     for s in schedules:
         periods = [
@@ -467,7 +467,7 @@ class TimetablePDFView(APIView):
                 Arm.objects.filter(Q(timetable_slots__term=term) | Q(class_subject_assignments__term=term))
                 .select_related('class_level', 'class_level__bell_schedule')
                 .distinct()
-                .order_by('class_level__name', 'name')
+                .order_by('class_level__order', 'class_level__name', 'name')
             )
             pages = [_class_page(term, arm) for arm in arms]
             if not pages:

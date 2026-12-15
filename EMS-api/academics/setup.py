@@ -9,25 +9,29 @@ skipped, and when setup was finished.
 
 States: ``done``, ``in_progress``, ``not_started``, ``waiting`` (on someone
 outside the school, e.g. Paystack approving the account) and ``skipped``.
-Steps after the school year are ``locked`` until there is a current term.
+Steps after the school year are ``locked`` until there is a current term
+(the school year step itself also wants all three terms, classes and subjects).
 See EMS-Onboarding-Playbook.md, decisions D2 and D3.
 """
 
 from __future__ import annotations
 
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from academics.models import (
+    ClassLevel,
     ClassSubjectAssignment,
     ClassTeacherAssignment,
     Enrollment,
     SchoolProfile,
     Session,
     Student,
+    Subject,
     Term,
 )
 from academics.todos import _plural, build_todos
@@ -44,7 +48,20 @@ SKIPPABLE = frozenset({'profile', 'fees', 'parents'})
 PROFILE_FIELDS = 4  # logo, address, phone number, principal's signature
 
 
-def _step(key, title, state, summary, href, counts=None, locked=False):
+GAP_ITEMS = 8  # names shown per gap; the rest are counted in 'more'
+
+
+def _gap(label, items, total=None, ids=None):
+    """One thing a step still needs, with the first few names it applies to."""
+    total = len(items) if total is None else total
+    shown = list(items)[:GAP_ITEMS]
+    gap = {'label': label, 'items': shown, 'more': max(total - len(shown), 0)}
+    if ids is not None:
+        gap['ids'] = list(ids)[:GAP_ITEMS]
+    return gap
+
+
+def _step(key, title, state, summary, href, counts=None, locked=False, gaps=None):
     return {
         'key': key,
         'title': title,
@@ -54,6 +71,7 @@ def _step(key, title, state, summary, href, counts=None, locked=False):
         'can_skip': key in SKIPPABLE,
         'locked': locked,
         'counts': counts or {},
+        'gaps': gaps or [],
     }
 
 
@@ -70,27 +88,70 @@ def _profile_step(todos):
         'profile', 'School profile', state,
         f'Missing: {", ".join(missing)}. These appear on report cards, receipts and emails.',
         '/admin/school', counts={'missing': len(missing)},
+        gaps=[_gap('Still missing', missing)],
     )
 
 
-def _school_year_step(term):
-    title = 'School year and current term'
+TERM_NAMES = ('1st', '2nd', '3rd')
+
+
+def _school_year_session(term):
+    """The session the year's setup is about: the current term's, else the newest."""
     if term is not None:
-        return _step('school_year', title, DONE, f'{term} is the current term.', '/admin/academics')
-    if Term.objects.exists():
-        return _step(
-            'school_year', title, IN_PROGRESS,
-            'Pick which term is running now.', '/admin/academics',
-        )
-    session = Session.objects.order_by('-start_date').first()
+        return term.session
+    return Session.objects.filter(is_active=True).order_by('-start_date').first() or (
+        Session.objects.order_by('-start_date').first()
+    )
+
+
+def school_year_gaps(term):
+    """
+    What the academics page still needs, in the order it asks for it:
+    the session's three terms, a current term, classes with arms, subjects.
+    """
+    session = _school_year_session(term)
+    missing_terms = []
     if session is not None:
+        have = set(Term.objects.filter(session=session).values_list('name', flat=True))
+        missing_terms = [f'{name} term' for name in TERM_NAMES if name not in have]
+    levels = list(ClassLevel.objects.annotate(n=Count('arms')).order_by('order', 'name'))
+    no_arm = [level.name for level in levels if level.n == 0]
+    to_add = list(missing_terms)
+    if not levels:
+        to_add.append('classes')
+    if not Subject.objects.exists():
+        to_add.append('subjects')
+    gaps = []
+    if to_add:
+        gaps.append(_gap('Still to add', to_add))
+    if no_arm:
+        gaps.append(_gap('Classes with no arm', no_arm))
+    return session, gaps
+
+
+def _school_year_step(term):
+    title = 'School year, classes and subjects'
+    href = '/admin/academics'
+    session, gaps = school_year_gaps(term)
+    if session is None:
         return _step(
-            'school_year', title, IN_PROGRESS,
-            f'Add the terms for {session.name}, then pick the current one.', '/admin/academics',
+            'school_year', title, NOT_STARTED,
+            'Add this school year and its terms, then your classes and subjects.', href,
+        )
+    if term is None:
+        summary = (
+            'Pick which term is running now.' if Term.objects.filter(session=session).exists()
+            else f'Add the terms for {session.name}, then pick the current one.'
+        )
+        return _step('school_year', title, IN_PROGRESS, summary, href, gaps=gaps)
+    if not gaps:
+        return _step(
+            'school_year', title, DONE,
+            f'{term} is the current term, and classes and subjects are in.', href,
         )
     return _step(
-        'school_year', title, NOT_STARTED,
-        'Add this school year and its terms.', '/admin/academics',
+        'school_year', title, IN_PROGRESS,
+        f'{term} is the current term. Finish the rest of the year below.', href, gaps=gaps,
     )
 
 
@@ -112,15 +173,35 @@ def _students_step(term, todos, enrolled):
         )
     if unplaced or not enrolled:
         need = unplaced or students
+        waiting = _unplaced_students(term)[:GAP_ITEMS]
         return _step(
             'students', title, IN_PROGRESS,
             f'{_plural(students, "student")}, {need} still '
             f'need{"s" if need == 1 else ""} a class for {term}.',
             '/admin/enrollment', counts,
+            gaps=[_gap(
+                'Not in a class yet', [f"{s.first_name} {s.last_name}" for s in waiting], total=need,
+                ids=[str(s.pk) for s in waiting],
+            )],
         )
     return _step(
         'students', title, DONE,
         f'{_plural(enrolled, "student")} in classes for {term}.', '/admin/students', counts,
+    )
+
+
+def _unplaced_students(term):
+    """Students with no placement this term who have not left (same rule as the to-do)."""
+    from django.db.models import Exists, OuterRef
+
+    placed = Enrollment.objects.filter(student=OuterRef('pk'), term=term)
+    left = Enrollment.objects.filter(
+        student=OuterRef('pk'),
+        status__in=[Enrollment.Status.WITHDRAWN, Enrollment.Status.GRADUATED],
+    )
+    return (
+        Student.objects.annotate(placed=Exists(placed), left=Exists(left))
+        .filter(placed=False, left=False)
     )
 
 
@@ -164,7 +245,12 @@ def _staff_step(term, todos, enrolled):
         gaps.append('place students in classes so teachers can be given them')
     if no_form or no_subjects or not enrolled:
         summary = f'{_plural(teachers, "teacher")} on staff. ' + '; '.join(gaps).capitalize() + '.'
-        return _step('staff', title, IN_PROGRESS, summary, '/admin/assignments', counts)
+        lists = []
+        if no_form:
+            lists.append(_gap('No form teacher', todos['no_form_teacher']['items'], total=no_form))
+        if no_subjects:
+            lists.append(_gap('No subject teachers', todos['no_subject_teachers']['items'], total=no_subjects))
+        return _step('staff', title, IN_PROGRESS, summary, '/admin/assignments', counts, gaps=lists)
     summary = f'{_plural(teachers, "teacher")} on staff and every class has its teachers.'
     if invited:
         summary += f' {_plural(invited, "invite")} still waiting.'
@@ -208,11 +294,16 @@ def _fees_step(term, todos):
         f'{_plural(no_class_fees, "class", "classes")} {"has" if no_class_fees == 1 else "have"} no fees yet.'
         if no_class_fees else f'No fees set for {term} yet.'
     )
-    return _step('fees', title, IN_PROGRESS, gap, '/admin/fee-structures', counts)
+    lists = [_gap('No class fees', todos['no_class_fees']['items'], total=no_class_fees)] if no_class_fees else []
+    return _step('fees', title, IN_PROGRESS, gap, '/admin/fee-structures', counts, gaps=lists)
 
 
-def _parents_step(term, enrolled_ids):
-    """Done when every student has a parent signed up or was invited (sent or printed) recently."""
+def _parents_step(term, enrolled_ids, unplaced=0):
+    """
+    Done when every student has a parent signed up or was invited (sent or
+    printed) recently, and no student is still waiting for a class: only
+    students in a class can be invited, so until then the step can't be done.
+    """
     from communications.parent_invites import FAILED, INVITED, LINKED, NO_CONTACT, invite_statuses
 
     title = 'Invite parents'
@@ -232,14 +323,20 @@ def _parents_step(term, enrolled_ids):
             'parents', title, NOT_STARTED,
             'Once students are in classes, send their parents a code to sign up.', href, counts,
         )
-    if linked >= total:
+    counts['unplaced'] = unplaced
+    not_placed = (
+        f' {_plural(unplaced, "student")} {"is" if unplaced == 1 else "are"} not in a class yet, '
+        "so their parents can't be invited."
+        if unplaced else ''
+    )
+    if linked >= total and not unplaced:
         return _step('parents', title, DONE, 'Every student has a parent signed up.', href, counts)
     summary = f'{linked} of {_plural(total, "student")} {"has" if linked == 1 else "have"} a parent signed up'
     if invited:
         summary += f'; {invited} more {"was" if invited == 1 else "were"} invited'
     summary += '.'
     left = total - linked - invited
-    if left == 0:
+    if left == 0 and not unplaced:
         return _step('parents', title, DONE, summary, href, counts)
     extra = []
     if failed:
@@ -248,6 +345,7 @@ def _parents_step(term, enrolled_ids):
         extra.append(f'{no_contact} need a printed slip')
     if extra:
         summary += ' ' + ', '.join(extra).capitalize() + '.'
+    summary += not_placed
     state = IN_PROGRESS if (linked or invited or failed) else NOT_STARTED
     return _step('parents', title, state, summary, href, counts)
 
@@ -275,7 +373,10 @@ def build_setup():
             _students_step(term, todos, len(enrolled_ids)),
             _staff_step(term, todos, len(enrolled_ids)),
             _fees_step(term, todos),
-            _parents_step(term, enrolled_ids),
+            _parents_step(
+                term, enrolled_ids,
+                unplaced=(todos.get('students_unplaced') or {}).get('count') or 0,
+            ),
         ]
 
     skipped = set(profile.setup_skipped or [])
