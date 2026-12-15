@@ -18,6 +18,10 @@ if (POSTHOG_KEY) {
     ui_host: "https://eu.posthog.com",
     defaults: "2026-08-30",
     person_profiles: "identified_only",
+    // Same SDK option as the product apps (posthog-js 1.458.5): `$rageclick`
+    // fires from autocapture after 3 clicks within 1s and 30px.
+    autocapture: true,
+    rageclick: true,
     disable_session_recording: true,
     disable_surveys: true,
     capture_exceptions: true,

@@ -73,6 +73,14 @@ boundaries, and React Query failures with status 500+ or no response
 The platform app sends pageviews, autocapture, replay and errors, but no
 custom events.
 
+Both apps call `identifyFromMe` with every `/api/auth/me/` payload: login,
+session restore, and a profile update. The person properties are
+`first_name`, `email` (the account email), `is_platform_admin` and
+`is_internal`. `role` stays a super property. An opted-out browser sends
+none of this. `$rageclick` is on in each app (`rageclick: true` in
+`instrumentation-client.ts`, posthog-js 1.458.5): three clicks within a
+second and 30 pixels, from the autocapture click handler.
+
 ## Marketing site (kowe.app)
 
 Anonymous web analytics only: no identify, no replay. `/ingest` is proxied by

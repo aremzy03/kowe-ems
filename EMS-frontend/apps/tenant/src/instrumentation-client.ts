@@ -36,6 +36,16 @@ if (POSTHOG_KEY) {
     defaults: "2026-08-30",
     person_profiles: "identified_only",
     capture_exceptions: true,
+    // posthog-js 1.458.5 captures `$rageclick` from the autocapture click
+    // handler (3 clicks within 1s and 30px). With defaults "2026-08-30"
+    // the implicit value is a RageclickConfig that only filters
+    // pagination, steppers and text selection — it is already on — but
+    // `true` is the boolean switch that keeps detection on if a later
+    // default turns the object off. `.ph-no-capture` and
+    // `.ph-no-rageclick` are still ignored. Autocapture stays at its
+    // default (on); turning it off would drop `$rageclick` too.
+    autocapture: true,
+    rageclick: true,
     // No surveys in Kowe: don't download the 50 KB surveys bundle.
     disable_surveys: true,
     // "Help improve Kowe" (Prompt 8): the choice is stored under a key Kowe
