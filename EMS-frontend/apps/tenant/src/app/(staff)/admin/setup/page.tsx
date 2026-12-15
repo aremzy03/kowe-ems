@@ -257,7 +257,7 @@ export default function SchoolSetupPage() {
           </ol>
 
           {actionError ? (
-            <p role="alert" className="text-danger">
+            <p role="alert" className="text-danger-ink">
               {formatApiError(actionError, "That didn't work. Try again.")}
             </p>
           ) : null}

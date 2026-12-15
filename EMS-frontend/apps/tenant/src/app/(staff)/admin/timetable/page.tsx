@@ -201,7 +201,7 @@ export default function AdminTimetablePage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {error}
         </p>
       ) : null}
@@ -235,7 +235,7 @@ export default function AdminTimetablePage() {
         ) : grid.isLoading ? (
           <p className="text-sm text-ink/70">Loading…</p>
         ) : grid.isError ? (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-danger-ink">
             {formatApiError(grid.error, "Could not load the timetable")}
           </p>
         ) : g ? (
@@ -394,7 +394,7 @@ export default function AdminTimetablePage() {
                         {t.per_day.map((n, i) => (
                           <TD
                             key={i}
-                            className={cn("text-right", n > 6 && "font-bold text-danger")}
+                            className={cn("text-right", n > 6 && "font-bold text-danger-ink")}
                             style={{ fontFamily: "var(--font-mono)" }}
                           >
                             {n}
@@ -480,7 +480,7 @@ export default function AdminTimetablePage() {
             <p className="text-sm">No subjects are assigned to this class this term.</p>
           )}
           {pickError ? (
-            <p role="alert" className="text-sm text-danger">
+            <p role="alert" className="text-sm text-danger-ink">
               {pickError}
             </p>
           ) : null}

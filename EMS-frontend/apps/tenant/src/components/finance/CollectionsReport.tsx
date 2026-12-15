@@ -136,7 +136,7 @@ export function CollectionsReport() {
       {report.isLoading ? (
         <p className="text-sm text-ink/70">Loading…</p>
       ) : report.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(report.error, "Could not load the report")}
         </p>
       ) : data ? (

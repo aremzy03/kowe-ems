@@ -110,7 +110,7 @@ export default function ParentAccountPage() {
                 />
               </div>
             </div>
-            {nameError ? <p className="text-sm text-danger">{nameError}</p> : null}
+            {nameError ? <p className="text-sm text-danger-ink">{nameError}</p> : null}
             <Button
               type="submit"
               size="sm"
@@ -130,7 +130,7 @@ export default function ParentAccountPage() {
           {contact.isLoading ? (
             <p className="text-sm text-ink/70">Loading…</p>
           ) : contact.isError ? (
-            <p role="alert" className="text-sm text-danger">
+            <p role="alert" className="text-sm text-danger-ink">
               {formatApiError(contact.error, "Could not load your details")}
             </p>
           ) : data ? (
@@ -193,7 +193,7 @@ export default function ParentAccountPage() {
                 ) : null}
               </fieldset>
               {contactError ? (
-                <p role="alert" id="contact-error" className="text-sm text-danger">
+                <p role="alert" id="contact-error" className="text-sm text-danger-ink">
                   {contactError}
                 </p>
               ) : null}

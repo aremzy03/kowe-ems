@@ -202,7 +202,7 @@ function AnnouncementsInner() {
         </CardHeader>
         <CardBody className="space-y-4">
           {!term && !terms.isLoading ? (
-            <p className="text-sm text-danger">
+            <p className="text-sm text-danger-ink">
               Set the current term in Academics first. Announcements go to the
               classes students are in this term.
             </p>
@@ -306,7 +306,7 @@ function AnnouncementsInner() {
         </h2>
         {sent.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
         {sent.error ? (
-          <p className="text-sm text-danger">
+          <p className="text-sm text-danger-ink">
             {formatApiError(sent.error, "Could not load announcements")}
           </p>
         ) : null}
@@ -401,7 +401,7 @@ function AnnouncementsInner() {
         <div className="space-y-4 text-sm">
           {preview.isLoading ? <p className="text-ink/70">Checking who will get it…</p> : null}
           {preview.isError ? (
-            <p className="text-danger">
+            <p className="text-danger-ink">
               {formatApiError(preview.error, "Could not check recipients")}
             </p>
           ) : null}
@@ -451,7 +451,7 @@ function AnnouncementsInner() {
             <p className="mt-1 whitespace-pre-line text-ink/85">{draft.body}</p>
           </div>
           {send.isError ? (
-            <p className="text-danger">{formatApiError(send.error, "Could not send")}</p>
+            <p className="text-danger-ink">{formatApiError(send.error, "Could not send")}</p>
           ) : null}
         </div>
       </Modal>

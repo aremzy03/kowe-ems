@@ -91,14 +91,14 @@ function InviteAcceptForm() {
             <Label htmlFor="first_name">First name</Label>
             <Input id="first_name" autoComplete="given-name" {...register("first_name")} />
             {errors.first_name ? (
-              <p className="mt-1 text-sm text-danger">{errors.first_name.message}</p>
+              <p className="mt-1 text-sm text-danger-ink">{errors.first_name.message}</p>
             ) : null}
           </div>
           <div>
             <Label htmlFor="last_name">Last name</Label>
             <Input id="last_name" autoComplete="family-name" {...register("last_name")} />
             {errors.last_name ? (
-              <p className="mt-1 text-sm text-danger">{errors.last_name.message}</p>
+              <p className="mt-1 text-sm text-danger-ink">{errors.last_name.message}</p>
             ) : null}
           </div>
           <div>
@@ -110,11 +110,11 @@ function InviteAcceptForm() {
               {...register("password")}
             />
             {errors.password ? (
-              <p className="mt-1 text-sm text-danger">{errors.password.message}</p>
+              <p className="mt-1 text-sm text-danger-ink">{errors.password.message}</p>
             ) : null}
           </div>
           {formError ? (
-            <p className="text-sm font-medium text-danger">{formError}</p>
+            <p className="text-sm font-medium text-danger-ink">{formError}</p>
           ) : null}
           <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
             {isSubmitting ? "Accepting…" : "Accept & continue"}

@@ -178,7 +178,7 @@ export default function GenerateInvoicesPage() {
               emptyMessage="No arms for this class"
             />
           </div>
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
+          {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
           <Button
             disabled={generate.isPending || !classLevel || !term}
             onClick={() => generate.mutate()}

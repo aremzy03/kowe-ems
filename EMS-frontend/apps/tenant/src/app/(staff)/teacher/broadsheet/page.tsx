@@ -213,7 +213,7 @@ export default function TeacherBroadsheetPage() {
         </div>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {error}
         </p>
       ) : null}
@@ -221,7 +221,7 @@ export default function TeacherBroadsheetPage() {
       {!selected ? null : sheet.isLoading ? (
         <p className="text-sm text-ink/70">Loading broadsheet…</p>
       ) : sheet.error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(sheet.error, "Could not load the broadsheet")}
         </p>
       ) : rows.length === 0 ? (

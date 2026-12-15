@@ -128,7 +128,7 @@ function LedgerBody() {
           {payments.isPending ? (
             <p className="p-4 text-sm text-ink/70">Loading payments…</p>
           ) : payments.error ? (
-            <p className="p-4 text-sm text-danger">
+            <p className="p-4 text-sm text-danger-ink">
               {payments.error instanceof Error
                 ? payments.error.message
                 : "Failed to load payments"}

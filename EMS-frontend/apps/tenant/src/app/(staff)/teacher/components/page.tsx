@@ -61,7 +61,7 @@ function ComponentsTable({ assignment }: { assignment: ClassSubjectAssignment })
   }
   if (components.isError) {
     return (
-      <p className="p-4 text-sm text-danger" role="alert">
+      <p className="p-4 text-sm text-danger-ink" role="alert">
         {formatApiError(components.error, "Could not load components.")}
       </p>
     );
@@ -145,7 +145,7 @@ export default function TeacherComponentsPage() {
         <p className="text-sm text-ink/70">Loading your assignments…</p>
       ) : null}
       {assignments.isError ? (
-        <p className="text-sm text-danger" role="alert">
+        <p className="text-sm text-danger-ink" role="alert">
           {formatApiError(assignments.error, "Could not load assignments.")}
         </p>
       ) : null}

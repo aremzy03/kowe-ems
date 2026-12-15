@@ -150,7 +150,7 @@ export default function ParentResultsPage() {
       />
       <ChildTermPicker terms={terms} value={termId} onChange={setTermId} />
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {error}
         </p>
       ) : null}
@@ -158,7 +158,7 @@ export default function ParentResultsPage() {
       {results.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
 
       {results.error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {results.error instanceof Error ? results.error.message : "Failed to load results"}
         </p>
       ) : null}

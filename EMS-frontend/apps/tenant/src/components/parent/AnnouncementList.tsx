@@ -39,7 +39,7 @@ export function AnnouncementList({ limit }: { limit?: number }) {
   if (items.isLoading) return <p className="text-sm text-ink/70">Loading notices…</p>;
   if (items.error)
     return (
-      <p className="text-sm text-danger">
+      <p className="text-sm text-danger-ink">
         {formatApiError(items.error, "Could not load school notices")}
       </p>
     );

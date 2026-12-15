@@ -214,7 +214,7 @@ function ManualPaymentForm() {
           ) : null}
         </div>
         {invoices.error ? (
-          <p className="text-sm text-danger">
+          <p className="text-sm text-danger-ink">
             {invoices.error instanceof Error
               ? invoices.error.message
               : "Failed to load invoices"}
@@ -250,7 +250,7 @@ function ManualPaymentForm() {
             placeholder="Receipt or teller number"
           />
         </div>
-        {error ? <p className="text-sm text-danger">{error}</p> : null}
+        {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
         <Button
           disabled={save.isPending || !invoice || !amount}
           onClick={() => save.mutate()}

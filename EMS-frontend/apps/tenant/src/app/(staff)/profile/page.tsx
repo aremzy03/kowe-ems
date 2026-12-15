@@ -84,7 +84,7 @@ export default function ProfilePage() {
             <p className="text-xs text-ink/70">
               Your name is shared by every school you belong to on Kowe.
             </p>
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
             <Button
               type="submit"
               disabled={!profile || save.isPending || unchanged || !(draft.first_name.trim() || draft.last_name.trim())}

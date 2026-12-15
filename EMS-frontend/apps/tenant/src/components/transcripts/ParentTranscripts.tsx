@@ -122,7 +122,7 @@ export function ParentTranscripts({
 
         {notice ? <p className="rounded-[var(--radius-nb-sm)] border border-ink bg-wash-success px-3 py-2">{notice}</p> : null}
         {error ? (
-          <p role="alert" className="text-danger">
+          <p role="alert" className="text-danger-ink">
             {error}
           </p>
         ) : null}

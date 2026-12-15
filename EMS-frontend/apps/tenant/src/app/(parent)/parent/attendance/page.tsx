@@ -115,7 +115,7 @@ export default function ParentAttendancePage() {
       {summary.isLoading ? (
         <p className="text-sm text-ink/70">Loading summary…</p>
       ) : summary.error ? (
-        <p className="text-sm text-danger">
+        <p className="text-sm text-danger-ink">
           {summary.error instanceof Error
             ? summary.error.message
             : "Failed to load summary"}
@@ -187,7 +187,7 @@ export default function ParentAttendancePage() {
         {daily.isLoading ? (
           <p className="text-sm text-ink/70">Loading daily marks…</p>
         ) : daily.error ? (
-          <p className="text-sm text-danger">
+          <p className="text-sm text-danger-ink">
             {daily.error instanceof Error
               ? daily.error.message
               : "Failed to load daily attendance"}

@@ -33,7 +33,7 @@ export default function TeacherClassPage() {
       {list.isLoading ? (
         <p className="text-sm text-ink/70">Loading your class…</p>
       ) : list.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(list.error, "Could not load your class")}
         </p>
       ) : classes.length === 0 ? (

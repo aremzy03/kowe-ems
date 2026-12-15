@@ -438,12 +438,12 @@ export default function AdminAssessmentSchemePage() {
       />
 
       {catalogError ? (
-        <p className="text-sm text-danger">
+        <p className="text-sm text-danger-ink">
           {formatApiError(catalogError, "Could not load classes and subjects.")}
         </p>
       ) : null}
       {error ? (
-        <p className="text-sm text-danger" role="alert">
+        <p className="text-sm text-danger-ink" role="alert">
           {error}
         </p>
       ) : null}
@@ -541,7 +541,7 @@ export default function AdminAssessmentSchemePage() {
           ) : components.isLoading ? (
             <p className="p-4 text-sm text-ink/70">Loading…</p>
           ) : components.isError ? (
-            <p className="p-4 text-sm text-danger">
+            <p className="p-4 text-sm text-danger-ink">
               {formatApiError(components.error, "Failed to load components")}
             </p>
           ) : currentRows.length === 0 ? (
@@ -794,7 +794,7 @@ export default function AdminAssessmentSchemePage() {
               {saveScheme.isPending ? "Saving…" : "Save scheme"}
             </Button>
             <p
-              className={`text-sm ${draftTotal === 100 ? "text-ink/70" : "text-danger"}`}
+              className={`text-sm ${draftTotal === 100 ? "text-ink/70" : "text-danger-ink"}`}
               style={{ fontFamily: "var(--font-mono)" }}
             >
               Total {formatWeight(draftTotal)}%
@@ -880,7 +880,7 @@ export default function AdminAssessmentSchemePage() {
           {allComponents.isLoading ? (
             <p className="p-4 text-sm text-ink/70">Loading…</p>
           ) : allComponents.isError ? (
-            <p className="p-4 text-sm text-danger">
+            <p className="p-4 text-sm text-danger-ink">
               {formatApiError(allComponents.error, "Failed to load schemes")}
             </p>
           ) : existingSchemes.length === 0 ? (

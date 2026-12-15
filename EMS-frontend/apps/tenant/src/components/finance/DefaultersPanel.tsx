@@ -336,7 +336,7 @@ export function DefaultersPanel() {
       </Card>
 
       {list.isError ? (
-        <p className="text-sm text-danger">
+        <p className="text-sm text-danger-ink">
           {formatApiError(list.error, "Could not load fees owed")}
         </p>
       ) : null}
@@ -555,7 +555,7 @@ export function DefaultersPanel() {
             <p className="text-ink/70">Checking who can be reached…</p>
           ) : null}
           {preview.isError ? (
-            <p className="text-danger">
+            <p className="text-danger-ink">
               {formatApiError(preview.error, "Could not check recipients")}
             </p>
           ) : null}
@@ -602,7 +602,7 @@ export function DefaultersPanel() {
             </p>
           </div>
           {send.isError ? (
-            <p className="text-danger">
+            <p className="text-danger-ink">
               {formatApiError(send.error, "Could not send reminders")}
             </p>
           ) : null}

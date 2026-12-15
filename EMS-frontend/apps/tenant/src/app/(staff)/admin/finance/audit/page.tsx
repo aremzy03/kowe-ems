@@ -196,7 +196,7 @@ function FinanceAuditInner() {
           {logs.isLoading ? (
             <p className="p-4 text-sm text-ink/70">Loading…</p>
           ) : logs.isError ? (
-            <p className="p-4 text-sm text-danger">{formatApiError(logs.error, "Could not load the finance log")}</p>
+            <p className="p-4 text-sm text-danger-ink">{formatApiError(logs.error, "Could not load the finance log")}</p>
           ) : rows.length === 0 ? (
             <div className="p-4">
               <EmptyState headline="Nothing yet" body="Entries appear when payments are recorded, reversed or fees change." aside={null} />

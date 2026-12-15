@@ -118,7 +118,7 @@ export default function StudentProfilePage() {
   if (profile.isError || !s) {
     return (
       <div className="space-y-3">
-        <p className="text-sm text-danger">{formatApiError(profile.error, "Student not found.")}</p>
+        <p className="text-sm text-danger-ink">{formatApiError(profile.error, "Student not found.")}</p>
         <Link href="/admin/students" className="text-sm font-semibold underline">Back to students</Link>
       </div>
     );
@@ -145,7 +145,7 @@ export default function StudentProfilePage() {
           .filter(Boolean)
           .join(" · ")}
       />
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Class">
@@ -369,7 +369,7 @@ export default function StudentProfilePage() {
                       <TD className="text-right">
                         <Money amount={money(inv.outstanding_amount)} />
                         {money(inv.overpaid_amount) > 0 ? (
-                          <div className="text-xs text-danger">
+                          <div className="text-xs text-danger-ink">
                             Overpaid <Money amount={money(inv.overpaid_amount)} />
                           </div>
                         ) : null}

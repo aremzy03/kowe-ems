@@ -184,7 +184,7 @@ export default function BursarInvoiceDetailPage() {
       {invoice.isLoading ? (
         <p className="text-sm text-ink/70">Loading invoice…</p>
       ) : invoice.error ? (
-        <p className="text-sm text-danger">
+        <p className="text-sm text-danger-ink">
           {invoice.error instanceof Error
             ? invoice.error.message
             : "Failed to load invoice"}
@@ -497,7 +497,7 @@ export default function BursarInvoiceDetailPage() {
               onChange={(e) => setReason(e.target.value)}
             />
           </div>
-          {act.isError ? <p className="text-danger">{formatApiError(act.error, "Could not save")}</p> : null}
+          {act.isError ? <p className="text-danger-ink">{formatApiError(act.error, "Could not save")}</p> : null}
         </div>
       </Modal>
       <ResolveOverpaymentModal

@@ -65,7 +65,7 @@ export function ChangePasswordCard() {
               onChange={(e) => setCurrent(e.target.value)}
             />
             {errors.current_password ? (
-              <p className="mt-1 text-sm text-danger">{errors.current_password}</p>
+              <p className="mt-1 text-sm text-danger-ink">{errors.current_password}</p>
             ) : null}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -79,7 +79,7 @@ export function ChangePasswordCard() {
                 onChange={(e) => setNext(e.target.value)}
               />
               {errors.new_password ? (
-                <p className="mt-1 text-sm text-danger">{errors.new_password}</p>
+                <p className="mt-1 text-sm text-danger-ink">{errors.new_password}</p>
               ) : null}
             </div>
             <div>
@@ -91,14 +91,14 @@ export function ChangePasswordCard() {
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
               />
-              {errors.confirm ? <p className="mt-1 text-sm text-danger">{errors.confirm}</p> : null}
+              {errors.confirm ? <p className="mt-1 text-sm text-danger-ink">{errors.confirm}</p> : null}
             </div>
           </div>
           <p className="text-xs text-ink/70">
             At least 8 characters, not all numbers, and not a common password. You&apos;ll be
             signed out on every device and sign in again with the new one.
           </p>
-          {errors.form ? <p className="text-sm text-danger">{errors.form}</p> : null}
+          {errors.form ? <p className="text-sm text-danger-ink">{errors.form}</p> : null}
           <Button type="submit" disabled={busy}>
             {busy ? "Changing…" : "Change password"}
           </Button>

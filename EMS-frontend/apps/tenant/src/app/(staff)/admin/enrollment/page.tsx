@@ -217,7 +217,7 @@ function AdminEnrollmentInner() {
         title="Enrollment"
         description="Place students into classes for a term"
       />
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
       <Card>
         <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div>
@@ -401,7 +401,7 @@ function AdminEnrollmentInner() {
           {enrollments.isLoading || (!enrollments.data && enrollments.isPending) ? (
             <p className="p-4 text-sm text-ink/70">Loading…</p>
           ) : enrollments.isError ? (
-            <p className="p-4 text-sm text-danger">
+            <p className="p-4 text-sm text-danger-ink">
               {enrollments.error instanceof Error
                 ? enrollments.error.message
                 : "Failed to load"}

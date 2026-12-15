@@ -88,7 +88,7 @@ export function VerifyTranscript({ code }: { code?: string }) {
             Too many checks from this connection. Wait a minute and try again.
           </p>
         ) : check.isError ? (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-danger-ink">
             Couldn&apos;t check the code right now. Try again in a moment.
           </p>
         ) : null}

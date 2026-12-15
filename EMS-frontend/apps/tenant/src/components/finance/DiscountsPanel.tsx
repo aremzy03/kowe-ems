@@ -242,8 +242,8 @@ export function DiscountsPanel() {
         </div>
       </div>
 
-      {list.error ? <p className="text-sm text-danger">{formatApiError(list.error, "Could not load discounts")}</p> : null}
-      {approve.isError ? <p className="text-sm text-danger">{formatApiError(approve.error, "Could not approve")}</p> : null}
+      {list.error ? <p className="text-sm text-danger-ink">{formatApiError(list.error, "Could not load discounts")}</p> : null}
+      {approve.isError ? <p className="text-sm text-danger-ink">{formatApiError(approve.error, "Could not approve")}</p> : null}
 
       <Card>
         <CardBody className="p-0">
@@ -470,7 +470,7 @@ export function DiscountsPanel() {
                 onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
               />
             </div>
-            {create.isError ? <p className="text-danger">{formatApiError(create.error, "Could not save")}</p> : null}
+            {create.isError ? <p className="text-danger-ink">{formatApiError(create.error, "Could not save")}</p> : null}
           </div>
         ) : null}
       </Modal>
@@ -519,7 +519,7 @@ export function DiscountsPanel() {
               <Label htmlFor="adj-note">Reason</Label>
               <Textarea id="adj-note" rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
             </div>
-            {decide.isError ? <p className="text-danger">{formatApiError(decide.error, "Could not save")}</p> : null}
+            {decide.isError ? <p className="text-danger-ink">{formatApiError(decide.error, "Could not save")}</p> : null}
           </div>
         ) : null}
       </Modal>

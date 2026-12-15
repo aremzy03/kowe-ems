@@ -134,7 +134,7 @@ function LoginForm() {
               {...register("email")}
             />
             {errors.email ? (
-              <p className="mt-1 text-sm text-danger">{errors.email.message}</p>
+              <p className="mt-1 text-sm text-danger-ink">{errors.email.message}</p>
             ) : null}
           </div>
           <div>
@@ -151,7 +151,7 @@ function LoginForm() {
               {...register("password")}
             />
             {errors.password ? (
-              <p className="mt-1 text-sm text-danger">{errors.password.message}</p>
+              <p className="mt-1 text-sm text-danger-ink">{errors.password.message}</p>
             ) : null}
           </div>
           {formError ? (

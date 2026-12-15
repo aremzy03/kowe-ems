@@ -80,7 +80,7 @@ export default function StudentFeesPage() {
       {history.isLoading ? (
         <p className="text-sm text-ink/70">Loading…</p>
       ) : history.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(history.error, "Could not load this student's fees")}
         </p>
       ) : data ? (

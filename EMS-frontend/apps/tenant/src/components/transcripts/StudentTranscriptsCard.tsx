@@ -103,7 +103,7 @@ export function StudentTranscriptsCard({
           </ul>
         )}
         {error ? (
-          <p role="alert" className="text-danger">
+          <p role="alert" className="text-danger-ink">
             {error}
           </p>
         ) : null}

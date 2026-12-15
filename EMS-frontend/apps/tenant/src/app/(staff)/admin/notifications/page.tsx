@@ -181,7 +181,7 @@ function AdminNotificationsInner() {
         description="Email and WhatsApp deliveries for this school. Failed rows can be resent on the same log — this is not a broadcast composer."
       />
 
-      {pageError ? <p className="text-sm text-danger">{pageError}</p> : null}
+      {pageError ? <p className="text-sm text-danger-ink">{pageError}</p> : null}
 
       {stuck.data && stuck.data.count > 0 ? (
         <div
@@ -278,7 +278,7 @@ function AdminNotificationsInner() {
       </Card>
 
       {dateRangeInvalid ? (
-        <p className="text-sm text-danger">
+        <p className="text-sm text-danger-ink">
           “To” must be on or after “From”.
         </p>
       ) : null}
@@ -290,7 +290,7 @@ function AdminNotificationsInner() {
           ) : logs.isLoading ? (
             <p className="p-4 text-sm text-ink/70">Loading notifications…</p>
           ) : logs.isError ? (
-            <p className="p-4 text-sm text-danger">
+            <p className="p-4 text-sm text-danger-ink">
               {formatApiError(logs.error, "Failed to load notifications")}
             </p>
           ) : (logs.data?.count ?? 0) === 0 ? (

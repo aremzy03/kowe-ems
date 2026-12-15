@@ -44,7 +44,7 @@ export function TwoFactorCard() {
     return (
       <Card>
         <CardBody>
-          <p className="text-sm text-danger">
+          <p className="text-sm text-danger-ink">
             {formatApiError(status.error, "Could not load two-factor status")}
           </p>
         </CardBody>
@@ -186,7 +186,7 @@ export function TwoFactorCard() {
                 </div>
               ) : null}
             </div>
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
             <div className="flex gap-2">
               <Button
                 type="submit"
@@ -237,7 +237,7 @@ export function TwoFactorCard() {
                 style={{ fontFamily: "var(--font-mono)" }}
               />
             </div>
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
             <div className="flex gap-2">
               <Button type="submit" disabled={busy || newCode.length !== 6}>
                 {busy ? "Confirming…" : "Confirm new app"}

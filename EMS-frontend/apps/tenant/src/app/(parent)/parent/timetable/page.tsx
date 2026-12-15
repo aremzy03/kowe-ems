@@ -69,12 +69,12 @@ export default function ParentTimetablePage() {
       />
       {grid.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
       {grid.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(grid.error, "Could not load the timetable")}
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {error}
         </p>
       ) : null}

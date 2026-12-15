@@ -261,7 +261,7 @@ export default function RolloverPage() {
             </p>
           ) : null}
           {preview.isError ? (
-            <p className="text-sm text-danger">{formatApiError(preview.error, "Could not build the plan")}</p>
+            <p className="text-sm text-danger-ink">{formatApiError(preview.error, "Could not build the plan")}</p>
           ) : null}
         </CardBody>
       </Card>
@@ -321,7 +321,7 @@ export default function RolloverPage() {
                     </div>
                     {needsArm.map((a) => (
                       <div key={a.from_arm} className="flex flex-col gap-2 pl-4 text-sm sm:flex-row sm:items-center">
-                        <span className="min-w-[10rem] text-danger">
+                        <span className="min-w-[10rem] text-danger-ink">
                           Arm {a.from_arm_name} ({a.students}) has no match
                         </span>
                         <span className="hidden text-ink/70 sm:inline">→</span>
@@ -461,7 +461,7 @@ export default function RolloverPage() {
               </p>
             ) : null}
             {plan.copies_skipped.assessment_schemes_incomplete ? (
-              <p className="text-xs text-danger">
+              <p className="text-xs text-danger-ink">
                 {plan.copies_skipped.assessment_schemes_incomplete} scheme(s) don&apos;t total 100% and
                 won&apos;t be copied.
               </p>
@@ -490,7 +490,7 @@ export default function RolloverPage() {
               ))}
             </div>
             {plan.conflicts.length ? (
-              <ul className="list-disc pl-5 text-sm text-danger">
+              <ul className="list-disc pl-5 text-sm text-danger-ink">
                 {plan.conflicts.map((c) => (
                   <li key={c}>{c}</li>
                 ))}
@@ -537,7 +537,7 @@ export default function RolloverPage() {
               is safe. Individual enrollments can still be changed on the Enrollment page.
             </p>
             {run.isError ? (
-              <p className="font-medium text-danger">{formatApiError(run.error, "Rollover failed")}</p>
+              <p className="font-medium text-danger-ink">{formatApiError(run.error, "Rollover failed")}</p>
             ) : null}
           </div>
         ) : null}

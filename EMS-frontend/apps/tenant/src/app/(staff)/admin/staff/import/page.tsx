@@ -285,7 +285,7 @@ export default function StaffImportPage() {
 
       {preview.isFetching && !plan ? <p className="text-sm text-ink/70">Checking the list…</p> : null}
       {source && preview.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(preview.error, "Could not read the list")}
         </p>
       ) : null}
@@ -349,7 +349,7 @@ export default function StaffImportPage() {
                       <TD className="min-w-56 text-sm">
                         <Badge variant={ACTION_BADGE[r.action].variant}>{ACTION_BADGE[r.action].label}</Badge>
                         {r.errors.length ? (
-                          <ul className="mt-1 list-disc pl-4 text-danger">
+                          <ul className="mt-1 list-disc pl-4 text-danger-ink">
                             {r.errors.map((e) => (
                               <li key={e}>{e}</li>
                             ))}
@@ -420,7 +420,7 @@ export default function StaffImportPage() {
               <p className="text-ink/70">{plural(plan.totals.errors, "row")} with errors will be skipped.</p>
             ) : null}
             {run.isError ? (
-              <p role="alert" className="text-danger">
+              <p role="alert" className="text-danger-ink">
                 {formatApiError(run.error, "Import failed")}
               </p>
             ) : null}

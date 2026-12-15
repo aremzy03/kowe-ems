@@ -160,7 +160,7 @@ export default function TeacherHomePage() {
       />
       {progress.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
       {progress.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(progress.error, "Could not load your classes")}
         </p>
       ) : null}

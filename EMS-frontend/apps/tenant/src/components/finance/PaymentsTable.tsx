@@ -233,7 +233,7 @@ export function PaymentsTable({
                     checks[payment.id].outcome === "paid"
                       ? "font-medium text-success-ink"
                       : checks[payment.id].outcome === "mismatch"
-                        ? "text-danger"
+                        ? "text-danger-ink"
                         : "text-ink/70"
                   }`}
                 >
@@ -358,7 +358,7 @@ export function PaymentsTable({
             />
           </div>
           {reverse.isError ? (
-            <p className="text-danger">{formatApiError(reverse.error, "Could not save")}</p>
+            <p className="text-danger-ink">{formatApiError(reverse.error, "Could not save")}</p>
           ) : null}
         </div>
       ) : null}

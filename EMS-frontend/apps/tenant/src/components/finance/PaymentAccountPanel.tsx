@@ -232,7 +232,7 @@ export function PaymentAccountPanel() {
     ) : numberComplete && lookup.isFetching ? (
       <p className="text-ink/70">Checking the account with {bankName ?? "the bank"}…</p>
     ) : numberComplete && lookup.isError ? (
-      <p className="text-danger">{lookupError(lookup.error)}</p>
+      <p className="text-danger-ink">{lookupError(lookup.error)}</p>
     ) : null;
 
   return (
@@ -261,7 +261,7 @@ export function PaymentAccountPanel() {
         <CardBody className="space-y-5">
           {query.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
           {query.isError ? (
-            <p className="text-sm text-danger">
+            <p className="text-sm text-danger-ink">
               Could not load the payment account.{" "}
               <button
                 type="button"
@@ -354,7 +354,7 @@ export function PaymentAccountPanel() {
                     </div>
                   ) : null}
                   {withdrawChange.isError ? (
-                    <p className="text-danger">
+                    <p className="text-danger-ink">
                       {formatApiError(withdrawChange.error, "Could not withdraw")}
                     </p>
                   ) : null}
@@ -417,7 +417,7 @@ export function PaymentAccountPanel() {
                   debounceMs={0}
                 />
                 {banks.isError ? (
-                  <p className="mt-1.5 text-sm text-danger">
+                  <p className="mt-1.5 text-sm text-danger-ink">
                     {formatApiError(banks.error, "Could not load the list of banks.")}{" "}
                     <button
                       type="button"
@@ -522,7 +522,7 @@ export function PaymentAccountPanel() {
               )}
 
               {error ? (
-                <p role="alert" className="text-sm text-danger">
+                <p role="alert" className="text-sm text-danger-ink">
                   {error}
                 </p>
               ) : null}
@@ -588,7 +588,7 @@ export function PaymentAccountPanel() {
             />
           </div>
           {requestChange.isError ? (
-            <p className="text-danger">
+            <p className="text-danger-ink">
               {formatApiError(requestChange.error, "Could not send the request")}
             </p>
           ) : null}

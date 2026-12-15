@@ -198,7 +198,7 @@ function InvoicesList() {
           {listLoading ? (
             <p className="p-4 text-sm text-ink/70">Loading invoices…</p>
           ) : listError ? (
-            <p className="p-4 text-sm text-danger">
+            <p className="p-4 text-sm text-danger-ink">
               {listError instanceof Error ? listError.message : "Failed to load invoices"}
             </p>
           ) : total === 0 ? (

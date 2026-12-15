@@ -97,7 +97,7 @@ export function ResolveOverpaymentModal({
       {info.isLoading ? (
         <p className="text-sm text-ink/70">Loading…</p>
       ) : info.isError ? (
-        <p className="text-sm text-danger">{formatApiError(info.error, "Could not load this invoice")}</p>
+        <p className="text-sm text-danger-ink">{formatApiError(info.error, "Could not load this invoice")}</p>
       ) : data ? (
         <div className="space-y-4 text-sm">
           <p>
@@ -201,7 +201,7 @@ export function ResolveOverpaymentModal({
             </>
           )}
           {save.isError ? (
-            <p role="alert" className="text-danger">
+            <p role="alert" className="text-danger-ink">
               {formatApiError(save.error, "Could not save")}
             </p>
           ) : null}

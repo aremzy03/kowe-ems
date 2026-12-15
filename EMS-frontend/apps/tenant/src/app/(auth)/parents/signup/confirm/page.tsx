@@ -112,11 +112,11 @@ function ConfirmSignupForm() {
                 {...register("password")}
               />
               {errors.password ? (
-                <p className="mt-1 text-sm text-danger">{errors.password.message}</p>
+                <p className="mt-1 text-sm text-danger-ink">{errors.password.message}</p>
               ) : null}
             </div>
             {formError ? (
-              <p className="text-sm font-medium text-danger">{formError}</p>
+              <p className="text-sm font-medium text-danger-ink">{formError}</p>
             ) : null}
             <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
               {isSubmitting ? "Confirming…" : "Create account"}

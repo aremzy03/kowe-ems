@@ -198,7 +198,7 @@ function PayForm() {
                   onChange={(e) => setPartAmount(e.target.value)}
                   style={{ fontFamily: "var(--font-mono)" }}
                 />
-                {partAmount && partError ? <p className="mt-1 text-xs text-danger">{partError}</p> : null}
+                {partAmount && partError ? <p className="mt-1 text-xs text-danger-ink">{partError}</p> : null}
                 {!partError ? (
                   <p className="mt-1 text-xs text-ink/70">
                     Balance after this payment: <Money amount={Math.max(0, total - partValue)} />
@@ -245,7 +245,7 @@ function PayForm() {
             </p>
           </div>
         ) : null}
-        {error ? <p className="text-sm text-danger">{error}</p> : null}
+        {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
 
         <Button className="w-full" onClick={() => void pay()} disabled={busy || Boolean(part && partError)}>
           {busy ? "Starting…" : "Continue to Paystack"}

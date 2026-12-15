@@ -135,7 +135,7 @@ export function ReversalRequestsPanel() {
               <Textarea id="reversal-note" rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
             </div>
             {decide.isError ? (
-              <p role="alert" className="text-danger">{formatApiError(decide.error, "Could not save")}</p>
+              <p role="alert" className="text-danger-ink">{formatApiError(decide.error, "Could not save")}</p>
             ) : null}
           </div>
         ) : null}

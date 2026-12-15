@@ -163,7 +163,7 @@ export default function AdminCalendarPage() {
         <EmptyState headline="No terms yet" body="Create a session and its terms in Academics first." />
       ) : null}
       {cal.error ? (
-        <p className="text-sm text-danger">{formatApiError(cal.error, "Could not load the calendar")}</p>
+        <p className="text-sm text-danger-ink">{formatApiError(cal.error, "Could not load the calendar")}</p>
       ) : null}
 
       {days ? (
@@ -339,7 +339,7 @@ export default function AdminCalendarPage() {
                 onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
               />
             </div>
-            {save.isError ? <p className="text-danger">{formatApiError(save.error, "Could not save")}</p> : null}
+            {save.isError ? <p className="text-danger-ink">{formatApiError(save.error, "Could not save")}</p> : null}
             {draft.id ? (
               <div className="border-t border-ink/15 pt-3">
                 <Button

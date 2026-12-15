@@ -24,7 +24,7 @@ export default function ParentStudentsPage() {
 
       {isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
       {error ? (
-        <p className="text-sm text-danger">
+        <p className="text-sm text-danger-ink">
           {error instanceof Error ? error.message : "Failed to load"}
         </p>
       ) : null}

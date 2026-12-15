@@ -51,7 +51,7 @@ export function ExportButton({
         {busy ? "Preparing…" : label}
       </Button>
       {error ? (
-        <span role="alert" className="text-xs text-danger">
+        <span role="alert" className="text-xs text-danger-ink">
           {error}
         </span>
       ) : null}

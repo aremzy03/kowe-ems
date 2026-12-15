@@ -321,7 +321,7 @@ function AdminStudentsInner() {
           </div>
         }
       />
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
       {created?.linking_code ? (
             <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-success px-4 py-3">
               <p className="text-sm text-ink/80">
@@ -433,7 +433,7 @@ function AdminStudentsInner() {
               ))}
             </Select>
           </div>
-          {error ? <p className="text-sm text-danger sm:col-span-2">{error}</p> : null}
+          {error ? <p className="text-sm text-danger-ink sm:col-span-2">{error}</p> : null}
           <p className="text-xs text-ink/70 sm:col-span-2">
             A linking code for the parent is made when you add the student.
           </p>
@@ -710,7 +710,7 @@ function AdminStudentsInner() {
             />
           </div>
           {editError ? (
-            <p role="alert" className="text-sm text-danger sm:col-span-2">
+            <p role="alert" className="text-sm text-danger-ink sm:col-span-2">
               {editError}
             </p>
           ) : null}

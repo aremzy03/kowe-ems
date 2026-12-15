@@ -279,7 +279,7 @@ function DrawerBody({
           The parent enters it at <span style={MONO}>/link-student</span> after signing up.
         </p>
         {reissueError ? (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-danger-ink">
             {reissueError}
           </p>
         ) : null}
@@ -288,14 +288,14 @@ function DrawerBody({
       <section className="space-y-3 border-t border-ink/15 pt-5" aria-labelledby="gd-linked">
         <SectionTitle id="gd-linked">Linked guardians</SectionTitle>
         {error ? (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-danger-ink">
             {error}
           </p>
         ) : null}
         {detail.isLoading ? (
           <p className="text-sm text-ink/70">Loading guardians…</p>
         ) : detail.isError ? (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-danger-ink">
             {formatApiError(detail.error, "Could not load the guardians")}
           </p>
         ) : links.length === 0 ? (

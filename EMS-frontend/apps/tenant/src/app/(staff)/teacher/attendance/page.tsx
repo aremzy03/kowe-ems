@@ -109,7 +109,7 @@ const STICKY = "sticky left-0 z-10 bg-paper-card";
 
 const STATUS_LETTER: Record<string, { letter: string; className: string }> = {
   present: { letter: "P", className: "text-ink/70" },
-  absent: { letter: "A", className: "bg-wash-danger font-semibold text-danger" },
+  absent: { letter: "A", className: "bg-wash-danger font-semibold text-danger-ink" },
   late: { letter: "L", className: "bg-wash-warning font-semibold" },
   excused: { letter: "E", className: "bg-wash-info" },
 };
@@ -210,7 +210,7 @@ function MonthHistory({ assignment, term, lastDay }: { assignment: ClassTeacherA
         </CardBody>
       ) : register.isError ? (
         <CardBody>
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-danger-ink">
             {formatApiError(register.error, "Could not load this month.")}
           </p>
         </CardBody>
@@ -242,7 +242,7 @@ function MonthHistory({ assignment, term, lastDay }: { assignment: ClassTeacherA
                       <span className="ml-2 text-xs font-semibold text-accent-2-ink">Check in</span>
                     ) : null}
                   </TD>
-                  <TD className={`text-right ${absent >= 3 ? "font-semibold text-danger" : ""}`}>{absent}</TD>
+                  <TD className={`text-right ${absent >= 3 ? "font-semibold text-danger-ink" : ""}`}>{absent}</TD>
                   <TD className={`text-right ${late >= 3 ? "font-semibold" : ""}`}>{late}</TD>
                   {dates.map((d) => {
                     const cell = byDate.get(d);
@@ -468,7 +468,7 @@ function RegisterGrid({
             </CardBody>
           ) : register.isError ? (
             <CardBody>
-              <p className="text-sm text-danger" role="alert">
+              <p className="text-sm text-danger-ink" role="alert">
                 {formatApiError(register.error, "Could not load the register.")}
               </p>
             </CardBody>
@@ -575,7 +575,7 @@ function RegisterGrid({
             </p>
           </div>
           {error ? (
-            <p className="px-5 pb-4 text-sm text-danger" role="alert">
+            <p className="px-5 pb-4 text-sm text-danger-ink" role="alert">
               {error}
             </p>
           ) : null}
@@ -631,7 +631,7 @@ export default function TeacherAttendancePage() {
         <p className="text-sm text-ink/70">Loading your classes…</p>
       ) : null}
       {classes.isError ? (
-        <p className="text-sm text-danger" role="alert">
+        <p className="text-sm text-danger-ink" role="alert">
           {formatApiError(classes.error, "Could not load classes.")}
         </p>
       ) : null}

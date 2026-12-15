@@ -342,7 +342,7 @@ function InviteParentsInner() {
       />
 
       {summary.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
-      {summary.isError ? <p className="text-sm text-danger">{formatApiError(summary.error, "Could not load the summary.")}</p> : null}
+      {summary.isError ? <p className="text-sm text-danger-ink">{formatApiError(summary.error, "Could not load the summary.")}</p> : null}
 
       {data && !data.term ? (
         <EmptyState

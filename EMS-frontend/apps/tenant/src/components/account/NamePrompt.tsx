@@ -99,7 +99,7 @@ export function NamePrompt() {
           </div>
         </div>
         {save.isError ? (
-          <p role="alert" className="text-danger">{formatApiError(save.error, "Could not save your name")}</p>
+          <p role="alert" className="text-danger-ink">{formatApiError(save.error, "Could not save your name")}</p>
         ) : null}
         <button type="submit" className="sr-only">Save name</button>
       </form>

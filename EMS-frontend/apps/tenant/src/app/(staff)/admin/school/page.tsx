@@ -141,7 +141,7 @@ function ImagePanel({
             upload.mutate(file);
           }}
         />
-        {error ? <p className="text-sm text-danger">{error}</p> : null}
+        {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" disabled={busy} onClick={() => inputRef.current?.click()}>
             {upload.isPending ? "Uploading…" : present ? "Replace" : "Upload"}
@@ -198,7 +198,7 @@ export default function AdminSchoolProfilePage() {
   if (profile.isLoading) return <p className="text-sm text-ink/70">Loading…</p>;
   if (profile.isError || !profile.data) {
     return (
-      <p className="text-sm text-danger">
+      <p className="text-sm text-danger-ink">
         {formatApiError(profile.error, "Could not load the school profile")}
       </p>
     );
@@ -255,7 +255,7 @@ export default function AdminSchoolProfilePage() {
               <p className="text-xs text-ink/70">
                 The school name comes from your Kowe account. Contact support to change it.
               </p>
-              {error ? <p className="text-sm text-danger">{error}</p> : null}
+              {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
               <Button type="submit" disabled={save.isPending || unchanged}>
                 {save.isPending ? "Saving…" : "Save details"}
               </Button>

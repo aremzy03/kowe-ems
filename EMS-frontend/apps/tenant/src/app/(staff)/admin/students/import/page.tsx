@@ -246,7 +246,7 @@ export default function StudentImportPage() {
 
       {preview.isFetching && !plan ? <p className="text-sm text-ink/70">Checking the file…</p> : null}
       {preview.isError ? (
-        <p className="text-sm text-danger">{formatApiError(preview.error, "Could not read the file")}</p>
+        <p className="text-sm text-danger-ink">{formatApiError(preview.error, "Could not read the file")}</p>
       ) : null}
 
       {plan ? (
@@ -329,7 +329,7 @@ export default function StudentImportPage() {
                       <TD>{r.class_name ? `${r.class_name} ${r.arm_name ?? ""}` : "—"}</TD>
                       <TD className="text-sm">
                         {r.status === "error" ? (
-                          <ul className="list-disc pl-4 text-danger">
+                          <ul className="list-disc pl-4 text-danger-ink">
                             {r.errors.map((e) => <li key={e}>{e}</li>)}
                           </ul>
                         ) : (
@@ -395,7 +395,7 @@ export default function StudentImportPage() {
               <p className="text-ink/70">{plan.totals.errors} rows with errors will be skipped.</p>
             ) : null}
             <p className="text-ink/70">All rows are added together or not at all.</p>
-            {run.isError ? <p className="text-danger">{formatApiError(run.error, "Import failed")}</p> : null}
+            {run.isError ? <p className="text-danger-ink">{formatApiError(run.error, "Import failed")}</p> : null}
           </div>
         ) : null}
       </Modal>

@@ -337,7 +337,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
           style={{ fontFamily: "var(--font-mono)" }}
         />
         {problem ? (
-          <span id={errorId} className="mt-1 block text-xs text-danger">
+          <span id={errorId} className="mt-1 block text-xs text-danger-ink">
             {problem}
           </span>
         ) : null}
@@ -372,7 +372,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
             </CardBody>
           ) : loadError ? (
             <CardBody>
-              <p className="text-sm text-danger" role="alert">
+              <p className="text-sm text-danger-ink" role="alert">
                 {formatApiError(loadError, "Could not load this class.")}
               </p>
             </CardBody>
@@ -470,7 +470,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
               <p className="text-sm text-ink/70" aria-live="polite">
                 {filledCount} {filledCount === 1 ? "score" : "scores"} ready.
                 {invalidCount > 0 ? (
-                  <span className="font-medium text-danger">
+                  <span className="font-medium text-danger-ink">
                     {" "}
                     Fix {invalidCount} {invalidCount === 1 ? "cell" : "cells"} in red
                     to submit.
@@ -482,7 +482,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
             </div>
           ) : null}
           {error ? (
-            <p className="px-5 pb-4 text-sm text-danger" role="alert">
+            <p className="px-5 pb-4 text-sm text-danger-ink" role="alert">
               {error}
             </p>
           ) : null}
@@ -570,7 +570,7 @@ export default function TeacherMarksPage() {
         <p className="text-sm text-ink/70">Loading your assignments…</p>
       ) : null}
       {assignments.isError ? (
-        <p className="text-sm text-danger" role="alert">
+        <p className="text-sm text-danger-ink" role="alert">
           {formatApiError(assignments.error, "Could not load assignments.")}
         </p>
       ) : null}

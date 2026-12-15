@@ -222,7 +222,7 @@ export default function BellTimesPage() {
               ) : null}
             </div>
             {errors[d.key] ? (
-              <p role="alert" className="text-sm text-danger">
+              <p role="alert" className="text-sm text-danger-ink">
                 {errors[d.key]}
               </p>
             ) : null}
@@ -261,7 +261,7 @@ export default function BellTimesPage() {
               ))}
             </ul>
             {levelError ? (
-              <p role="alert" className="text-sm text-danger">
+              <p role="alert" className="text-sm text-danger-ink">
                 {levelError}
               </p>
             ) : null}

@@ -173,7 +173,7 @@ export default function ActivityLogPage() {
 
       {feed.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
       {feed.error ? (
-        <p className="text-sm text-danger">
+        <p className="text-sm text-danger-ink">
           {formatApiError(feed.error, "Could not load the activity log")}
         </p>
       ) : null}

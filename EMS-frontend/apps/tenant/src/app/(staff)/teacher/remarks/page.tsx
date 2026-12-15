@@ -178,7 +178,7 @@ export default function TeacherRemarksPage() {
 
       {roster.isLoading ? <p className="text-sm text-ink/70">Loading your form class…</p> : null}
       {roster.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(roster.error, "Could not load your form class")}
         </p>
       ) : null}
@@ -298,7 +298,7 @@ export default function TeacherRemarksPage() {
                   : "Save remarks"}
             </Button>
             {error ? (
-              <p role="alert" className="text-sm text-danger">
+              <p role="alert" className="text-sm text-danger-ink">
                 {error}
               </p>
             ) : (

@@ -276,7 +276,7 @@ export default function AdminPublishResultsPage() {
       />
 
       {catalogError ? (
-        <p className="text-sm text-danger">
+        <p className="text-sm text-danger-ink">
           {catalogError instanceof Error ? catalogError.message : "Could not load classes and terms."}
         </p>
       ) : null}
@@ -342,11 +342,11 @@ export default function AdminPublishResultsPage() {
         </CardBody>
       </Card>
 
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
 
       {ready && status.isLoading ? <p className="text-sm text-ink/70">Loading class results…</p> : null}
       {status.isError ? (
-        <p className="text-sm text-danger">{publishErrorMessage(status.error)}</p>
+        <p className="text-sm text-danger-ink">{publishErrorMessage(status.error)}</p>
       ) : null}
 
       {data ? (
@@ -528,7 +528,7 @@ export default function AdminPublishResultsPage() {
                         <Badge variant="info">Draft</Badge>
                       )}
                       {row.missing_marks ? (
-                        <span className="mt-1 block text-xs text-danger">
+                        <span className="mt-1 block text-xs text-danger-ink">
                           {plural(row.missing_marks, "mark")} missing
                         </span>
                       ) : null}
@@ -569,7 +569,7 @@ export default function AdminPublishResultsPage() {
             {broadsheet.isLoading ? (
               <p className="p-4 text-sm text-ink/70">Loading broadsheet…</p>
             ) : broadsheet.isError ? (
-              <p className="p-4 text-sm text-danger">{publishErrorMessage(broadsheet.error)}</p>
+              <p className="p-4 text-sm text-danger-ink">{publishErrorMessage(broadsheet.error)}</p>
             ) : broadsheet.data && broadsheet.data.columns.length ? (
               <Table>
                 <THead>

@@ -203,7 +203,7 @@ export default function ParentFeesPage() {
         <p className="text-sm text-ink/70">Loading invoices…</p>
       ) : null}
       {error ? (
-        <p className="text-sm text-danger">
+        <p className="text-sm text-danger-ink">
           {error instanceof Error ? error.message : "Failed to load invoices"}
         </p>
       ) : null}

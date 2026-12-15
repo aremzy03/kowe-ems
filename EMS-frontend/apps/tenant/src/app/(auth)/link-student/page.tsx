@@ -110,7 +110,7 @@ function LinkStudentForm() {
               />
             </div>
             {error ? (
-              <p className="text-sm font-medium text-danger">{error}</p>
+              <p className="text-sm font-medium text-danger-ink">{error}</p>
             ) : null}
             <Button type="submit" className="w-full" size="lg" disabled={busy}>
               {busy ? "Linking…" : "Link student"}
