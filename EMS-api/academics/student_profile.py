@@ -91,13 +91,17 @@ def build_student_profile(student):
             }
         )
 
+    from finance.services import counted_amounts
+
     live = [i for i in invoices if i.status != 'cancelled']  # cancelled: listed, not counted
-    invoiced = sum((i.total_amount for i in live), Decimal('0.00'))
+    # An optional fee counts only as far as it was paid.
+    counted = [
+        counted_amounts(total=i.total_amount, paid=i.amount_paid_total, is_optional=i.is_optional)
+        for i in live
+    ]
+    invoiced = sum((billed for billed, _ in counted), Decimal('0.00'))
     paid = sum((i.amount_paid_total for i in live), Decimal('0.00'))
-    outstanding = sum(
-        (max(i.total_amount - i.amount_paid_total, Decimal('0.00')) for i in live),
-        Decimal('0.00'),
-    )
+    outstanding = sum((owed for _, owed in counted), Decimal('0.00'))
     payments = (
         Payment.objects.filter(invoice__student=student)
         .select_related('invoice', 'invoice__student', 'invoice__term', 'invoice__term__session',

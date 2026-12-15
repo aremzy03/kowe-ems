@@ -1,45 +1,107 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Button,
-  EditButton,
-  DeleteButton,
-  Card,
-  CardBody,
-  EmptyState,
-  Input,
-  Label,
-  Money,
-  Select,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-} from "@/components/ui";
-import { ConfirmDeleteModal, Modal } from "@/components/ui/client";
-import { academicsApi } from "@/lib/api/academics";
-import { financeApi, type FeeStructure } from "@/lib/api/finance";
+import { Button, buttonClass, Label, Select } from "@/components/ui";
+import { NextStepLine, type NextAction } from "@/components/setup/StepTabs";
+import { academicsApi, currentTerm, type ClassLevel, type Term } from "@/lib/api/academics";
 import { formatApiError } from "@/lib/api/errors";
+import { financeApi, type FeeStructure } from "@/lib/api/finance";
+import { useFinanceBase } from "@/lib/finance/use-finance-base";
+import { termLabel, termsInOrder } from "@/lib/terms";
+import { AddFeeForm, type FeeDraft } from "./fees/AddFeeForm";
+import { FeeGroups } from "./fees/FeeGroups";
 import { UnbilledFeesNotice } from "./UnbilledFeesNotice";
 
-function moneyAmount(value?: string): number {
-  const parsed = Number(value ?? 0);
-  return Number.isFinite(parsed) ? parsed : 0;
+const NO_TERMS: Term[] = [];
+const NO_LEVELS: ClassLevel[] = [];
+const NO_FEES: FeeStructure[] = [];
+
+function focusSoon(id: string) {
+  window.setTimeout(() => document.getElementById(id)?.focus(), 60);
 }
 
-function termOptionLabel(
-  term: { id: string; name: string; session: string; session_name?: string },
-  sessions: { id: string; name: string }[],
-): string {
-  const sessionName =
-    term.session_name ||
-    sessions.find((s) => s.id === term.session)?.name ||
-    "Session";
-  return `${sessionName} · ${term.name}`;
+function listNames(names: string[], max = 3) {
+  if (names.length <= max) {
+    return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0] ?? "";
+  }
+  return `${names.slice(0, max).join(", ")} and ${names.length - max} more`;
+}
+
+function CopyFeesPanel({
+  term,
+  sources,
+  defaultSource,
+  onClose,
+  announce,
+}: {
+  term: Term;
+  sources: Term[];
+  defaultSource?: string;
+  onClose: () => void;
+  announce: (message: string) => void;
+}) {
+  const qc = useQueryClient();
+  const [from, setFrom] = useState(defaultSource ?? sources[sources.length - 1]?.id ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const copy = useMutation({
+    mutationFn: () => financeApi.feeStructures.copy({ from_term: from, to_term: term.id }),
+    onMutate: () => setError(null),
+    onSuccess: (result) => {
+      void qc.invalidateQueries({ queryKey: ["finance", "fee-structures"] });
+      void qc.invalidateQueries({ queryKey: ["finance", "unbilled"] });
+      announce(
+        result.copied
+          ? `Copied ${result.copied} ${result.copied === 1 ? "fee" : "fees"}${result.already_there ? `; ${result.already_there} were already set` : ""}. Check the amounts before billing.`
+          : "Nothing new to copy: those fees are already set for this term.",
+      );
+      onClose();
+    },
+    onError: (err) => setError(formatApiError(err, "Could not copy the fees. Try again.")),
+  });
+  return (
+    <form
+      className="space-y-4 rounded-[var(--radius-nb)] border border-ink bg-paper-card p-4"
+      aria-labelledby="copy-fees-title"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (from && !copy.isPending) copy.mutate();
+      }}
+    >
+      <h2 id="copy-fees-title" className="font-heading text-base font-semibold">
+        Copy fees into {termLabel(term)}
+      </h2>
+      <div className="max-w-sm">
+        <Label htmlFor="copy-fees-from">From</Label>
+        <Select id="copy-fees-from" className="min-h-11" value={from} onChange={(e) => setFrom(e.target.value)}>
+          {sources.map((t) => (
+            <option key={t.id} value={t.id}>
+              {termLabel(t)}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <p className="max-w-prose text-sm text-ink/75">
+        Every fee comes across with its amount and whether it is optional. A class that already has a fee of the same name
+        keeps its own.
+      </p>
+      {error ? (
+        <p role="alert" className="text-sm font-medium text-danger-ink">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" className="min-h-11" disabled={!from || copy.isPending}>
+          {copy.isPending ? "Copying…" : "Copy fees"}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" className="min-h-11" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+    </form>
+  );
 }
 
 type FeeStructuresPanelProps = {
@@ -47,339 +109,245 @@ type FeeStructuresPanelProps = {
   showHeading?: boolean;
 };
 
-/** Create + list fee structures for admin or bursar. */
+/**
+ * Fee structures for one term: add a fee to many classes at once, mark
+ * extras optional, copy a term's fees forward, and see what each class pays.
+ * Used by the admin and bursar fee structure pages.
+ */
 export function FeeStructuresPanel({ showHeading = true }: FeeStructuresPanelProps) {
-  const qc = useQueryClient();
-  const list = useQuery({
-    queryKey: ["finance", "fee-structures"],
-    queryFn: () => financeApi.feeStructures.list(),
+  const router = useRouter();
+  const financeBase = useFinanceBase();
+  const generateHref = `${financeBase === "/bursar" ? "/bursar" : "/admin/finance"}/invoices/generate`;
+
+  const terms = useQuery({ queryKey: ["academics", "terms"], queryFn: () => academicsApi.terms.list() });
+  const levels = useQuery({ queryKey: ["academics", "class-levels"], queryFn: () => academicsApi.classLevels.list() });
+  const termList = useMemo(() => termsInOrder(terms.data ?? NO_TERMS), [terms.data]);
+  const levelList = levels.data ?? NO_LEVELS;
+
+  const [termId, setTermId] = useState("");
+  // ?term= is read once on mount and written back on change, so a refresh keeps it.
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("term");
+    if (fromUrl) setTermId(fromUrl);
+  }, []);
+  const term = termList.find((t) => t.id === termId) ?? currentTerm(termList) ?? termList[termList.length - 1];
+
+  const fees = useQuery({
+    queryKey: ["finance", "fee-structures", { term: term?.id }],
+    queryFn: () => financeApi.feeStructures.list(term!.id),
+    enabled: Boolean(term),
   });
-  const classLevels = useQuery({
-    queryKey: ["academics", "class-levels"],
-    queryFn: () => academicsApi.classLevels.list(),
-  });
-  const terms = useQuery({
-    queryKey: ["academics", "terms"],
-    queryFn: () => academicsApi.terms.list(),
-  });
-  const sessions = useQuery({
-    queryKey: ["academics", "sessions"],
-    queryFn: () => academicsApi.sessions.list(),
+  const feeList = fees.data ?? NO_FEES;
+  const coverage = useQuery({
+    queryKey: ["finance", "fee-structures", "coverage", { term: term?.id }],
+    queryFn: () => financeApi.feeStructures.coverage(term!.id),
+    enabled: Boolean(term),
   });
 
-  const [name, setName] = useState("");
-  const [amount, setAmount] = useState("");
-  const [classLevel, setClassLevel] = useState("");
-  const [term, setTerm] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<FeeStructure | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editAmount, setEditAmount] = useState("");
-  const [editClassLevel, setEditClassLevel] = useState("");
-  const [editTerm, setEditTerm] = useState("");
-  const [editError, setEditError] = useState<string | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<FeeStructure | null>(null);
-
-  const create = useMutation({
-    mutationFn: () =>
-      financeApi.feeStructures.create({
-        name: name.trim(),
-        amount,
-        class_level: classLevel || null,
-        term,
-      }),
-    onSuccess: () => {
-      setName("");
-      setAmount("");
-      setClassLevel("");
-      setTerm("");
-      setError(null);
-      void qc.invalidateQueries({ queryKey: ["finance", "fee-structures"] });
-      void qc.invalidateQueries({ queryKey: ["finance", "unbilled"] });
-    },
-    onError: (err) => {
-      setError(formatApiError(err, "Could not create fee structure"));
-    },
+  const termIndex = term ? termList.findIndex((t) => t.id === term.id) : -1;
+  const previousTerm = termIndex > 0 ? termList[termIndex - 1] : undefined;
+  const previousFees = useQuery({
+    queryKey: ["finance", "fee-structures", { term: previousTerm?.id }],
+    queryFn: () => financeApi.feeStructures.list(previousTerm!.id),
+    enabled: Boolean(previousTerm) && fees.isSuccess && !feeList.length,
   });
+  const canCopyPrevious = Boolean(previousTerm) && fees.isSuccess && !feeList.length && (previousFees.data?.length ?? 0) > 0;
 
-  function startEdit(fs: FeeStructure) {
-    setEditing(fs);
-    setEditName(fs.name);
-    setEditAmount(fs.amount);
-    setEditClassLevel(fs.class_level ?? "");
-    setEditTerm(fs.term);
-    setEditError(null);
+  /** The add form: closed, open empty, or open with a draft ("Add to more classes"). */
+  const [adding, setAdding] = useState<{ draft?: FeeDraft; seq: number } | null>(null);
+  const [copying, setCopying] = useState(false);
+  const seq = useRef(0);
+  function openAdd(draft?: FeeDraft) {
+    seq.current += 1;
+    setCopying(false);
+    setAdding({ draft, seq: seq.current });
+    window.setTimeout(() => {
+      document.getElementById("add-fee-title")?.scrollIntoView({ block: "start", behavior: "smooth" });
+      document.getElementById("fee-name")?.focus({ preventScroll: true });
+    }, 60);
   }
 
-  function closeEdit() {
-    setEditing(null);
-    setEditError(null);
+  const [statusText, setStatusText] = useState("");
+  const statusSeq = useRef(0);
+  function announce(message: string) {
+    const n = statusSeq.current + 1;
+    statusSeq.current = n;
+    setStatusText("");
+    window.setTimeout(() => {
+      if (statusSeq.current === n) setStatusText(message);
+    }, 40);
+    window.setTimeout(() => {
+      if (statusSeq.current === n) setStatusText("");
+    }, 5000);
   }
 
-  const update = useMutation({
-    mutationFn: (id: string) =>
-      financeApi.feeStructures.update(id, {
-        name: editName.trim(),
-        amount: editAmount,
-        class_level: editClassLevel || null,
-        term: editTerm,
-      }),
-    onSuccess: () => {
-      closeEdit();
-      setError(null);
-      void qc.invalidateQueries({ queryKey: ["finance", "fee-structures"] });
-      void qc.invalidateQueries({ queryKey: ["finance", "unbilled"] });
-    },
-    onError: (err) => {
-      setEditError(formatApiError(err, "Could not update fee structure"));
-    },
-  });
+  const loaded = terms.isSuccess && levels.isSuccess && (!term || (fees.isSuccess && coverage.isSuccess));
+  const loadError = [terms, levels, fees].find((q) => q.isError)?.error;
+  // Same rule as the setup checklist: classes with students and no required fee.
+  const missingIds = new Set(coverage.data?.missing ?? []);
+  const noRequiredFee = levelList.filter((level) => missingIds.has(level.id));
 
-  const remove = useMutation({
-    mutationFn: (id: string) => financeApi.feeStructures.remove(id),
-    onSuccess: () => {
-      setPendingDelete(null);
-      setError(null);
-      void qc.invalidateQueries({ queryKey: ["finance", "fee-structures"] });
-      void qc.invalidateQueries({ queryKey: ["finance", "unbilled"] });
-    },
-    onError: (err) => {
-      setPendingDelete(null);
-      setError(formatApiError(err, "Could not delete fee structure"));
-    },
-  });
+  let nextAction: NextAction | null = null;
+  if (!term) {
+    nextAction = {
+      tab: "fees",
+      text: "Set up the school year first: fees belong to a term.",
+      button: "Go to Academics",
+      go: () => router.push("/admin/academics?tab=terms"),
+    };
+  } else if (!levelList.length) {
+    nextAction = {
+      tab: "fees",
+      text: "Add your classes first; each fee is set per class.",
+      button: "Add classes",
+      go: () => router.push("/admin/academics?tab=classes"),
+    };
+  } else if (canCopyPrevious && previousTerm) {
+    nextAction = {
+      tab: "fees",
+      text: `${termLabel(term)} has no fees yet. Copy ${termLabel(previousTerm)}'s fees, then change what is different.`,
+      button: `Copy from ${previousTerm.name} term`,
+      go: () => {
+        setAdding(null);
+        setCopying(true);
+        focusSoon("copy-fees-from");
+      },
+    };
+  } else if (!feeList.length) {
+    nextAction = {
+      tab: "fees",
+      text: "No fees for this term yet. Start with the one every student pays, like tuition, and add it to every class at once.",
+      button: "Add the first fee",
+      go: () => openAdd(),
+    };
+  } else if (noRequiredFee.length) {
+    nextAction = {
+      tab: "fees",
+      text: `${listNames(noRequiredFee.map((l) => l.name))} ${noRequiredFee.length === 1 ? "has" : "have"} no required fee yet, so ${noRequiredFee.length === 1 ? "its" : "their"} students would not be billed.`,
+      button: `Add a fee for ${noRequiredFee.length === 1 ? noRequiredFee[0].name : `these ${noRequiredFee.length} classes`}`,
+      go: () => openAdd({ classIds: noRequiredFee.map((l) => l.id) }),
+    };
+  }
 
-  const canCreate =
-    Boolean(name.trim()) && Boolean(amount) && Boolean(term) && !create.isPending;
-
-  const catalogsLoading =
-    classLevels.isLoading || terms.isLoading || sessions.isLoading;
+  const copySources = termList.filter((t) => t.id !== term?.id);
 
   return (
-    <div className="space-y-4">
-      <UnbilledFeesNotice />
-      {showHeading ? (
-        <h2
-          className="text-lg font-bold tracking-tight"
-          style={{ fontFamily: "var(--font-heading)" }}
-        >
-          Fee structures
-        </h2>
-      ) : null}
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
-      <Card>
-        <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <Label htmlFor="fs-name">Name</Label>
-            <Input
-              id="fs-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Tuition"
-            />
-          </div>
-          <div>
-            <Label htmlFor="fs-amount">Amount (₦)</Label>
-            <Input
-              id="fs-amount"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="150000.00"
-              inputMode="decimal"
-              style={{ fontFamily: "var(--font-mono)" }}
-            />
-          </div>
-          <div>
-            <Label htmlFor="fs-class">Applies to</Label>
-            <Select
-              id="fs-class"
-              value={classLevel}
-              disabled={catalogsLoading}
-              onChange={(e) => setClassLevel(e.target.value)}
-            >
-              <option value="">
-                {classLevels.isLoading ? "Loading…" : "All classes"}
-              </option>
-              {(classLevels.data ?? []).map((level) => (
-                <option key={level.id} value={level.id}>
-                  {level.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <Label htmlFor="fs-term">Term</Label>
-            <Select
-              id="fs-term"
-              value={term}
-              disabled={catalogsLoading}
-              onChange={(e) => setTerm(e.target.value)}
-            >
-              <option value="">
-                {terms.isLoading ? "Loading…" : "Choose term"}
-              </option>
-              {(terms.data ?? []).map((t) => (
-                <option key={t.id} value={t.id}>
-                  {termOptionLabel(t, sessions.data ?? [])}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="sm:col-span-2 lg:col-span-4">
-            <Button size="sm" disabled={!canCreate} onClick={() => create.mutate()}>
-              {create.isPending ? "Creating…" : "Create fee structure"}
-            </Button>
-          </div>
-        </CardBody>
-      </Card>
-      <Card>
-        <CardBody className="p-0">
-          {list.isLoading ? (
-            <p className="p-4 text-sm text-ink/70">Loading…</p>
-          ) : (list.data?.length ?? 0) === 0 ? (
-            <div className="p-4">
-              <EmptyState
-                headline="No fee structures"
-                body="Create a structure to begin invoicing."
-              />
-            </div>
-          ) : (
-            <Table>
-              <THead>
-                <TR>
-                  <TH>Name</TH>
-                  <TH>Class</TH>
-                  <TH>Term</TH>
-                  <TH>Amount</TH>
-                  <TH>Actions</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {(list.data ?? []).map((fs) => (
-                  <TR key={fs.id}>
-                    <TD>{fs.name}</TD>
-                    <TD>{fs.class_level ? (fs.class_level_name ?? "—") : "All classes"}</TD>
-                    <TD>
-                      {[fs.session_name, fs.term_name]
-                        .filter(Boolean)
-                        .join(" · ") || "—"}
-                    </TD>
-                    <TD style={{ fontFamily: "var(--font-mono)" }}>
-                      <Money amount={moneyAmount(fs.amount)} />
-                    </TD>
-                    <TD>
-                      <span className="inline-flex flex-wrap gap-2">
-                        <EditButton
-                          label={fs.name || "fee structure"}
-                          disabled={update.isPending || remove.isPending}
-                          onClick={() => startEdit(fs)}
-                        />
-                        <DeleteButton
-                          label={fs.name || "fee structure"}
-                          disabled={remove.isPending}
-                          onClick={() => setPendingDelete(fs)}
-                        />
-                      </span>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          )}
-        </CardBody>
-      </Card>
+    <div className="space-y-6">
+      {showHeading ? <h2 className="font-heading text-lg font-bold tracking-tight">Fee structures</h2> : null}
 
-      <Modal
-        open={Boolean(editing)}
-        onClose={closeEdit}
-        title={editing ? `Edit ${editing.name}` : "Edit fee structure"}
-        footer={
-          <>
-            <Button variant="secondary" size="sm" onClick={closeEdit}>
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              disabled={
-                update.isPending ||
-                !editName.trim() || !editAmount || !editTerm
-              }
-              onClick={() => {
-                if (editing) update.mutate(editing.id);
-              }}
-            >
-              {update.isPending ? "Saving…" : "Save"}
-            </Button>
-          </>
+      <p
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className={
+          statusText
+            ? "sticky top-0 z-10 rounded-[var(--radius-nb)] border border-rule bg-paper px-3 py-2 text-sm font-medium text-ink"
+            : "sr-only"
         }
       >
-        <div className="grid gap-3">
-          <div>
-            <Label htmlFor="edit-fs-name">Name</Label>
-            <Input
-              id="edit-fs-name"
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-            />
-          </div>
-          <div>
-            <Label htmlFor="edit-fs-amount">Amount (₦)</Label>
-            <Input
-              id="edit-fs-amount"
-              value={editAmount}
-              onChange={(e) => setEditAmount(e.target.value)}
-              inputMode="decimal"
-              style={{ fontFamily: "var(--font-mono)" }}
-            />
-          </div>
-          <div>
-            <Label htmlFor="edit-fs-class">Applies to</Label>
-            <Select
-              id="edit-fs-class"
-              value={editClassLevel}
-              onChange={(e) => setEditClassLevel(e.target.value)}
-            >
-              <option value="">All classes</option>
-              {(classLevels.data ?? []).map((level) => (
-                <option key={level.id} value={level.id}>
-                  {level.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <Label htmlFor="edit-fs-term">Term</Label>
-            <Select
-              id="edit-fs-term"
-              value={editTerm}
-              onChange={(e) => setEditTerm(e.target.value)}
-            >
-              <option value="">Choose term</option>
-              {(terms.data ?? []).map((t) => (
-                <option key={t.id} value={t.id}>
-                  {termOptionLabel(t, sessions.data ?? [])}
-                </option>
-              ))}
-            </Select>
-          </div>
-          {editError ? <p className="text-sm text-danger">{editError}</p> : null}
-        </div>
-      </Modal>
+        {statusText}
+      </p>
 
-      <ConfirmDeleteModal
-        open={Boolean(pendingDelete)}
-        onClose={() => setPendingDelete(null)}
-        onConfirm={() => {
-          if (pendingDelete) remove.mutate(pendingDelete.id);
-        }}
-        title={
-          pendingDelete
-            ? `Delete ${pendingDelete.name}?`
-            : "Delete fee structure?"
-        }
-        description="Fee structures referenced by issued invoices cannot be deleted."
-        pending={remove.isPending}
-      />
+      {loadError ? (
+        <p role="alert" className="text-sm font-medium text-danger-ink">
+          {formatApiError(loadError, "Could not load fees. Refresh to try again.")}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="w-full max-w-xs">
+          <Label htmlFor="fees-term">Term</Label>
+          <Select
+            id="fees-term"
+            className="min-h-11"
+            value={term?.id ?? ""}
+            disabled={!termList.length}
+            onChange={(e) => {
+              setTermId(e.target.value);
+              const url = new URL(window.location.href);
+              url.searchParams.set("term", e.target.value);
+              window.history.replaceState(window.history.state, "", url);
+              setAdding(null);
+              setCopying(false);
+            }}
+          >
+            {!termList.length ? <option value="">{terms.isLoading ? "Loading…" : "No terms yet"}</option> : null}
+            {termList.map((t) => (
+              <option key={t.id} value={t.id}>
+                {termLabel(t)}
+                {t.is_active ? " (current)" : ""}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            className="min-h-11"
+            aria-expanded={Boolean(adding)}
+            disabled={!term || !levelList.length}
+            onClick={() => (adding ? setAdding(null) : openAdd())}
+          >
+            Add a fee
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="min-h-11"
+            aria-expanded={copying}
+            disabled={!term || !copySources.length}
+            onClick={() => {
+              setAdding(null);
+              setCopying(!copying);
+              if (!copying) focusSoon("copy-fees-from");
+            }}
+          >
+            Copy from another term
+          </Button>
+          <Link href={generateHref} className={buttonClass({ variant: "ghost", size: "sm", className: "min-h-11" })}>
+            Generate invoices
+          </Link>
+        </div>
+      </div>
+
+      {term ? <UnbilledFeesNotice termId={term.id} /> : null}
+
+      {loaded ? (
+        <NextStepLine
+          action={nextAction}
+          doneText={`Every class has its fees for ${term ? termLabel(term) : "this term"}. Generate invoices when you are ready to bill.`}
+        />
+      ) : null}
+
+      {term && copying ? (
+        <CopyFeesPanel
+          term={term}
+          sources={copySources}
+          defaultSource={previousTerm?.id}
+          onClose={() => setCopying(false)}
+          announce={announce}
+        />
+      ) : null}
+
+      {term && adding ? (
+        <div className="rounded-[var(--radius-nb)] border border-ink bg-paper-card p-4 shadow-nb-sm sm:p-6">
+          <AddFeeForm
+            key={adding.seq}
+            term={term}
+            levels={levelList}
+            fees={feeList}
+            draft={adding.draft}
+            announce={announce}
+            onDone={() => setAdding(null)}
+          />
+        </div>
+      ) : null}
+
+      {!loaded ? (
+        <p className="text-sm text-ink/70">Loading…</p>
+      ) : term && feeList.length ? (
+        <FeeGroups fees={feeList} levels={levelList} onAddMore={openAdd} announce={announce} />
+      ) : null}
     </div>
   );
 }

@@ -23,7 +23,7 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { ConfirmDeleteModal, Toast } from "@/components/ui/client";
+import { ConfirmDeleteModal, Toast, SearchPicker } from "@/components/ui/client";
 import {
   academicsApi,
   type ClassLevel,
@@ -455,68 +455,45 @@ export default function AdminAssessmentSchemePage() {
         <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="sm:col-span-2 lg:col-span-4">
             <Label htmlFor="scheme-assignment">Fill from assignment</Label>
-            <Select
+            <SearchPicker
               id="scheme-assignment"
               value={assignmentId}
-              disabled={assignments.isLoading}
-              onChange={(event) => applyAssignment(event.target.value)}
-            >
-              <option value="">
-                {assignments.isLoading
-                  ? "Loading…"
-                  : "Optional — pick a class–subject assignment"}
-              </option>
-              {(assignments.data ?? []).map((a) => (
-                <option key={a.id} value={a.id}>
-                  {assignmentLabel(a)}
-                </option>
-              ))}
-            </Select>
+              onChange={applyAssignment}
+              loading={assignments.isLoading}
+              options={(assignments.data ?? []).map((a) => ({ id: a.id, label: assignmentLabel(a) }))}
+              placeholder="Optional: type a class or subject"
+            />
             <p className="mt-1 text-xs text-ink/60">
               Schemes are per subject, class level, and term — not per arm.
             </p>
           </div>
           <div>
             <Label htmlFor="scheme-class-level">Class level</Label>
-            <Select
+            <SearchPicker
               id="scheme-class-level"
               value={classLevel}
-              disabled={catalogsLoading}
-              onChange={(event) => {
-                setClassLevel(event.target.value);
+              loading={catalogsLoading}
+              onChange={(next) => {
+                setClassLevel(next);
                 setAssignmentId("");
               }}
-            >
-              <option value="">
-                {catalogsLoading ? "Loading…" : "Select class level"}
-              </option>
-              {levelOptions.map((level) => (
-                <option key={level.id} value={level.id}>
-                  {level.name}
-                </option>
-              ))}
-            </Select>
+              options={levelOptions.map((level) => ({ id: level.id, label: level.name }))}
+              placeholder="Type a class, e.g. JSS1"
+            />
           </div>
           <div>
             <Label htmlFor="scheme-subject">Subject</Label>
-            <Select
+            <SearchPicker
               id="scheme-subject"
               value={subject}
-              disabled={catalogsLoading}
-              onChange={(event) => {
-                setSubject(event.target.value);
+              loading={catalogsLoading}
+              onChange={(next) => {
+                setSubject(next);
                 setAssignmentId("");
               }}
-            >
-              <option value="">
-                {catalogsLoading ? "Loading…" : "Select subject"}
-              </option>
-              {subjectOptions.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {subjectOptionLabel(item)}
-                </option>
-              ))}
-            </Select>
+              options={subjectOptions.map((item) => ({ id: item.id, label: subjectOptionLabel(item) }))}
+              placeholder="Type a subject name or code"
+            />
           </div>
           <div>
             <Label htmlFor="scheme-term">Term</Label>
@@ -834,35 +811,25 @@ export default function AdminAssessmentSchemePage() {
         <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
           <div>
             <Label htmlFor="clone-class-level">Source class</Label>
-            <Select
+            <SearchPicker
               id="clone-class-level"
               value={sourceClassLevel}
               disabled={!scoped || catalogsLoading}
-              onChange={(event) => setSourceClassLevel(event.target.value)}
-            >
-              <option value="">Select class level</option>
-              {levelOptions.map((level) => (
-                <option key={level.id} value={level.id}>
-                  {level.name}
-                </option>
-              ))}
-            </Select>
+              onChange={setSourceClassLevel}
+              options={levelOptions.map((level) => ({ id: level.id, label: level.name }))}
+              placeholder="Type a class, e.g. JSS1"
+            />
           </div>
           <div>
             <Label htmlFor="clone-subject">Source subject</Label>
-            <Select
+            <SearchPicker
               id="clone-subject"
               value={sourceSubject}
               disabled={!scoped || catalogsLoading}
-              onChange={(event) => setSourceSubject(event.target.value)}
-            >
-              <option value="">Select subject</option>
-              {subjectOptions.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {subjectOptionLabel(item)}
-                </option>
-              ))}
-            </Select>
+              onChange={setSourceSubject}
+              options={subjectOptions.map((item) => ({ id: item.id, label: subjectOptionLabel(item) }))}
+              placeholder="Type a subject name or code"
+            />
           </div>
           <div>
             <Label htmlFor="clone-term">Source term</Label>

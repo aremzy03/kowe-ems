@@ -24,7 +24,7 @@ import {
   TR,
   Textarea,
 } from "@/components/ui";
-import { Modal, Toast } from "@/components/ui/client";
+import { Modal, Toast, SearchPicker } from "@/components/ui/client";
 import { academicsApi, currentTerm } from "@/lib/api/academics";
 import { formatApiError } from "@/lib/api/errors";
 import {
@@ -82,8 +82,16 @@ export function DiscountsPanel() {
     queryFn: () => financeApi.adjustments.list({ term: termId, status: statusFilter }),
     enabled: Boolean(termId),
   });
-  const fees = useQuery({ queryKey: ["finance", "fee-structures"], queryFn: financeApi.feeStructures.list });
-  const termFees = (fees.data ?? []).filter((f) => f.term === termId);
+  const fees = useQuery({ queryKey: ["finance", "fee-structures"], queryFn: () => financeApi.feeStructures.list() });
+  // Fee name, then class in school order (Nursery to SS3), so Tuition JSS1 sits by Tuition JSS2.
+  const termFees = (fees.data ?? [])
+    .filter((f) => f.term === termId)
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name) ||
+        (a.class_level_order ?? -1) - (b.class_level_order ?? -1) ||
+        (a.class_level_name ?? "").localeCompare(b.class_level_name ?? ""),
+    );
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [studentQuery, setStudentQuery] = useState("");
@@ -416,15 +424,17 @@ export function DiscountsPanel() {
               </div>
               <div>
                 <Label htmlFor="adj-fee">Applies to</Label>
-                <Select id="adj-fee" value={draft.fee} onChange={(e) => setDraft({ ...draft, fee: e.target.value })}>
-                  <option value="">All class fees</option>
-                  {termFees.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                      {f.class_level_name ? ` (${f.class_level_name})` : " (all classes)"}
-                    </option>
-                  ))}
-                </Select>
+                <SearchPicker
+                  id="adj-fee"
+                  value={draft.fee}
+                  onChange={(next) => setDraft({ ...draft, fee: next })}
+                  allLabel="All class fees"
+                  options={termFees.map((f) => ({
+                    id: f.id,
+                    label: `${f.name}${f.class_level_name ? ` (${f.class_level_name})` : " (all classes)"}`,
+                  }))}
+                  placeholder="Type a fee or class, e.g. Tuition JSS1"
+                />
               </div>
               <div>
                 <Label htmlFor="adj-method">How much</Label>

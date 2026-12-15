@@ -24,7 +24,7 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { ConfirmDeleteModal, CopyButton, Modal, Toast } from "@/components/ui/client";
+import { ConfirmDeleteModal, CopyButton, Modal, SearchPicker, Toast } from "@/components/ui/client";
 import {
   GUARDIANS_DRAWER_ID,
   RELATIONSHIPS,
@@ -451,21 +451,17 @@ function AdminStudentsInner() {
         </div>
         <div>
           <Label htmlFor="st-class">Class this term</Label>
-          <Select
+          <SearchPicker
             id="st-class"
             value={classFilter}
-            onChange={(e) => {
-              list.setFilters({ class: e.target.value, arm: "" });
-            }}
-          >
-            <option value="">All students</option>
-            {(levels.data ?? []).map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-            <option value={UNPLACED}>Not in a class</option>
-          </Select>
+            onChange={(next) => list.setFilters({ class: next, arm: "" })}
+            allLabel="All students"
+            options={[
+              ...(levels.data ?? []).map((l) => ({ id: l.id, label: l.name })),
+              { id: UNPLACED, label: "Not in a class", keywords: "unplaced none" },
+            ]}
+            placeholder="Type a class, e.g. JSS1"
+          />
         </div>
         {classFilter && classFilter !== UNPLACED && armsForClass.length > 0 ? (
           <div>

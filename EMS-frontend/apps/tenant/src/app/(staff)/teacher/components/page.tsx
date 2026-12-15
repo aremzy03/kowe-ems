@@ -8,7 +8,6 @@ import {
   EmptyState,
   Label,
   PageHeader,
-  Select,
   Table,
   TBody,
   TD,
@@ -22,6 +21,7 @@ import {
 } from "@/lib/api/academics";
 import { assessmentApi } from "@/lib/api/assessment";
 import { formatApiError } from "@/lib/api/errors";
+import { SearchPicker } from "@/components/ui/client";
 
 function assignmentLabel(assignment: ClassSubjectAssignment): string {
   const subject = assignment.subject_name || assignment.subject;
@@ -162,17 +162,13 @@ export default function TeacherComponentsPage() {
           <Card>
             <CardBody>
               <Label htmlFor="components-assignment">Assignment</Label>
-              <Select
+              <SearchPicker
                 id="components-assignment"
                 value={selected.id}
-                onChange={(event) => setAssignmentId(event.target.value)}
-              >
-                {list.map((assignment) => (
-                  <option key={assignment.id} value={assignment.id}>
-                    {assignmentLabel(assignment)}
-                  </option>
-                ))}
-              </Select>
+                onChange={setAssignmentId}
+                options={list.map((assignment) => ({ id: assignment.id, label: assignmentLabel(assignment) }))}
+                placeholder="Type a class or subject"
+              />
             </CardBody>
           </Card>
           <Card>

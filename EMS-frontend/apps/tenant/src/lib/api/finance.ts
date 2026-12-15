@@ -7,11 +7,19 @@ export type FeeStructure = {
   name: string;
   class_level: string | null;
   class_level_name?: string | null;
+  /** School order of the class (Nursery 1 before SS3), for sorting. */
+  class_level_order?: number | null;
   term: string;
   term_name?: string;
   session_name?: string;
   amount: string;
+  /** Billed to everyone on its own invoice, but never chased if unpaid. */
+  is_optional: boolean;
+  /** On at least one invoice: can't be deleted or switched optional/required. */
+  is_billed?: boolean;
 };
+
+export type FeeBulkResult = { created: string[]; skipped: string[] };
 
 export type InvoiceLineKind = "fee" | "adjustment" | "charge";
 
@@ -338,6 +346,8 @@ export type Invoice = {
   overpaid_amount?: string;
   amount_due?: string;
   status?: string;
+  /** One optional fee: the parent may leave it unpaid; it is never chased. */
+  is_optional?: boolean;
   reference?: string;
   line_items?: InvoiceLineItem[];
   payments?: Payment[];
@@ -359,9 +369,28 @@ function query(params: Record<string, string | undefined>) {
 
 export const financeApi = {
   feeStructures: {
-    list: async () => {
-      return fetchAllPages<FeeStructure>("/api/finance/fee-structures/");
+    /** Every term's fees, or one term's with ``term``. */
+    list: async (term?: string) => {
+      return fetchAllPages<FeeStructure>(
+        `/api/finance/fee-structures/${term ? `?term=${encodeURIComponent(term)}` : ""}`,
+      );
     },
+    /** One fee for many classes: one fee item per class; classes that already have it are skipped. */
+    bulk: (body: { term: string; name: string; amount: string; is_optional: boolean; class_levels: string[] }) =>
+      apiFetch<FeeBulkResult>("/api/finance/fee-structures/bulk/", { method: "POST", body, auth: true }),
+    /** Classes with students this term, and those with no required fee (as the setup checklist counts). */
+    coverage: (term: string) =>
+      apiFetch<{ in_use: string[]; missing: string[] }>(
+        `/api/finance/fee-structures/coverage/?term=${encodeURIComponent(term)}`,
+        { auth: true },
+      ),
+    /** Bring another term's fees into ``to_term`` where it has none of that name for that class. */
+    copy: (body: { from_term: string; to_term: string }) =>
+      apiFetch<{ copied: number; already_there: number }>("/api/finance/fee-structures/copy/", {
+        method: "POST",
+        body,
+        auth: true,
+      }),
     create: (body: unknown) =>
       apiFetch<FeeStructure>("/api/finance/fee-structures/", {
         method: "POST",

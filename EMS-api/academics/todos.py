@@ -162,22 +162,18 @@ def _results_checks(term, arms):
 def _fee_checks(term, arms):
     from finance.models import FeeStructure
 
+    from finance.fee_bulk import fee_coverage
+
     todos = []
-    fees = FeeStructure.objects.filter(term=term)
-    class_levels = {}
-    for (class_level_id, _arm_id), label in arms.items():
-        class_levels.setdefault(class_level_id, label.rsplit(' ', 1)[0])
-    with_class_fees = set(
-        fees.exclude(class_level__isnull=True).values_list('class_level_id', flat=True)
-    )
-    no_fees = [name for cid, name in class_levels.items() if cid not in with_class_fees]
+    # Classes with students and no required fee (see fee_coverage).
+    no_fees = [level.name for level in fee_coverage(term)['missing']]
     if no_fees:
         n = len(no_fees)
         todos.append(_todo(
             'no_class_fees', WARNING,
             f'Set fees for {_plural(n, "class", "classes")}',
             f'There are students in {"this class" if n == 1 else "these classes"} '
-            f'but no class fees for {term}.',
+            f'but no required fee for {term}, so they would not be billed.',
             '/admin/fee-structures',
             count=n, items=no_fees,
         ))

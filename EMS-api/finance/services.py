@@ -557,6 +557,8 @@ def _invoice_for_fees(*, student_id, term, fees):
         term=term,
         total_amount=total,
         status=Invoice.Status.UNPAID,
+        # Optional fees are always billed alone (see the generator's groups).
+        is_optional=all(fee.is_optional for fee in fees),
     )
     InvoiceLineItem.objects.bulk_create(
         InvoiceLineItem(invoice=invoice, fee_structure=fee, amount=fee.amount)
@@ -613,11 +615,14 @@ def generate_invoices_for_class_term(*, class_level, term, arm=None):
             }
         )
 
-    # One invoice for the class bundle, then one invoice per school-wide fee.
+    # One invoice for the class's required fees, then one invoice per
+    # school-wide fee and per optional fee, so each can be paid on its own
+    # and an optional one can be left unpaid.
+    required = [fee for fee in class_fees if not fee.is_optional]
     groups = []
-    if class_fees:
-        groups.append(class_fees)
-    for fee in school_fees:
+    if required:
+        groups.append(required)
+    for fee in [fee for fee in class_fees if fee.is_optional] + school_fees:
         groups.append([fee])
 
     locked_ids = (
@@ -787,6 +792,21 @@ def invoice_outstanding(invoice):
         return Decimal('0.00')
     remaining = invoice.total_amount - successful_paid_total(invoice)
     return remaining if remaining > 0 else Decimal('0.00')
+
+
+def counted_amounts(*, total, paid, is_optional):
+    """
+    (billed, owed) for totals that chase money: balances, arrears,
+    defaulters, collection rates.
+
+    A required invoice counts in full. An optional one counts only as far
+    as it was paid, so leaving it unpaid owes nothing and does not lower the
+    collection rate. What a parent *can* pay is ``invoice_outstanding``.
+    """
+    paid = paid or Decimal('0.00')
+    if not is_optional:
+        return total, max(total - paid, Decimal('0.00'))
+    return min(paid, total), Decimal('0.00')
 
 
 def resolved_overpayment_subquery():
@@ -1843,7 +1863,7 @@ def collection_dashboard_for_term(term):
         .exclude(status=Invoice.Status.CANCELLED)
         .annotate(amount_paid_total=paid_amount_annotation())
         .values(
-            'id', 'student_id', 'total_amount', 'amount_paid_total', 'status',
+            'id', 'student_id', 'total_amount', 'amount_paid_total', 'status', 'is_optional',
             'student__first_name', 'student__last_name', 'student__admission_number',
         )
     )
@@ -1860,8 +1880,13 @@ def collection_dashboard_for_term(term):
     overpaid = []
 
     for inv in invoices:
-        total = inv['total_amount']
         collected = inv['amount_paid_total'] or Decimal('0.00')
+        if inv['is_optional'] and not collected:
+            continue  # an optional fee nobody has paid is not billed or owed
+        # An optional fee counts as billed only as far as it was paid.
+        total, _owed = counted_amounts(
+            total=inv['total_amount'], paid=collected, is_optional=inv['is_optional'],
+        )
         if collected > total:
             placed = enrollments.get(inv['student_id'])
             overpaid.append({

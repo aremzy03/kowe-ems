@@ -1,8 +1,10 @@
 {% if greeting_name %}Hello {{ greeting_name }},{% else %}Hello,{% endif %}
 
-A new invoice is ready for {{ student_name }} for {{ term_label }} at {{ school_name }}.
+{% if is_optional %}An optional charge is available for {{ student_name }} for {{ term_label }} at {{ school_name }}. Pay it only if you want it; leaving it unpaid is fine.
 
-Amount due: {{ amount_due }}
+Amount: {{ amount_due }}{% else %}A new invoice is ready for {{ student_name }} for {{ term_label }} at {{ school_name }}.
+
+Amount due: {{ amount_due }}{% endif %}
 {% if line_items %}{% for item in line_items %}- {{ item.name }}: {{ item.amount }}
 {% endfor %}{% endif %}
 Review the invoice and pay from the parent portal:

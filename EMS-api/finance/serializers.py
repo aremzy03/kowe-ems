@@ -123,6 +123,12 @@ class FeeStructureSerializer(serializers.ModelSerializer):
         read_only=True,
         allow_null=True,
     )
+    # School order of the class (Nursery 1 before SS3), for sorting lists.
+    class_level_order = serializers.IntegerField(
+        source='class_level.order',
+        read_only=True,
+        allow_null=True,
+    )
     term_name = serializers.CharField(source='term.name', read_only=True)
     session_name = serializers.CharField(source='term.session.name', read_only=True)
     amount = serializers.DecimalField(
@@ -137,13 +143,24 @@ class FeeStructureSerializer(serializers.ModelSerializer):
             'id',
             'class_level',
             'class_level_name',
+            'class_level_order',
             'term',
             'term_name',
             'session_name',
             'name',
             'amount',
+            'is_optional',
+            'is_billed',
         )
-        read_only_fields = ('id', 'class_level_name', 'term_name', 'session_name')
+        read_only_fields = ('id', 'class_level_name', 'class_level_order', 'term_name', 'session_name', 'is_billed')
+
+    is_billed = serializers.SerializerMethodField()
+
+    def get_is_billed(self, obj):
+        """On at least one invoice: it can no longer be deleted or made optional/required."""
+        if hasattr(obj, 'billed_count'):
+            return obj.billed_count > 0
+        return obj.invoice_line_items.exists()
 
     def validate(self, attrs):
         instance = getattr(self, 'instance', None)
@@ -153,6 +170,20 @@ class FeeStructureSerializer(serializers.ModelSerializer):
             class_level = instance.class_level if instance is not None else None
         term = attrs.get('term', instance.term if instance is not None else None)
         name = attrs.get('name', instance.name if instance is not None else None)
+        if (
+            instance is not None
+            and 'is_optional' in attrs
+            and attrs['is_optional'] != instance.is_optional
+            and instance.invoice_line_items.exists()
+        ):
+            # Billed invoices keep the kind they were billed as; switching now
+            # would make new bills differ from the ones parents already have.
+            raise serializers.ValidationError({
+                'is_optional': (
+                    'This fee is already on invoices, so it cannot be switched between '
+                    'optional and required. Add a new fee instead.'
+                ),
+            })
         if class_level is None and term is not None and name:
             existing = FeeStructure.objects.filter(
                 class_level__isnull=True,
@@ -245,6 +276,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
             'outstanding_amount',
             'overpaid_amount',
             'status',
+            'is_optional',
             'line_items',
             'created_at',
         )

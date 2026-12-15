@@ -3,15 +3,16 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
 } from "react";
 import { cn } from "@/lib/cn";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { Input } from "./input";
-import { matchesSearch } from "@/lib/matches-search";
 
 export type EntitySearchOption = {
   id: string;
@@ -43,14 +44,27 @@ export type EntitySearchFieldProps = {
    * passes the matches back as ``options`` (keep the selected one in them).
    */
   onQueryChange?: (query: string) => void;
+  /** Id of help or error text for the field. */
+  describedBy?: string;
+  /** Accessible name when there is no visible label, e.g. one per table row. */
+  ariaLabel?: string;
 };
 
 function normalize(s: string) {
   return s.trim().toLowerCase();
 }
 
+/**
+ * Every typed word must start a word of the label or keywords, so "jss1 a"
+ * finds JSS1 A but not JSS1 B, and "ok" finds Okafor. Ids are not searched.
+ */
 function optionMatches(option: EntitySearchOption, query: string) {
-  return matchesSearch(`${option.label} ${option.keywords ?? ""} ${option.id}`, query);
+  const words = `${option.label} ${option.keywords ?? ""}`.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return query
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .every((part) => words.some((word) => word.startsWith(part)));
 }
 
 /**
@@ -74,6 +88,8 @@ export function EntitySearchField({
   clearLabel = "Clear",
   clearAriaLabel = "Clear selection",
   onQueryChange,
+  describedBy,
+  ariaLabel,
 }: EntitySearchFieldProps) {
   const reactId = useId();
   const inputId = idProp ?? reactId;
@@ -92,9 +108,10 @@ export function EntitySearchField({
   const normalizedQuery = normalize(debouncedQuery);
 
   const { filtered, more } = useMemo(() => {
-    const matches = options.filter((o) => optionMatches(o, normalizedQuery));
+    // With a server search the options are already the matches.
+    const matches = onQueryChange ? options : options.filter((o) => optionMatches(o, normalizedQuery));
     return { filtered: matches.slice(0, maxResults), more: Math.max(matches.length - maxResults, 0) };
-  }, [options, normalizedQuery, maxResults]);
+  }, [options, normalizedQuery, maxResults, onQueryChange]);
 
   /** Opening from the chosen value: move focus into the search box. */
   function focusFieldSoon() {
@@ -181,6 +198,34 @@ export function EntitySearchField({
 
   const showList = open && !disabled;
 
+  // The list is pinned to the screen under the field, so the scroll box of a
+  // dialog, drawer or table cannot cut it off. It opens upward near the bottom.
+  const [place, setPlace] = useState<CSSProperties | null>(null);
+  useLayoutEffect(() => {
+    if (!showList) return;
+    function measure() {
+      const box = rootRef.current?.getBoundingClientRect();
+      if (!box) return;
+      const below = window.innerHeight - box.bottom;
+      const up = below < 248 && box.top > below;
+      setPlace({
+        position: "fixed",
+        margin: 0,
+        left: box.left,
+        width: box.width,
+        maxHeight: Math.max(Math.min(240, (up ? box.top : below) - 12), 120),
+        ...(up ? { bottom: window.innerHeight - box.top + 4 } : { top: box.bottom + 4 }),
+      });
+    }
+    measure();
+    window.addEventListener("scroll", measure, true);
+    window.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("scroll", measure, true);
+      window.removeEventListener("resize", measure);
+    };
+  }, [showList]);
+
   return (
     <div
       ref={rootRef}
@@ -210,6 +255,8 @@ export function EntitySearchField({
             )}
             aria-haspopup="listbox"
             aria-expanded={false}
+            aria-describedby={describedBy}
+            aria-label={ariaLabel ? `${ariaLabel}: ${selected.label}` : undefined}
           >
             <span className="min-w-0 flex-1 truncate">{selected.label}</span>
           </button>
@@ -229,6 +276,8 @@ export function EntitySearchField({
           id={inputId}
           role="combobox"
           aria-autocomplete="list"
+          aria-describedby={describedBy}
+          aria-label={ariaLabel}
           aria-expanded={showList}
           aria-controls={listboxId}
           aria-activedescendant={
@@ -255,7 +304,8 @@ export function EntitySearchField({
         <ul
           id={listboxId}
           role="listbox"
-          className="absolute z-30 mt-1 max-h-60 w-full overflow-auto rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card shadow-nb-sm"
+          style={place ?? undefined}
+          className="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card shadow-nb-sm"
         >
           {loading ? (
             <li className="px-3 py-2 text-sm text-ink/65">Loading…</li>

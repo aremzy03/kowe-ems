@@ -259,13 +259,21 @@ export default function ParentFeesPage() {
                           {chargeName ? ` · ${chargeName}` : ""}
                         </p>
                       </div>
-                      <Badge variant={feeVariant(inv.status)}>
-                        {INVOICE_STATUS[inv.status ?? ""] ?? inv.status ?? "—"}
-                      </Badge>
+                      <span className="flex flex-wrap gap-1.5">
+                        {inv.is_optional ? <Badge variant="info">Optional</Badge> : null}
+                        <Badge variant={feeVariant(inv.status)}>
+                          {INVOICE_STATUS[inv.status ?? ""] ?? inv.status ?? "—"}
+                        </Badge>
+                      </span>
                     </div>
+                    {inv.is_optional && inv.status !== "paid" ? (
+                      <p className="text-sm text-ink/75">
+                        Pay this only if you want it. Leaving it unpaid is fine and is never counted as owed.
+                      </p>
+                    ) : null}
                     <div className="flex flex-wrap items-end justify-between gap-3">
                       <div>
-                        <p className="text-sm text-ink/70">Amount due</p>
+                        <p className="text-sm text-ink/70">{inv.is_optional ? "Amount" : "Amount due"}</p>
                         <p className="font-semibold">
                           <Money
                             amount={Number(inv.total_amount ?? inv.amount_due ?? 0)}

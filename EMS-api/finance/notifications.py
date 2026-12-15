@@ -31,8 +31,10 @@ def queue_invoice_generated(invoice_id):
         email_send=lambda service, parent: service.send_invoice_generated(
             invoice, parent,
         ),
-        whatsapp_send=lambda service, parent: service.send_invoice_generated(
-            invoice, parent,
+        # The approved WhatsApp template says the amount is due, which is not
+        # true of an optional fee, so those go by email only.
+        whatsapp_send=None if invoice.is_optional else (
+            lambda service, parent: service.send_invoice_generated(invoice, parent)
         ),
     )
 
@@ -84,7 +86,7 @@ def _notify_linked_parents(
                 object_id,
                 parent.pk,
             )
-        if not _guardian_has_phone(parent):
+        if whatsapp_send is None or not _guardian_has_phone(parent):
             continue
         try:
             whatsapp_send(whatsapp, parent)

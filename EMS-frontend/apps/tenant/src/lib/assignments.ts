@@ -4,9 +4,10 @@ import type {
   ClassSubjectAssignment,
   ClassTeacherAssignment,
   Subject,
-  Term,
 } from "@/lib/api/academics";
 import type { SchoolMembership } from "@/lib/api/memberships";
+
+export { termLabel, termsInOrder } from "@/lib/terms";
 
 /** One arm, labelled the way people say it: "JSS1 A". */
 export type ClassRow = { arm: Arm; level: ClassLevel; label: string };
@@ -31,19 +32,6 @@ export function countedRows(rows: ClassRow[], inUse: readonly string[] | undefin
   if (!inUse?.length) return rows;
   const ids = new Set(inUse);
   return rows.filter((row) => ids.has(row.arm.id));
-}
-
-/** Terms in the order they run: by start date, then name. */
-export function termsInOrder(terms: readonly Term[]): Term[] {
-  return [...terms].sort(
-    (a, b) =>
-      (a.start_date ?? "").localeCompare(b.start_date ?? "") ||
-      a.name.localeCompare(b.name, undefined, { numeric: true }),
-  );
-}
-
-export function termLabel(term: Term) {
-  return term.session_name ? `${term.session_name} · ${term.name} term` : `${term.name} term`;
 }
 
 /**

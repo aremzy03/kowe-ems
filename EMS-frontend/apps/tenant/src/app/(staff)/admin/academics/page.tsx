@@ -36,7 +36,7 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { ConfirmDeleteModal } from "@/components/ui/client";
+import { ConfirmDeleteModal, SearchPicker } from "@/components/ui/client";
 import {
   academicsApi,
   currentTerm,
@@ -2533,26 +2533,18 @@ export default function AdminAcademicsPage() {
                                               <Label htmlFor={`edit-arm-level-${arm.id}`}>
                                                 Class level
                                               </Label>
-                                              <Select
+                                              <SearchPicker
                                                 id={`edit-arm-level-${arm.id}`}
-                                                className="min-w-0"
                                                 value={editArmLevel}
-                                                onChange={(event) => setEditArmLevel(event.target.value)}
-                                                aria-invalid={
-                                                  Boolean(armEdit?.fields.class_level) || undefined
-                                                }
-                                                aria-describedby={
+                                                onChange={setEditArmLevel}
+                                                options={levelList.map((option) => ({ id: option.id, label: option.name }))}
+                                                placeholder="Type a class, e.g. JSS1"
+                                                describedBy={
                                                   armEdit?.fields.class_level
                                                     ? `edit-arm-level-error-${arm.id}`
                                                     : undefined
                                                 }
-                                              >
-                                                {levelList.map((option) => (
-                                                  <option key={option.id} value={option.id}>
-                                                    {option.name}
-                                                  </option>
-                                                ))}
-                                              </Select>
+                                              />
                                               <FieldError
                                                 id={`edit-arm-level-error-${arm.id}`}
                                                 message={armEdit?.fields.class_level}

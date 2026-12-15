@@ -7,6 +7,7 @@ import { TeacherPicker, type TeacherOption } from "@/components/assignments/Teac
 import { academicsApi, type ClassSubjectAssignment, type Subject, type Term } from "@/lib/api/academics";
 import { formatApiError } from "@/lib/api/errors";
 import { plural, shortList, teacherName, termLabel, type ClassRow } from "@/lib/assignments";
+import { SearchPicker } from "@/components/ui/client";
 
 const CHECKBOX = "h-4 w-4 shrink-0 accent-[var(--color-accent-1)]";
 const CHIP =
@@ -104,23 +105,17 @@ export function BulkAssignPanel({
         </div>
         <div>
           <Label htmlFor="bulk-subject">Subject</Label>
-          <Select
+          <SearchPicker
             id="bulk-subject"
-            className="min-h-11"
             value={subject}
-            onChange={(e) => {
-              setSubject(e.target.value);
+            onChange={(next) => {
+              setSubject(next);
               setPicked([]);
               setTaken(null);
             }}
-          >
-            <option value="">Choose a subject</option>
-            {subjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </Select>
+            options={subjects.map((s) => ({ id: s.id, label: s.name, keywords: s.code ?? undefined }))}
+            placeholder="Type a subject name or code"
+          />
         </div>
       </div>
 

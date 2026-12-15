@@ -22,7 +22,7 @@ from rest_framework.views import APIView
 from academics.exports import csv_export, export_filename
 from academics.models import DataExportLog
 from finance.models import Invoice, OverpaymentResolution, Payment
-from finance.services import paid_amount_annotation
+from finance.services import counted_amounts, paid_amount_annotation
 from memberships.permissions import IsAdminOrBursar
 
 ZERO = Decimal('0.00')
@@ -287,10 +287,13 @@ def student_fee_history(student):
     for inv in invoices:
         inv_paid = inv.amount_paid_total or ZERO
         cancelled = inv.status == Invoice.Status.CANCELLED
-        outstanding = ZERO if cancelled else max(inv.total_amount - inv_paid, ZERO)
+        counted, outstanding = counted_amounts(
+            total=inv.total_amount, paid=inv_paid, is_optional=inv.is_optional,
+        )
+        outstanding = ZERO if cancelled else outstanding
         overpaid = ZERO if cancelled else max(inv_paid - inv.total_amount, ZERO)
         if not cancelled:
-            billed += inv.total_amount
+            billed += counted
             paid += inv_paid
             owed += outstanding
             credit += overpaid
@@ -304,6 +307,7 @@ def student_fee_history(student):
             'overpaid_amount': _money(overpaid),
             'status': inv.status,
             'status_label': inv.get_status_display(),
+            'is_optional': inv.is_optional,
         })
 
     def guardian_row(link):
@@ -378,7 +382,7 @@ class StudentFeeHistoryView(APIView):
 def arrears_before(term):
     """Outstanding balances on invoices of terms that started before ``term``."""
     invoices = (
-        Invoice.objects.filter(term__start_date__lt=term.start_date)
+        Invoice.objects.filter(term__start_date__lt=term.start_date, is_optional=False)
         .exclude(status__in=[Invoice.Status.CANCELLED, Invoice.Status.PAID])
         .annotate(amount_paid_total=paid_amount_annotation())
         .select_related('term__session')

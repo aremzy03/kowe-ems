@@ -28,6 +28,7 @@ import { financeApi, type Invoice } from "@/lib/api/finance";
 import { LIST_PAGE_SIZE } from "@/lib/api/paginate";
 import { useFinanceBase } from "@/lib/finance/use-finance-base";
 import { useClampPage, useListParams } from "@/lib/list-params";
+import { SearchPicker } from "@/components/ui/client";
 
 /** ``term`` absent = the current term (D6); ``all`` = every term. */
 const ALL_TERMS = "all";
@@ -171,18 +172,14 @@ function InvoicesList() {
           {showClassFilter ? (
             <div className="w-full min-w-0 sm:w-44">
               <Label htmlFor="invoice-class">Class</Label>
-              <Select
+              <SearchPicker
                 id="invoice-class"
                 value={classLevelId}
-                onChange={(e) => list.setFilter("class", e.target.value)}
-              >
-                <option value="">All classes</option>
-                {(classLevels.data ?? []).map((level) => (
-                  <option key={level.id} value={level.id}>
-                    {level.name}
-                  </option>
-                ))}
-              </Select>
+                onChange={(next) => list.setFilter("class", next)}
+                allLabel="All classes"
+                options={(classLevels.data ?? []).map((level) => ({ id: level.id, label: level.name }))}
+                placeholder="Type a class, e.g. JSS1"
+              />
             </div>
           ) : null}
           <label className="flex min-h-11 items-center gap-2 pb-1 text-sm">
@@ -255,9 +252,12 @@ function InvoicesList() {
                         <Money amount={balance} />
                       </TD>
                       <TD>
-                        <Badge variant={statusVariant(inv.status)}>
-                          {statusLabel(inv.status)}
-                        </Badge>
+                        <span className="inline-flex flex-wrap gap-1.5">
+                          {inv.is_optional ? <Badge variant="info">Optional</Badge> : null}
+                          <Badge variant={statusVariant(inv.status)}>
+                            {statusLabel(inv.status)}
+                          </Badge>
+                        </span>
                       </TD>
                       <TD className="text-right">
                         <div className="flex justify-end gap-3">
