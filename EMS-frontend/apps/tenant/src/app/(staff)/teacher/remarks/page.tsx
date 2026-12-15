@@ -164,8 +164,13 @@ export default function TeacherRemarksPage() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <label className="flex items-center gap-2 self-end pb-2 text-sm">
-            <input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} />
+          <label className="flex min-h-11 cursor-pointer items-center gap-2.5 self-end text-sm">
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 cursor-pointer accent-accent-1"
+              checked={onlyMissing}
+              onChange={(e) => setOnlyMissing(e.target.checked)}
+            />
             Only show remarks still to write
           </label>
         </CardBody>
@@ -253,6 +258,9 @@ export default function TeacherRemarksPage() {
                               value={value}
                               disabled={!row.can_edit}
                               aria-invalid={Boolean(rowError) || value.length > REMARK_MAX || undefined}
+                              aria-describedby={
+                                rowError || value.length > REMARK_MAX ? `remark-error-${row.student}` : undefined
+                              }
                               placeholder={
                                 !row.has_summary
                                   ? "Results not calculated yet"
@@ -262,9 +270,11 @@ export default function TeacherRemarksPage() {
                               }
                               onChange={(e) => setDrafts((current) => ({ ...current, [row.student]: e.target.value }))}
                             />
-                            {rowError ? <p className="text-xs text-danger">{rowError}</p> : null}
-                            {value.length > REMARK_MAX ? (
-                              <p className="text-xs text-danger">Keep it under {REMARK_MAX.toLocaleString()} characters.</p>
+                            {rowError || value.length > REMARK_MAX ? (
+                              <p id={`remark-error-${row.student}`} className="text-xs text-danger-ink">
+                                {rowError ? `${rowError} ` : ""}
+                                {value.length > REMARK_MAX ? `Keep it under ${REMARK_MAX.toLocaleString()} characters.` : ""}
+                              </p>
                             ) : null}
                           </CardBody>
                         </Card>

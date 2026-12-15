@@ -95,10 +95,10 @@ function ComponentsTable({ assignment }: { assignment: ClassSubjectAssignment })
             <TR key={c.id}>
               <TD>{c.name}</TD>
               <TD style={{ fontFamily: "var(--font-mono)" }}>
-                {String(c.weight_percentage)}
+                {Number.isFinite(Number(c.weight_percentage)) ? Number(c.weight_percentage) : String(c.weight_percentage)}
               </TD>
               <TD style={{ fontFamily: "var(--font-mono)" }}>
-                {c.max_score != null ? String(c.max_score) : "—"}
+                {c.max_score != null ? (Number.isFinite(Number(c.max_score)) ? Number(c.max_score) : String(c.max_score)) : "—"}
               </TD>
             </TR>
           ))}

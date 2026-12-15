@@ -62,13 +62,20 @@ function assignmentLabel(assignment: ClassSubjectAssignment): string {
   return [subject, [level, arm].filter(Boolean).join(" "), term].join(" · ");
 }
 
+/** "80.00" → "80", "70.50" → "70.5"; anything else as it came. */
+function plainNumber(value: string | number | null | undefined): string {
+  if (value == null) return "";
+  const text = String(value).trim();
+  const n = Number(text);
+  return text !== "" && Number.isFinite(n) ? String(n) : text;
+}
+
 function componentMeta(component: SchemeComponent): string {
-  const weight = component.weight_percentage;
+  const weight = plainNumber(component.weight_percentage);
+  const max = plainNumber(component.max_score);
   const parts: string[] = [];
-  if (weight != null && String(weight) !== "") parts.push(`${weight}%`);
-  if (component.max_score != null && String(component.max_score) !== "") {
-    parts.push(`max ${component.max_score}`);
-  }
+  if (weight) parts.push(`${weight}%`);
+  if (max) parts.push(`out of ${max}`);
   return parts.join(" · ");
 }
 
@@ -164,7 +171,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
       for (const component of components.data ?? []) {
         const raw = row.cells?.[`comp_${component.id}`];
         if (raw != null && String(raw).trim() !== "") {
-          next[cellKey(row.student, component.id)] = String(raw);
+          next[cellKey(row.student, component.id)] = plainNumber(raw);
         }
       }
     }
@@ -372,8 +379,9 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
           ) : scheme.length === 0 ? (
             <CardBody>
               <p className="text-sm text-ink/80">
-                This subject has no assessment components yet. Set the scheme
-                before entering marks.
+                {assignment.subject_name ?? "This subject"} in {className} has no assessment scheme yet, so
+                there is nothing to mark. A school admin sets it on Assessment scheme; this page opens
+                for marks once they do.
               </p>
             </CardBody>
           ) : rows.length === 0 ? (
@@ -399,7 +407,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                       <div key={component.id}>
                         <span className="mb-1 block text-xs text-ink/70">
                           {component.name}
-                          {component.max_score != null ? ` / ${Number(component.max_score)}` : ""}
+                          {plainNumber(component.max_score) ? ` / ${plainNumber(component.max_score)}` : ""}
                         </span>
                         {scoreInput(row, component, rowIndex, compIndex)}
                       </div>
@@ -451,7 +459,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
               </Table>
             </CardBody>
           )}
-          {!locked ? (
+          {!locked && ready_ ? (
             <div className="flex flex-wrap items-center gap-3 border-t border-ink/15 px-5 py-4">
               <Button
                 type="submit"
@@ -519,16 +527,38 @@ export default function TeacherMarksPage() {
     queryKey: ["academics", "my-assignments"],
     queryFn: () => academicsApi.myAssignments(),
   });
+  // Same query as the home page, so it is usually cached already.
+  const progress = useQuery({
+    queryKey: ["assessment", "my-progress", "home"],
+    queryFn: () => assessmentApi.myProgress(),
+  });
   // Newest term first, so the current term is the default.
   const list = useMemo(() => [...(assignments.data ?? [])].reverse(), [assignments.data]);
   const [assignmentId, setAssignmentId] = useState("");
-  const selected =
-    list.find((assignment) => assignment.id === assignmentId) ?? list[0];
 
+  // With nothing picked, open on the first subject that still needs marks
+  // this term, rather than one with no scheme or already published.
+  const suggested = useMemo(() => {
+    const open = (progress.data?.assignments ?? []).filter((a) => a.components.length > 0 && !a.is_published);
+    const pick = open.find((a) => !a.is_complete) ?? open[0];
+    return pick ? list.find((assignment) => assignment.id === pick.assignment) : undefined;
+  }, [progress.data, list]);
+  const selected =
+    list.find((assignment) => assignment.id === assignmentId) ?? suggested ?? list[0];
+
+  // Read ?assignment= once on mount; choose() writes it back, so a reload
+  // or a shared link opens the same class.
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("assignment");
     if (wanted) setAssignmentId(wanted);
   }, []);
+
+  function choose(next: string) {
+    setAssignmentId(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("assignment", next);
+    window.history.replaceState(window.history.state, "", url);
+  }
 
   return (
     <div className="space-y-6">
@@ -550,7 +580,7 @@ export default function TeacherMarksPage() {
           body="When an admin assigns you a subject, class, and term, mark entry shows up here."
         />
       ) : null}
-      {selected ? (
+      {selected && (assignmentId || !progress.isLoading) ? (
         <>
           <Card>
             <CardBody>
@@ -558,7 +588,7 @@ export default function TeacherMarksPage() {
               <SearchPicker
                 id="marks-assignment"
                 value={selected.id}
-                onChange={(next) => confirmDiscard(() => setAssignmentId(next))}
+                onChange={(next) => confirmDiscard(() => choose(next))}
                 options={list.map((assignment) => ({ id: assignment.id, label: assignmentLabel(assignment) }))}
                 placeholder="Type a class or subject"
               />
