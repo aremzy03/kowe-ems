@@ -3,6 +3,7 @@
 import uuid
 from datetime import timedelta
 from decimal import Decimal
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -71,19 +72,140 @@ class PaymentAccountChangeTests(FinanceInvoicingTestCase):
         self.account.save(update_fields=['is_active'])
         self.assertEqual(self._request().status_code, status.HTTP_409_CONFLICT)
 
-    def test_release_removes_account_and_audits(self):
-        from finance.models import FinanceAuditLog, SchoolPaymentAccount
-        from finance.services import PaymentAccountChangeError, release_payment_account_for_change
+    def _release(self):
+        from finance.services import release_payment_account_for_change
 
-        with self.assertRaises(PaymentAccountChangeError):
-            release_payment_account_for_change(released_by=self.operator)
-        self._request()
         with self.captureOnCommitCallbacks(execute=True):
             release_payment_account_for_change(released_by=self.operator)
-        self.assertFalse(SchoolPaymentAccount.objects.exists())
+
+    def _submit_replacement(self):
+        from finance.services import onboard_school_payment_account
+
+        with (
+            mock.patch(
+                'finance.services.resolve_bank_account',
+                return_value={'account_name': 'Test School New'},
+            ),
+            mock.patch(
+                'finance.services.create_subaccount',
+                return_value={'subaccount_code': 'ACCT_new', 'settlement_bank': 'New Bank'},
+            ) as create,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            try:
+                return onboard_school_payment_account(
+                    bank_code='002', account_number='0123456789', created_by=self.admin,
+                )
+            finally:
+                self.gateway_calls = create.call_count
+
+    def _active_code(self):
+        from finance.services import get_active_payment_account
+
+        return get_active_payment_account().subaccount_code
+
+    def test_release_keeps_account_active_and_audits(self):
+        from finance.models import FinanceAuditLog
+        from finance.services import PaymentAccountChangeError
+
+        with self.assertRaises(PaymentAccountChangeError):
+            self._release()
+        self._request()
+        self._release()
+        self.assertEqual(self._active_code(), 'ACCT_x')
         actions = list(FinanceAuditLog.objects.order_by('created_at').values_list('action', flat=True))
         self.assertEqual(actions[-2:], ['payment_account_change_requested', 'payment_account_released'])
         self.assertIn('new settlement bank account', mail.outbox[-1].subject)
+        with self.assertRaises(PaymentAccountChangeError):
+            self._release()
+
+    def test_new_details_refused_until_released(self):
+        from finance.services import PaymentAccountExists
+
+        with self.assertRaises(PaymentAccountExists):
+            self._submit_replacement()
+        self._request()
+        with self.assertRaises(PaymentAccountExists):
+            self._submit_replacement()
+        self.assertEqual(self.gateway_calls, 0)
+
+    def test_old_account_pays_until_replacement_is_approved(self):
+        from finance.models import FinanceAuditLog, SchoolPaymentAccount
+        from finance.services import PaymentAccountExists, approve_school_payment_account
+
+        self._request()
+        self._release()
+        self._submit_replacement()
+        self.assertEqual(self._active_code(), 'ACCT_x')
+        self.assertIn('keep settling to the current account', mail.outbox[-1].body)
+        with self.assertRaises(PaymentAccountExists):
+            self._submit_replacement()
+
+        self.api.force_authenticate(user=self.bursar)
+        data = self.api.get(ACCOUNT).data
+        self.assertEqual(data['account']['subaccount_code'], 'ACCT_x')
+        self.assertEqual(data['replacement']['subaccount_code'], 'ACCT_new')
+        self.assertEqual(data['replacement']['approval_status'], 'pending_approval')
+
+        with self.captureOnCommitCallbacks(execute=True):
+            approve_school_payment_account(approved_by=self.operator)
+        self.assertEqual(SchoolPaymentAccount.objects.get().subaccount_code, 'ACCT_new')
+        self.assertEqual(self._active_code(), 'ACCT_new')
+        self.assertIn('has changed', mail.outbox[-1].subject)
+        log = FinanceAuditLog.objects.get(action='payment_account_approved')
+        self.assertEqual(log.details['replaced_subaccount_code'], 'ACCT_x')
+        data = self.api.get(ACCOUNT).data
+        self.assertIsNone(data['replacement'])
+        self.assertIsNone(data['account']['change_requested_at'])
+
+    def test_rejected_replacement_leaves_old_account_and_can_be_resubmitted(self):
+        from finance.services import reject_school_payment_account
+
+        self._request()
+        self._release()
+        self._submit_replacement()
+        with self.captureOnCommitCallbacks(execute=True):
+            reject_school_payment_account(rejected_by=self.operator, reason='Wrong name')
+        self.assertEqual(self._active_code(), 'ACCT_x')
+        self.assertIn('current account', mail.outbox[-1].body)
+        self._submit_replacement()
+
+    def test_withdraw_drops_the_replacement(self):
+        from finance.services import (
+            PaymentAccountExists,
+            PaymentAccountNotPending,
+            approve_school_payment_account,
+        )
+
+        self._request()
+        self._release()
+        self._submit_replacement()
+        self.api.force_authenticate(user=self.admin)
+        res = self.api.delete(CHANGE)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIsNone(res.data['change_released_at'])
+        with self.assertRaises(PaymentAccountNotPending):
+            approve_school_payment_account(approved_by=self.operator)
+        self.assertEqual(self._active_code(), 'ACCT_x')
+        # A new change needs a fresh release.
+        with self.assertRaises(PaymentAccountExists):
+            self._submit_replacement()
+
+    def test_platform_list_shows_what_a_pending_account_replaces(self):
+        from django.db import connection
+        from rest_framework.test import APIClient
+
+        self._request()
+        self._release()
+        self._submit_replacement()
+        platform = APIClient()
+        platform.force_authenticate(user=self.operator)
+        listed = platform.get('/api/platform/payment-accounts/', {'status': 'pending_approval'})
+        connection.set_tenant(self.tenant)
+        self.assertEqual(listed.status_code, status.HTTP_200_OK, listed.data)
+        row = listed.data['results'][0]
+        self.assertEqual(row['subaccount_code'], 'ACCT_new')
+        self.assertEqual(row['replaces']['account_number'], '****4321')
 
 
 class OverpaidInvoicesTests(FinanceInvoicingTestCase):

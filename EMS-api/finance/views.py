@@ -51,6 +51,7 @@ from finance.services import (
     reverse_manual_payment,
     PaymentAccountExists,
     PaymentAmountMismatch,
+    can_submit_payment_account,
     collection_dashboard_for_term,
     current_active_term,
     generate_invoices_for_all_classes,
@@ -58,6 +59,7 @@ from finance.services import (
     initialize_invoice_payment,
     initialize_invoices_payment,
     onboard_school_payment_account,
+    payment_account_pair,
     paid_amount_annotation,
     record_manual_payment,
     verify_and_apply_payment,
@@ -105,8 +107,10 @@ class PaymentAccountChangeRequestView(APIView):
     POST   /api/finance/payment-account/change-request/  {reason}  ask to change bank details
     DELETE /api/finance/payment-account/change-request/            withdraw the request
 
-    School admin only. The approved account keeps working until the
-    platform team releases it; then the school submits new details.
+    School admin only. The approved account keeps taking payments until a
+    replacement is approved. The school can submit one once the platform
+    team releases the account. Withdrawing also drops a replacement that is
+    still waiting for approval.
     """
 
     permission_classes = [IsSchoolAdmin]
@@ -171,8 +175,9 @@ class PaymentAccountLookupView(APIView):
 
     School admin. Returns ``{account_name, bank_code, bank_name,
     account_number}``: the name the bank holds, shown for the admin to
-    confirm before submitting. Only while the school has no settlement
-    account (409 after), throttled per user. Saves nothing.
+    confirm before submitting. Only while the school may submit details: no
+    settlement account yet, or released for a change (409 otherwise).
+    Throttled per user. Saves nothing.
     """
 
     permission_classes = [IsSchoolAdmin]
@@ -190,9 +195,7 @@ class PaymentAccountLookupView(APIView):
         serializer = PaymentAccountLookupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        if SchoolPaymentAccount.objects.filter(
-            gateway=SchoolPaymentAccount.Gateway.PAYSTACK,
-        ).exists():
+        if not can_submit_payment_account(*payment_account_pair()):
             return Response(
                 {'detail': 'This school already has a settlement account.'},
                 status=status.HTTP_409_CONFLICT,
@@ -240,7 +243,12 @@ class SchoolPaymentAccountView(APIView):
          ``totp_code`` from a confirmed authenticator regardless of
          REQUIRE_ADMIN_2FA (audit C-2). Server resolves the account with
          Paystack, creates the split subaccount, and stores it pending
-         platform approval. Online checkout stays off until approved.
+         platform approval. Online checkout stays off until approved, or
+         keeps using the current account when this one replaces it.
+
+    GET returns the account taking payments as ``account`` and, while a
+    replacement waits for approval, that one as ``replacement``. A first
+    account waiting for approval is ``account``.
     """
 
     def get_permissions(self):
@@ -249,7 +257,8 @@ class SchoolPaymentAccountView(APIView):
         return [IsAdminOrBursar()]
 
     def get(self, request):
-        account = SchoolPaymentAccount.objects.first()
+        active, pending = payment_account_pair()
+        account = active or pending
         if account is None:
             return Response(
                 {
@@ -260,8 +269,17 @@ class SchoolPaymentAccountView(APIView):
                     ),
                 }
             )
+        replacement = pending if active is not None else None
         return Response(
-            {'onboarded': True, 'account': SchoolPaymentAccountSerializer(account).data}
+            {
+                'onboarded': True,
+                'account': SchoolPaymentAccountSerializer(account).data,
+                'replacement': (
+                    SchoolPaymentAccountSerializer(replacement).data
+                    if replacement is not None
+                    else None
+                ),
+            }
         )
 
     def post(self, request):
@@ -273,9 +291,7 @@ class SchoolPaymentAccountView(APIView):
 
         # Answer "already exists" before the TOTP step: it makes no gateway
         # call and reveals nothing GET does not already show.
-        if SchoolPaymentAccount.objects.filter(
-            gateway=SchoolPaymentAccount.Gateway.PAYSTACK,
-        ).exists():
+        if not can_submit_payment_account(*payment_account_pair()):
             return Response(
                 {
                     'detail': (

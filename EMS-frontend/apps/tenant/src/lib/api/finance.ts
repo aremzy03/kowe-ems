@@ -407,6 +407,7 @@ export const financeApi = {
         body: { reason },
         auth: true,
       }),
+    /** Keep the current account; also drops a replacement awaiting approval. */
     withdrawChange: () =>
       apiFetch("/api/finance/payment-account/change-request/", {
         method: "DELETE",

@@ -1,0 +1,162 @@
+[
+ {
+  "job": "attendance register, 50 students",
+  "status": 200,
+  "s": 1.66
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 5.3
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 4.02
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.9
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 4.0
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.75
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.66
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.89
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.74
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.6
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.94
+ },
+ {
+  "job": "recompute results (50 x 10 subjects)",
+  "status": 200,
+  "s": 19.49
+ },
+ {
+  "job": "broadsheet (50 x 10)",
+  "status": 200,
+  "s": 0.64
+ },
+ {
+  "job": "publish results",
+  "status": 200,
+  "s": 0.76
+ },
+ {
+  "job": "attendance register, 50 students",
+  "status": 200,
+  "s": 1.61
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.85
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.79
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.96
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.94
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.91
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.47
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.42
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.42
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 4.04
+ },
+ {
+  "job": "marks, 1 subject (150 scores)",
+  "status": 200,
+  "s": 3.75
+ },
+ {
+  "job": "recompute results (50 x 10 subjects)",
+  "status": 200,
+  "s": 19.79
+ },
+ {
+  "job": "broadsheet (50 x 10)",
+  "status": 200,
+  "s": 0.68
+ },
+ {
+  "job": "publish results",
+  "status": 200,
+  "s": 0.62
+ },
+ {
+  "job": "export students (2,003)",
+  "status": 200,
+  "s": 1.69
+ },
+ {
+  "job": "export invoices",
+  "status": 200,
+  "s": 1.28
+ },
+ {
+  "job": "export fees owed",
+  "status": 200,
+  "s": 1.51
+ },
+ {
+  "job": "export class results",
+  "status": 200,
+  "s": 0.52
+ }
+]

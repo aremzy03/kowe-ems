@@ -60,6 +60,9 @@ function errorText(err: unknown, fallback: string) {
 
 function StatusBadge({ account }: { account: PlatformPaymentAccount }) {
   const status = account.approval_status;
+  if (status === "approved" && account.change_released_at) {
+    return <Badge variant="warning">Being replaced</Badge>;
+  }
   if (status === "approved" && account.change_requested_at) {
     return <Badge variant="warning">Change requested</Badge>;
   }
@@ -143,7 +146,11 @@ function BankAccountsInner() {
     mutationFn: (account: PlatformPaymentAccount) => approvePaymentAccount(account.schema_name),
     onSuccess: (_data, account) => {
       closeDialogs();
-      setToast(`Approved. Online payments are on for ${account.school_name}.`);
+      setToast(
+        account.replaces
+          ? `Approved. ${account.school_name}'s fees now settle to the new account.`
+          : `Approved. Online payments are on for ${account.school_name}.`,
+      );
       refresh();
     },
     onError: (err) => setActionError(errorText(err, "Approval failed")),
@@ -176,7 +183,7 @@ function BankAccountsInner() {
     <div>
       <PageHeader
         title="Bank accounts"
-        description="Settlement accounts schools submit for online fee payments. Online payments stay off for a school until its account is approved here."
+        description="Settlement accounts schools submit for online fee payments. A school's first account turns online payments on when approved; a replacement takes over from the current account."
       />
 
       <div className="mb-5 flex flex-wrap gap-1" role="tablist" aria-label="Filter by status">
@@ -249,6 +256,14 @@ function BankAccountsInner() {
                   { label: "Subaccount", value: account.subaccount_code, mono: true },
                   { label: "Submitted by", value: account.submitted_by ?? "—" },
                   { label: "Schema", value: account.schema_name, mono: true },
+                  ...(account.replaces
+                    ? [
+                        {
+                          label: "Replaces",
+                          value: `${account.replaces.bank_name} ${account.replaces.account_number} (${account.replaces.account_name})`,
+                        },
+                      ]
+                    : []),
                   ...(account.change_requested_at
                     ? [
                         {
@@ -256,6 +271,9 @@ function BankAccountsInner() {
                           value: `${formatWhen(account.change_requested_at)} by ${account.change_requested_by ?? "—"}: “${account.change_request_note ?? ""}”`,
                         },
                       ]
+                    : []),
+                  ...(account.change_released_at
+                    ? [{ label: "Released", value: formatWhen(account.change_released_at) }]
                     : []),
                 ]}
                 actions={
@@ -268,7 +286,7 @@ function BankAccountsInner() {
                         Reject
                       </Button>
                     </>
-                  ) : account.change_requested_at ? (
+                  ) : account.change_requested_at && !account.change_released_at ? (
                     <Button size="sm" variant="secondary" onClick={() => setReleasing(account)}>
                       Release for new details
                     </Button>
@@ -333,11 +351,20 @@ function BankAccountsInner() {
                 </p>
               </CardBody>
             </Card>
-            <p className="text-ink/80">
-              Approving turns on online fee payments for this school. Paystack settles
-              parents&apos; payments to this account, and the school&apos;s admins and
-              bursars are emailed.
-            </p>
+            {approving.replaces ? (
+              <p className="text-ink/80">
+                This replaces {approving.replaces.bank_name} {approving.replaces.account_number}{" "}
+                ({approving.replaces.account_name}), which is taking payments now. Approving moves
+                new online payments to this account straight away, and the school&apos;s admins and
+                bursars are emailed.
+              </p>
+            ) : (
+              <p className="text-ink/80">
+                Approving turns on online fee payments for this school. Paystack settles
+                parents&apos; payments to this account, and the school&apos;s admins and
+                bursars are emailed.
+              </p>
+            )}
             {actionError ? <p className="font-medium text-danger">{actionError}</p> : null}
           </div>
         ) : null}
@@ -379,6 +406,7 @@ function BankAccountsInner() {
               <p className="text-xs text-ink/65">
                 The school&apos;s admins are emailed this reason. The details are removed so
                 they can submit the correct account.
+                {rejecting.replaces ? " Fees keep settling to the current account." : ""}
               </p>
             </div>
             {actionError ? <p className="font-medium text-danger">{actionError}</p> : null}
@@ -389,14 +417,13 @@ function BankAccountsInner() {
       <Modal
         open={releasing !== null}
         onClose={() => !busy && closeDialogs()}
-        title="Release this bank account?"
+        title="Let this school change its account?"
         footer={
           <>
             <Button variant="secondary" onClick={closeDialogs} disabled={busy}>
               Cancel
             </Button>
             <Button
-              variant="destructive"
               onClick={() => releasing && release.mutate(releasing)}
               disabled={busy}
             >
@@ -412,10 +439,10 @@ function BankAccountsInner() {
               {" "}“{releasing.change_request_note}”
             </p>
             <p className="text-ink/80">
-              Confirm the request with the school by phone first. Releasing removes{" "}
-              {releasing.bank_name} {releasing.account_number || ""} and turns online payment off
-              until the school adds the new account and you approve it. The school&apos;s admins
-              are emailed.
+              Confirm the request with the school by phone first. Releasing lets the school add
+              its new account. Fees keep settling to {releasing.bank_name}{" "}
+              {releasing.account_number || ""} until you approve the new one. The school&apos;s
+              admins are emailed.
             </p>
             {actionError ? <p className="font-medium text-danger">{actionError}</p> : null}
           </div>

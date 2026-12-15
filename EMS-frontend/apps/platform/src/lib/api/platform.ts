@@ -154,6 +154,10 @@ export type PlatformPaymentAccount = {
   change_requested_at?: string | null;
   change_request_note?: string;
   change_requested_by?: string | null;
+  /** Set once released: the school may submit new details while this account stays on. */
+  change_released_at?: string | null;
+  /** On a pending account: the live account it takes over from when approved. */
+  replaces?: { bank_name: string; account_number: string; account_name: string } | null;
 };
 
 export type PlatformPaymentAccountList = {
@@ -175,7 +179,7 @@ export async function approvePaymentAccount(schemaName: string) {
   );
 }
 
-/** Remove an approved account the school asked to change, so it can submit new details. */
+/** Let a school that asked for a change submit new details. Its current account stays on. */
 export async function releasePaymentAccount(schemaName: string) {
   return apiFetch<{ detail: string }>(
     `/api/platform/payment-accounts/${encodeURIComponent(schemaName)}/release/`,

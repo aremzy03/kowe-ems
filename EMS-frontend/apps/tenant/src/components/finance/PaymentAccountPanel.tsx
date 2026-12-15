@@ -34,12 +34,16 @@ type SettlementAccount = {
   change_requested_at?: string | null;
   change_request_note?: string;
   change_requested_by_name?: string | null;
+  change_released_at?: string | null;
 };
 
 type PaymentAccountResponse = {
   onboarded?: boolean;
   detail?: string;
+  /** The account taking payments, or a first one awaiting approval. */
   account?: SettlementAccount;
+  /** New details awaiting approval; `account` stays live until then. */
+  replacement?: SettlementAccount | null;
 };
 
 /** Nigerian (NUBAN) account numbers are 10 digits. */
@@ -78,10 +82,14 @@ export function PaymentAccountPanel() {
 
   const account = query.data?.onboarded ? query.data.account : undefined;
   const configured = Boolean(account?.subaccount_code || account?.is_verified);
-  const showForm = canSubmit && query.isSuccess && !configured;
+  const replacement = query.data?.replacement ?? undefined;
+  // Released by the platform team: new details may be added while this
+  // account keeps taking payments.
+  const replacing = configured && Boolean(account?.change_released_at) && !replacement;
+  const showForm = canSubmit && query.isSuccess && (!configured || replacing);
   // Start the form's own requests alongside the account request instead of
   // after it, unless we already know the school has an account.
-  const mayNeedForm = canSubmit && !(query.isSuccess && configured);
+  const mayNeedForm = canSubmit && !(query.isSuccess && configured && !replacing);
 
   const banks = useQuery({
     queryKey: ["finance", "banks"],
@@ -174,7 +182,12 @@ export function PaymentAccountPanel() {
   const withdrawChange = useMutation({
     mutationFn: () => financeApi.paymentAccount.withdrawChange(),
     onSuccess: () => {
-      setToast("Change request withdrawn.");
+      setToast("Change withdrawn. Your current account stays in use.");
+      setBankCode("");
+      setAccountNumber("");
+      setTotpCode("");
+      setConfirmedName(null);
+      setError(null);
       void refresh();
     },
   });
@@ -232,6 +245,8 @@ export function PaymentAccountPanel() {
         actions={
           pending ? (
             <Badge variant="warning">Awaiting approval</Badge>
+          ) : replacement ? (
+            <Badge variant="warning">New account awaiting approval</Badge>
           ) : changeRequested ? (
             <Badge variant="warning">Change requested</Badge>
           ) : configured ? (
@@ -294,7 +309,8 @@ export function PaymentAccountPanel() {
               ) : changeRequested ? (
                 <div className="space-y-2 rounded-[var(--radius-nb-sm)] border border-ink bg-wash-warning p-4 text-sm">
                   <p>
-                    <strong>Change requested</strong>
+                    <strong>{replacement ? "New account awaiting approval" : "Change requested"}</strong>
+                    {replacement ? ". Change requested" : ""}
                     {account.change_requested_at
                       ? ` on ${formatDay(account.change_requested_at.slice(0, 10))}`
                       : ""}
@@ -303,10 +319,23 @@ export function PaymentAccountPanel() {
                   {account.change_request_note ? (
                     <p className="text-ink/80">“{account.change_request_note}”</p>
                   ) : null}
+                  {replacement ? (
+                    <p className="[overflow-wrap:anywhere]">
+                      <span className="font-semibold">{replacement.account_name}</span>,{" "}
+                      {replacement.bank_name}{" "}
+                      <span style={{ fontFamily: "var(--font-mono)" }}>
+                        {replacement.account_number}
+                      </span>
+                    </p>
+                  ) : null}
                   <p className="leading-relaxed text-ink/80">
-                    Fees keep settling to this account until the platform team confirms with you and
-                    releases it. Then you add the new bank details here, and online payment restarts
-                    once they are approved.
+                    {replacement
+                      ? "Parents can keep paying online. Fees settle to the current account above until the platform team approves the new one."
+                      : replacing
+                        ? canSubmit
+                          ? "The platform team confirmed the change. Add the new bank details below. Fees keep settling to the current account until the new one is approved."
+                          : "The platform team confirmed the change. A school admin can now add the new bank details. Fees keep settling to the current account until the new one is approved."
+                        : "The platform team will confirm this with you, then let you add the new bank details here. Fees keep settling to this account until the new one is approved."}
                   </p>
                   {canSubmit ? (
                     <div className="pt-1">
@@ -316,7 +345,11 @@ export function PaymentAccountPanel() {
                         disabled={withdrawChange.isPending}
                         onClick={() => withdrawChange.mutate()}
                       >
-                        {withdrawChange.isPending ? "Withdrawing…" : "Withdraw request"}
+                        {withdrawChange.isPending
+                          ? "Withdrawing…"
+                          : replacement
+                            ? "Keep the current account"
+                            : "Withdraw request"}
                       </Button>
                     </div>
                   ) : null}
@@ -344,11 +377,24 @@ export function PaymentAccountPanel() {
               No settlement account yet. Only a school admin can add one. Parents pay at the
               bursar until it is set up and approved.
             </p>
-          ) : showForm ? (
+          ) : null}
+
+          {showForm ? (
             <form onSubmit={submit} noValidate className="space-y-5">
+              {replacing ? (
+                <h2
+                  className="text-lg font-semibold"
+                  style={{ fontFamily: "var(--font-heading)" }}
+                >
+                  New bank account
+                </h2>
+              ) : null}
               <p className="text-sm leading-relaxed text-ink/70">
                 Choose the school&apos;s bank and enter the account number. We check the name
-                with the bank before you save. Parents cannot pay online until this is approved.
+                with the bank before you save.{" "}
+                {replacing
+                  ? "Parents can keep paying online while this waits for approval."
+                  : "Parents cannot pay online until this is approved."}
               </p>
 
               <div>
@@ -484,7 +530,11 @@ export function PaymentAccountPanel() {
               {!needsAuthenticator ? (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <Button type="submit" disabled={!canSave}>
-                    {save.isPending ? "Saving…" : "Save payment account"}
+                    {save.isPending
+                      ? "Saving…"
+                      : replacing
+                        ? "Submit new account"
+                        : "Save payment account"}
                   </Button>
                   <p aria-live="polite" className="text-sm text-ink/70">
                     {save.isPending ? null : nextStep}
@@ -524,7 +574,7 @@ export function PaymentAccountPanel() {
           <p className="leading-relaxed text-ink/80">
             For safety, bank details aren&apos;t changed from here. The platform team gets your
             request, confirms it with the school, and then lets you add the new account. Fees keep
-            going to the current account until then.
+            going to the current account until the new one is approved.
           </p>
           <div>
             <Label htmlFor="pa-change-reason">Why does it need to change?</Label>

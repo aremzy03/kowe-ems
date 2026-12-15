@@ -128,8 +128,8 @@ Not part of the backlog; listed so nothing here is re-done:
     approved account as change-requested and emails platform admins; it
     keeps settling fees meanwhile. Admin can withdraw. Platform Bank
     accounts page has a "Change requested" filter and "Release for new
-    details", which removes the account so the school submits new ones
-    (online payment off until approved). New `FinanceAuditLog` actions;
+    details", which lets the school submit new ones. The old account takes
+    payments until the new one is approved (since 2026-12-14). New `FinanceAuditLog` actions;
     API `POST/DELETE /api/finance/payment-account/change-request/`,
     `POST /api/platform/payment-accounts/<schema>/release/`. Older accounts
     without the last four digits say "Not on record".
