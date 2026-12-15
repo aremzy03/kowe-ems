@@ -44,7 +44,7 @@ export function ReversalRequestsPanel() {
 
   return (
     <section id="reversal-requests" aria-labelledby="reversal-heading" className="space-y-2 scroll-mt-6">
-      <h2 id="reversal-heading" className="text-lg font-bold" style={{ fontFamily: "var(--font-heading)" }}>
+      <h2 id="reversal-heading" className="font-heading text-lg font-bold">
         {isAdmin ? "Reversal requests" : "Your reversal requests"}
       </h2>
       <p className="text-sm text-ink/70">
@@ -59,7 +59,7 @@ export function ReversalRequestsPanel() {
               <span className="min-w-0">
                 <span className="font-semibold">{row.student_name}</span>{" "}
                 <Money amount={Number(row.payment_amount)} /> {row.method ? row.method.toLowerCase() : ""}{" "}
-                <span className="text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
+                <span className="font-mono text-ink/70">
                   {row.receipt_number}
                 </span>
                 <span className="block text-ink/75">
@@ -123,7 +123,7 @@ export function ReversalRequestsPanel() {
           <div className="space-y-3 text-sm">
             <p>
               <Money amount={Number(decision.request.payment_amount)} /> for {decision.request.student_name},
-              receipt <span style={{ fontFamily: "var(--font-mono)" }}>{decision.request.receipt_number}</span>.
+              receipt <span className="font-mono">{decision.request.receipt_number}</span>.
               {decision.type === "approve"
                 ? " The payment is marked reversed and the invoice balance goes back up."
                 : " The receipt stays and the bursar sees your reason."}

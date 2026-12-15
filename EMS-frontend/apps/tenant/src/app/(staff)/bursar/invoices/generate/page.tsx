@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Card, CardBody, Label, Money, PageHeader, Select } from "@/components/ui";
+import { Button, buttonClass, Card, CardBody, Label, Money, PageHeader, Select } from "@/components/ui";
 import {
   EntitySearchField,
   Modal,
@@ -244,8 +244,7 @@ export default function GenerateInvoicesPage() {
           {result ? (
             <div className="space-y-3 rounded-[var(--radius-nb-sm)] border border-ink/20 bg-paper p-4">
               <p
-                className="font-medium"
-                style={{ fontFamily: "var(--font-heading)" }}
+                className="font-heading font-medium"
               >
                 {created === 0
                   ? "No new invoices created"
@@ -260,8 +259,7 @@ export default function GenerateInvoicesPage() {
               </p>
               <Link
                 href={`${financeBase}/invoices`}
-                className="nb-interactive inline-flex items-center justify-center gap-2 rounded-[var(--radius-nb)] border-2 border-ink bg-paper-card px-3 py-1.5 text-sm font-semibold text-ink shadow-nb hover:shadow-nb-lg"
-                style={{ fontFamily: "var(--font-heading)" }}
+                className={buttonClass({ variant: "secondary", size: "sm" })}
               >
                 View invoices
               </Link>

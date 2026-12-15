@@ -14,7 +14,7 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { formatNaira } from "@/lib/format-money";
+import { formatNairaTotal } from "@/lib/format-money";
 
 /** Bucket fields shared by overall and by_class rows from collections API. */
 export type CollectionsBucket = {
@@ -102,13 +102,13 @@ export function collectionsPencilNote(
     );
     const owed = moneyNumber(top.outstanding_total);
     const share = Math.round((owed / outstanding) * 100);
-    return `${share}% of what's still owed sits with ${top.class_level_name ?? "one class"} (${formatNaira(owed)}).`;
+    return `${share}% of what's still owed sits with ${top.class_level_name ?? "one class"} (${formatNairaTotal(owed)}).`;
   }
   if (outstanding > 0 && unpaid > 0) {
-    return `${formatNaira(outstanding)} is still outstanding on ${countPhrase(unpaid, "unpaid invoice", "unpaid invoices")}.`;
+    return `${formatNairaTotal(outstanding)} is still outstanding on ${countPhrase(unpaid, "unpaid invoice", "unpaid invoices")}.`;
   }
   if (outstanding > 0) {
-    return `${formatNaira(outstanding)} is still outstanding this term.`;
+    return `${formatNairaTotal(outstanding)} is still outstanding this term.`;
   }
   return `${countPhrase(unpaid, "unpaid invoice remains", "unpaid invoices remain")} this term.`;
 }
@@ -160,18 +160,18 @@ export function CollectionsDashboard({
         <KpiCard
           className={MONEY_KPI}
           label="Invoiced"
-          value={formatNaira(moneyNumber(data.invoiced_total))}
+          value={formatNairaTotal(moneyNumber(data.invoiced_total))}
         />
         <KpiCard
           className={MONEY_KPI}
           label="Collected"
-          value={formatNaira(moneyNumber(data.collected_total))}
+          value={formatNairaTotal(moneyNumber(data.collected_total))}
           tone="green"
         />
         <KpiCard
           className={MONEY_KPI}
           label="Outstanding"
-          value={formatNaira(moneyNumber(data.outstanding_total))}
+          value={formatNairaTotal(moneyNumber(data.outstanding_total))}
           tone="coral"
         />
         <KpiCard

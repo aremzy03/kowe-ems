@@ -97,7 +97,7 @@ export function FeesOverview({ showUnbilled = false }: { showUnbilled?: boolean 
         <Card>
           <CardBody className="space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-bold" style={{ fontFamily: "var(--font-heading)" }}>
+              <h3 className="font-heading font-bold">
                 Owed from earlier terms
               </h3>
               <p className="text-sm text-ink/75">

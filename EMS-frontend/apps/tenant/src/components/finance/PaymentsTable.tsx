@@ -176,8 +176,7 @@ export function PaymentsTable({
                 <div>{payment.student_name || "Student"}</div>
                 {payment.admission_number ? (
                   <div
-                    className="text-xs text-ink/70"
-                    style={{ fontFamily: "var(--font-mono)" }}
+                    className="font-mono text-xs text-ink/70"
                   >
                     {payment.admission_number}
                   </div>
@@ -193,21 +192,20 @@ export function PaymentsTable({
                 // Manual rows: the teller / transfer reference staff typed;
                 // the generated manual-<id> means nothing to a person.
                 payment.notes ? (
-                  <span style={{ fontFamily: "var(--font-mono)" }} className="text-xs">
+                  <span className="font-mono text-xs">
                     {payment.notes}
                   </span>
                 ) : (
                   <span className="text-xs text-ink/70">No reference</span>
                 )
               ) : (
-                <span style={{ fontFamily: "var(--font-mono)" }} className="text-xs">
+                <span className="font-mono text-xs">
                   {payment.reference}
                 </span>
               )}
               {payment.receipt_number ? (
                 <div
-                  className="text-xs font-semibold"
-                  style={{ fontFamily: "var(--font-mono)" }}
+                  className="font-mono text-xs font-semibold"
                 >
                   {payment.receipt_number}
                 </div>
@@ -340,7 +338,7 @@ export function PaymentsTable({
           <p>
             Reverse the <Money amount={moneyAmount(reversing.amount)} />{" "}
             {methodLabel(reversing).toLowerCase()} receipt{" "}
-            <span style={{ fontFamily: "var(--font-mono)" }}>{reversing.reference}</span>
+            <span className="font-mono">{reversing.reference}</span>
             {reversing.student_name ? ` for ${reversing.student_name}` : ""}?
           </p>
           <p className="text-ink/70">

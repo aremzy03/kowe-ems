@@ -363,7 +363,7 @@ export function DefaultersPanel() {
       {list.data && list.data.by_class.length > 1 ? (
         <Card>
           <CardHeader>
-            <CardTitle>By class</CardTitle>
+            <CardTitle as="h2">By class</CardTitle>
           </CardHeader>
           <CardBody className="p-0 sm:p-0">
             <Table bare>

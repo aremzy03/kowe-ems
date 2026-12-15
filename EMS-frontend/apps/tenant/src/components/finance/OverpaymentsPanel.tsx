@@ -26,7 +26,7 @@ export function OverpaymentsPanel({ invoiceHrefBase }: { invoiceHrefBase: string
       {rows.length > 0 ? (
         <section id="overpaid" aria-labelledby="overpaid-heading" className="space-y-2 scroll-mt-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 id="overpaid-heading" className="font-bold" style={{ fontFamily: "var(--font-heading)" }}>
+            <h3 id="overpaid-heading" className="font-heading font-bold">
               Overpaid invoices
             </h3>
             <p className="text-sm text-ink/75">
@@ -49,7 +49,7 @@ export function OverpaymentsPanel({ invoiceHrefBase }: { invoiceHrefBase: string
                     <Link href={`${invoiceHrefBase}/${row.invoice_id}`} className="font-semibold underline-offset-2 hover:underline">
                       {row.student_name}
                     </Link>{" "}
-                    <span className="text-sm text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
+                    <span className="font-mono text-sm text-ink/70">
                       {row.admission_number}
                     </span>
                     <span className="block text-sm text-ink/70">

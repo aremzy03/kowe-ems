@@ -234,8 +234,7 @@ function InvoicesList() {
                         <div>{inv.student_name || "Student"}</div>
                         {inv.admission_number ? (
                           <div
-                            className="text-xs text-ink/70"
-                            style={{ fontFamily: "var(--font-mono)" }}
+                            className="font-mono text-xs text-ink/70"
                           >
                             {inv.admission_number}
                           </div>

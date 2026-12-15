@@ -280,7 +280,7 @@ export function DiscountsPanel() {
                     <TR key={a.id}>
                       <TD>
                         <span className="font-semibold">{a.student_name}</span>
-                        <span className="block text-xs text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
+                        <span className="font-mono block text-xs text-ink/70">
                           {a.admission_number}
                         </span>
                       </TD>
@@ -400,7 +400,7 @@ export function DiscountsPanel() {
                               onClick={() => setDraft({ ...draft, student: st.id, studentLabel: `${st.name} · ${st.class_name}` })}
                             >
                               {st.name}{" "}
-                              <span className="text-xs text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
+                              <span className="font-mono text-xs text-ink/70">
                                 {st.admission_number}
                               </span>{" "}
                               <span className="text-xs text-ink/70">· {st.class_name}</span>

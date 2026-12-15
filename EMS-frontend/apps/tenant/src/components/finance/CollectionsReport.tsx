@@ -253,7 +253,7 @@ export function CollectionsReport() {
                             <TD className="whitespace-nowrap">
                               {single ? time(p.paid_at) : `${formatShortDay(p.paid_at)}, ${time(p.paid_at)}`}
                             </TD>
-                            <TD style={{ fontFamily: "var(--font-mono)" }} className="text-xs">
+                            <TD className="font-mono text-xs">
                               {p.receipt_number ?? "—"}
                             </TD>
                             <TD>

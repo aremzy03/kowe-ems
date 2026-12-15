@@ -279,7 +279,7 @@ export default function BursarInvoiceDetailPage() {
                               row.target_term_name
                             )}
                             {row.receipt_number ? (
-                              <span className="text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
+                              <span className="font-mono text-ink/70">
                                 {" "}
                                 {row.receipt_number}
                               </span>

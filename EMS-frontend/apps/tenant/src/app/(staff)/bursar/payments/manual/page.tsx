@@ -157,7 +157,7 @@ function ManualPaymentForm() {
     {recorded ? (
       <Card>
         <CardBody className="space-y-3">
-          <p className="font-semibold" style={{ fontFamily: "var(--font-heading)" }}>
+          <p className="font-heading font-semibold">
             {recorded.replayed ? "Already recorded" : "Payment recorded"}:{" "}
             <Money amount={moneyAmount(recorded.amount)} />
             {recorded.who ? ` for ${recorded.who}` : ""}
@@ -165,7 +165,7 @@ function ManualPaymentForm() {
           {recorded.receipt_number ? (
             <p className="text-sm text-ink/75">
               Receipt{" "}
-              <span className="font-semibold" style={{ fontFamily: "var(--font-mono)" }}>
+              <span className="font-mono font-semibold">
                 {recorded.receipt_number}
               </span>
               . Print it or send the PDF to the parent.
