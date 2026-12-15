@@ -32,6 +32,7 @@ type ParentChildrenContextValue = {
   selected: ParentChild | null;
   isLoading: boolean;
   error: Error | null;
+  retry: () => void;
 };
 
 const ParentChildrenContext = createContext<ParentChildrenContextValue | null>(
@@ -116,7 +117,9 @@ export function ParentChildrenProvider({ children }: { children: ReactNode }) {
       selected: list.find((c) => c.id === selectedChildId) ?? null,
       isLoading: query.isLoading,
       error: query.error,
+      retry: () => void query.refetch(),
     }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch is stable
     [list, selectedChildId, selectChild, query.isLoading, query.error],
   );
 

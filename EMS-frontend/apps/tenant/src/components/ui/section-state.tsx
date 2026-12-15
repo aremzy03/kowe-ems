@@ -1,3 +1,5 @@
+import { ApiRequestError } from "@/lib/api/client";
+import { formatApiError } from "@/lib/api/errors";
 import { cn } from "@/lib/cn";
 import { Button } from "./button";
 
@@ -26,25 +28,42 @@ export function SectionLoading({
   );
 }
 
-/** Failed section: what didn't load, the server's reason, and a retry. */
+/** A next step people can act on; never "API error 500" or "Failed to fetch". */
+function reasonFor(error: unknown): string | null {
+  if (!error) return null;
+  const offline =
+    error instanceof TypeError || (error instanceof ApiRequestError && error.status === 0 && !error.detail);
+  if (offline) return "Check your internet connection, then try again.";
+  if (error instanceof ApiRequestError && error.status >= 500) {
+    return "Something went wrong on our side. Try again in a moment.";
+  }
+  const text = formatApiError(error, "").replace(/^[.\s]+$/, "");
+  return text || null;
+}
+
+/** Failed section: what didn't load, a reason people can act on, and a retry. */
 export function SectionError({
   what,
   error,
   onRetry,
+  compact = false,
   className,
 }: {
   /** Lowercase noun: "collections", "attendance". */
   what: string;
   error?: Error | unknown | null;
   onRetry?: () => void;
+  /** Always stacked, for narrow cards. */
+  compact?: boolean;
   className?: string;
 }) {
-  const reason = error instanceof Error && error.message ? error.message : null;
+  const reason = reasonFor(error);
   return (
     <div
       role="alert"
       className={cn(
-        "flex flex-col gap-3 rounded-[var(--radius-nb-sm)] border border-ink bg-wash-danger px-5 py-4 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-3 rounded-[var(--radius-nb-sm)] border border-ink bg-wash-danger",
+        compact ? "px-3 py-3" : "px-5 py-4 sm:flex-row sm:items-center sm:justify-between",
         className,
       )}
     >
@@ -53,7 +72,12 @@ export function SectionError({
         {reason ? <p className="text-sm text-ink/80">{reason}</p> : null}
       </div>
       {onRetry ? (
-        <Button variant="secondary" size="sm" onClick={onRetry} className="self-start sm:self-center">
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={onRetry}
+          className={compact ? "self-start" : "self-start sm:self-center"}
+        >
           Try again
         </Button>
       ) : null}

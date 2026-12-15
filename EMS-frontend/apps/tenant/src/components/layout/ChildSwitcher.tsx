@@ -1,16 +1,22 @@
 "use client";
 
+import { SectionError } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { childSubtitle, useParentChildren } from "@/lib/parent/children";
 
 export function ChildSwitcher({ className }: { className?: string }) {
-  const { children, selectedChildId, selectChild, isLoading } =
+  const { children, selectedChildId, selectChild, isLoading, error, retry } =
     useParentChildren();
 
   if (isLoading) {
     return (
       <p className={cn("text-sm text-ink/70", className)}>Loading children…</p>
     );
+  }
+
+  // A failed load is not "no children": say so and offer a retry.
+  if (error && !children.length) {
+    return <SectionError what="your children" error={error} onRetry={retry} className={className} />;
   }
 
   if (!children.length) {

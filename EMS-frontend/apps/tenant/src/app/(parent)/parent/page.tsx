@@ -6,7 +6,7 @@ import { AttendanceStatusBadge } from "@/components/attendance/AttendanceStatusB
 import { AnnouncementList } from "@/components/parent/AnnouncementList";
 import { PendingCodes } from "@/components/parent/PendingCodes";
 import { ChildToday } from "@/components/timetable/TodayLessons";
-import { Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Money, PageHeader } from "@/components/ui";
+import { Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Money, PageHeader, SectionError } from "@/components/ui";
 import { assessmentApi } from "@/lib/api/assessment";
 import { attendanceApi } from "@/lib/api/attendance";
 import { financeApi, type Invoice } from "@/lib/api/finance";
@@ -43,7 +43,7 @@ type DailyPayload = { results?: { date?: string; status?: string; remarks?: stri
  */
 export default function ParentHomePage() {
   const { displayName } = useAppSession();
-  const { children, selected, isLoading } = useParentChildren();
+  const { children, selected, isLoading, error: childrenError } = useParentChildren();
   const childId = selected?.id;
   const terms = selected?.terms ?? [];
   const currentTermId = selected?.currentTermId ?? "";
@@ -101,7 +101,7 @@ export default function ParentHomePage() {
       <PendingCodes />
       {isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
 
-      {!isLoading && children.length === 0 ? (
+      {!isLoading && !childrenError && children.length === 0 ? (
         <EmptyState
           headline="No linked students"
           body="Redeem the linking code your school gave you to see fees, results and attendance."
@@ -122,6 +122,9 @@ export default function ParentHomePage() {
             <CardBody className="space-y-3">
               {invoices.isLoading ? (
                 <p className="text-sm text-ink/70">Loading…</p>
+              ) : invoices.isError && invoices.data === undefined ? (
+                // Never "No invoices yet" when we simply couldn't ask: a parent could think fees are settled.
+                <SectionError compact what="your fees" error={invoices.error} onRetry={() => void invoices.refetch()} />
               ) : owed > 0 ? (
                 <>
                   <p className="text-sm text-ink/70">Balance to pay</p>
@@ -161,6 +164,8 @@ export default function ParentHomePage() {
             <CardBody className="space-y-3">
               {latest.isLoading ? (
                 <p className="text-sm text-ink/70">Loading…</p>
+              ) : latest.isError && latest.data === undefined ? (
+                <SectionError compact what="results" error={latest.error} onRetry={() => void latest.refetch()} />
               ) : latestData ? (
                 <>
                   <p className="text-sm text-ink/70">{childTermLabel(latestData.term)}</p>
@@ -197,6 +202,8 @@ export default function ParentHomePage() {
                 <p className="text-sm">Not in a class this term.</p>
               ) : daily.isLoading ? (
                 <p className="text-sm text-ink/70">Loading…</p>
+              ) : daily.isError && daily.data === undefined ? (
+                <SectionError compact what="today's register" error={daily.error} onRetry={() => void daily.refetch()} />
               ) : todayMark ? (
                 <p className="flex flex-wrap items-center gap-2 text-sm">
                   <AttendanceStatusBadge status={todayMark.status} />

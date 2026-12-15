@@ -12,6 +12,7 @@ import {
   Label,
   Money,
   PageHeader,
+  SectionError,
 } from "@/components/ui";
 import { financeApi } from "@/lib/api/finance";
 import { trackCheckoutStarted } from "@/lib/analytics";
@@ -57,10 +58,12 @@ function PayForm() {
   const [mode, setMode] = useState<"full" | "part">("full");
   const [partAmount, setPartAmount] = useState("");
 
-  const { data: invoices = [], isLoading } = useQuery({
+  const { data, isLoading, error: fetchError, refetch } = useQuery({
     queryKey: ["finance", "my-invoices"],
     queryFn: () => financeApi.myInvoices(),
   });
+  const invoices = data ?? [];
+  const loadError = data === undefined ? fetchError : null;
 
   const chosen = ids
     .map((id) => invoices.find((inv) => inv.id === id))
@@ -131,6 +134,18 @@ function PayForm() {
           <p className="text-ink/70">Loading…</p>
         </CardBody>
       </Card>
+    );
+  }
+
+  // Couldn't fetch the invoices: never say "Nothing to pay".
+  if (loadError) {
+    return (
+      <div className="space-y-3">
+        <SectionError compact what="this invoice" error={loadError} onRetry={() => void refetch()} />
+        <Link href="/parent/fees" className="block text-center text-sm font-medium text-ink/70 underline">
+          Back to fees
+        </Link>
+      </div>
     );
   }
 

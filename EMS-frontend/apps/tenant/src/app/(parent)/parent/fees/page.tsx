@@ -10,6 +10,7 @@ import {
   CardBody,
   Money,
   PageHeader,
+  SectionError,
 } from "@/components/ui";
 import {
   financeApi,
@@ -139,10 +140,13 @@ const INVOICE_STATUS: Record<string, string> = {
 
 export default function ParentFeesPage() {
   const { selected, children } = useParentChildren();
-  const { data: allInvoices = [], isLoading, error } = useQuery({
+  const { data, isLoading, error: fetchError, refetch } = useQuery({
     queryKey: ["finance", "my-invoices"],
     queryFn: () => financeApi.myInvoices(),
   });
+  const allInvoices = useMemo(() => data ?? [], [data]);
+  // Only when there's nothing to show: a failed refresh keeps the last list.
+  const error = data === undefined ? fetchError : null;
   // Follow the child chip, with an "All children" option (item 12h).
   const [everyone, setEveryone] = useState(false);
   const several = children.length > 1;
@@ -203,9 +207,7 @@ export default function ParentFeesPage() {
         <p className="text-sm text-ink/70">Loading invoices…</p>
       ) : null}
       {error ? (
-        <p className="text-sm text-danger-ink">
-          {error instanceof Error ? error.message : "Failed to load invoices"}
-        </p>
+        <SectionError what="your invoices" error={error} onRetry={() => void refetch()} />
       ) : null}
 
       {selectedInvoices.length > 0 ? (
@@ -230,7 +232,7 @@ export default function ParentFeesPage() {
         </Card>
       ) : null}
 
-      {!isLoading && invoices.length === 0 ? (
+      {isLoading || error ? null : invoices.length === 0 ? (
         <Card>
           <CardBody>
             <p className="text-ink/75">No invoices for your linked children.</p>
