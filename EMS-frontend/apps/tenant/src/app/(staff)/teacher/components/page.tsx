@@ -94,10 +94,10 @@ function ComponentsTable({ assignment }: { assignment: ClassSubjectAssignment })
           {(components.data ?? []).map((c) => (
             <TR key={c.id}>
               <TD>{c.name}</TD>
-              <TD style={{ fontFamily: "var(--font-mono)" }}>
+              <TD className="font-mono">
                 {Number.isFinite(Number(c.weight_percentage)) ? Number(c.weight_percentage) : String(c.weight_percentage)}
               </TD>
-              <TD style={{ fontFamily: "var(--font-mono)" }}>
+              <TD className="font-mono">
                 {c.max_score != null ? (Number.isFinite(Number(c.max_score)) ? Number(c.max_score) : String(c.max_score)) : "—"}
               </TD>
             </TR>
@@ -128,8 +128,7 @@ export default function TeacherComponentsPage() {
       <Card>
         <CardBody className="space-y-2">
           <p
-            className="text-sm font-semibold text-ink"
-            style={{ fontFamily: "var(--font-heading)" }}
+            className="text-sm font-semibold text-ink font-heading"
           >
             Scheme editing is admin-only
           </p>

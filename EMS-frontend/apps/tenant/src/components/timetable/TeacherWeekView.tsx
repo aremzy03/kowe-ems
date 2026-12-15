@@ -18,7 +18,7 @@ export function TeacherWeekView({ week, today }: { week: TeacherWeek; today?: nu
               today === d.n && "border-ink bg-wash-info",
             )}
           >
-            <h3 className="mb-2 flex items-baseline justify-between text-sm font-semibold" style={{ fontFamily: "var(--font-heading)" }}>
+            <h3 className="mb-2 flex items-baseline justify-between text-sm font-semibold font-heading">
               <span>
                 {d.name}
                 {today === d.n ? <span className="ml-1 text-xs font-normal text-ink/70">today</span> : null}
@@ -39,7 +39,7 @@ export function TeacherWeekView({ week, today }: { week: TeacherWeek; today?: nu
                       l.clash ? "border-danger bg-wash-danger" : "border-ink/15 bg-paper",
                     )}
                   >
-                    <span className="block text-xs text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
+                    <span className="block text-xs text-ink/70 font-mono">
                       {l.start}–{l.end}
                     </span>
                     <span className="block font-semibold">{l.class_name}</span>

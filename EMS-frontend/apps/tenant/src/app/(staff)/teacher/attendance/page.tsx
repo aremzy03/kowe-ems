@@ -250,9 +250,8 @@ function MonthHistory({ assignment, term, lastDay }: { assignment: ClassTeacherA
                     return (
                       <TD
                         key={d}
-                        className={`px-1 text-center text-xs ${look?.className ?? "text-ink/30"}`}
+                        className={`px-1 text-center font-mono text-xs ${look?.className ?? "text-ink/30"}`}
                         title={`${prettyDate(d)}: ${cell?.status ?? "not marked"}${cell?.remarks ? ` (${cell.remarks})` : ""}`}
-                        style={{ fontFamily: "var(--font-mono)" }}
                       >
                         {look?.letter ?? "·"}
                       </TD>
@@ -687,7 +686,7 @@ export default function TeacherAttendancePage() {
           <div className="flex gap-2" role="group" aria-label="Register view">
             <Button
               size="sm"
-              variant={view === "day" ? "primary" : "ghost"}
+              variant={view === "day" ? "primary" : "secondary"}
               aria-pressed={view === "day"}
               onClick={() => confirmDiscard(() => setView("day"))}
             >
@@ -695,7 +694,7 @@ export default function TeacherAttendancePage() {
             </Button>
             <Button
               size="sm"
-              variant={view === "month" ? "primary" : "ghost"}
+              variant={view === "month" ? "primary" : "secondary"}
               aria-pressed={view === "month"}
               onClick={() => confirmDiscard(() => setView("month"))}
               disabled={notStarted || !term}

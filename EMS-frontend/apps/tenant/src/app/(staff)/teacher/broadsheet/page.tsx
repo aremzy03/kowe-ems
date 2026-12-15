@@ -285,7 +285,7 @@ export default function TeacherBroadsheetPage() {
                   <TR key={row.student ?? row.admission_number}>
                     <TD className={`${STICKY} min-w-36 font-medium`}>
                       <span className="block whitespace-nowrap">{row.student_name ?? "—"}</span>
-                      <span className="block text-xs font-normal text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
+                      <span className="block text-xs font-normal text-ink/70 font-mono">
                         {row.admission_number}
                       </span>
                     </TD>
@@ -293,19 +293,19 @@ export default function TeacherBroadsheetPage() {
                       <TD
                         key={col.key}
                         className={cn(
+                          "font-mono",
                           "whitespace-nowrap text-right",
                           col.kind === "subject_total" && "font-semibold",
                           (index === 0 || columns[index - 1].subject !== col.subject) && "border-l border-rule",
                         )}
-                        style={{ fontFamily: "var(--font-mono)" }}
                       >
                         {cellValue(row.cells?.[col.key])}
                       </TD>
                     ))}
-                    <TD className="whitespace-nowrap border-l border-rule text-right font-semibold" style={{ fontFamily: "var(--font-mono)" }}>
+                    <TD className="whitespace-nowrap border-l border-rule text-right font-semibold font-mono">
                       {cellValue(row.overall_average)}
                     </TD>
-                    <TD className="whitespace-nowrap text-right font-semibold" style={{ fontFamily: "var(--font-mono)" }}>
+                    <TD className="whitespace-nowrap text-right font-semibold font-mono">
                       {row.class_position ? ordinal(row.class_position) : "—"}
                     </TD>
                   </TR>

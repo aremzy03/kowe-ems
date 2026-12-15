@@ -333,8 +333,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
           }
           onKeyDown={(event) => onKeyDown(event, rowIndex, compIndex)}
           onPaste={(event) => onPaste(event, rowIndex, compIndex)}
-          className="py-1.5 text-sm read-only:bg-ink/5 read-only:text-ink/70 aria-invalid:border-2 aria-invalid:border-danger aria-invalid:bg-wash-danger"
-          style={{ fontFamily: "var(--font-mono)" }}
+          className="py-1.5 text-sm read-only:bg-ink/5 read-only:text-ink/70 aria-invalid:border-2 aria-invalid:border-danger aria-invalid:bg-wash-danger font-mono"
         />
         {problem ? (
           <span id={errorId} className="mt-1 block text-xs text-danger-ink">
@@ -397,7 +396,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                   <legend className="px-1 text-sm font-semibold">
                     {row.student_name}
                     {row.admission_number ? (
-                      <span className="ml-2 text-xs font-normal text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
+                      <span className="ml-2 text-xs font-normal text-ink/70 font-mono">
                         {row.admission_number}
                       </span>
                     ) : null}
@@ -441,8 +440,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                         <span className="block">{row.student_name}</span>
                         {row.admission_number ? (
                           <span
-                            className="block text-xs text-ink/70"
-                            style={{ fontFamily: "var(--font-mono)" }}
+                            className="block text-xs text-ink/70 font-mono"
                           >
                             {row.admission_number}
                           </span>

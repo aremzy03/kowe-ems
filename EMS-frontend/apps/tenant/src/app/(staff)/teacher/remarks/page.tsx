@@ -240,7 +240,7 @@ export default function TeacherRemarksPage() {
                             <div className="flex flex-wrap items-baseline justify-between gap-2">
                               <p className="font-semibold">
                                 {row.student_name}
-                                <span className="ml-2 text-xs font-normal text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
+                                <span className="ml-2 text-xs font-normal text-ink/70 font-mono">
                                   {row.admission_number}
                                 </span>
                               </p>

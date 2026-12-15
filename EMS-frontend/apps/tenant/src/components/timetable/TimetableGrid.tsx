@@ -30,10 +30,10 @@ export function TimetableGrid({
                 key={d.n}
                 scope="col"
                 className={cn(
+                  "font-heading",
                   "border-b-2 border-ink px-2 py-2 text-left font-semibold",
                   today === d.n && "bg-wash-info",
                 )}
-                style={{ fontFamily: "var(--font-heading)" }}
               >
                 {d.name}
                 {today === d.n ? <span className="ml-1 text-xs font-normal text-ink/70">today</span> : null}
@@ -47,7 +47,7 @@ export function TimetableGrid({
               <tr key={p.id} className="bg-paper-tint/70">
                 <th scope="row" className="border-b border-ink/15 px-2 py-1 text-left text-xs font-normal text-ink/70">
                   <span className="font-semibold text-ink/80">{p.label}</span>
-                  <span className="block" style={{ fontFamily: "var(--font-mono)" }}>
+                  <span className="block font-mono">
                     {p.start}–{p.end}
                   </span>
                 </th>
@@ -59,7 +59,7 @@ export function TimetableGrid({
               <tr key={p.id}>
                 <th scope="row" className="border-b border-ink/15 px-2 py-1.5 text-left align-top text-xs font-normal text-ink/70">
                   <span className="font-semibold text-ink/80">{p.label}</span>
-                  <span className="block" style={{ fontFamily: "var(--font-mono)" }}>
+                  <span className="block font-mono">
                     {p.start}–{p.end}
                   </span>
                 </th>

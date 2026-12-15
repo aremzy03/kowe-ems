@@ -60,7 +60,7 @@ export default function TeacherClassPage() {
             });
             return (
               <section key={`${klass.class_level}:${klass.arm}`} aria-label={klass.class_name} className="space-y-3">
-                <h2 className="text-lg font-bold" style={{ fontFamily: "var(--font-heading)" }}>
+                <h2 className="text-lg font-bold font-heading">
                   {klass.class_name}{" "}
                   <span className="text-sm font-normal text-ink/70">
                     · {klass.students.length} {klass.students.length === 1 ? "student" : "students"}
@@ -77,7 +77,7 @@ export default function TeacherClassPage() {
                             <div>
                               <p className="font-medium">{s.name}</p>
                               <p className="text-xs text-ink/70">
-                                <span style={{ fontFamily: "var(--font-mono)" }}>{s.admission_number}</span>
+                                <span className="font-mono">{s.admission_number}</span>
                                 {s.gender ? ` · ${s.gender}` : ""}
                               </p>
                             </div>
@@ -98,8 +98,7 @@ export default function TeacherClassPage() {
                                     {g.phone_number ? (
                                       <a
                                         href={`tel:${g.phone_number.replace(/\s+/g, "")}`}
-                                        className="font-medium underline underline-offset-2"
-                                        style={{ fontFamily: "var(--font-mono)" }}
+                                        className="font-medium underline underline-offset-2 font-mono"
                                         aria-label={`Call ${g.name} on ${g.phone_number}`}
                                       >
                                         {g.phone_number}
