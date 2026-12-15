@@ -7,6 +7,7 @@
  * - no `school` group: operators work on the public schema (D4);
  * - every identified user is internal (D11);
  * - no fee or download helpers.
+ * - the person still gets `email`, same as the school app (D5).
  *
  * PostHog starts in `src/instrumentation-client.ts`, only when
  * NEXT_PUBLIC_POSTHOG_KEY is set. Everything here is a no-op otherwise.
@@ -129,6 +130,7 @@ export function identifyFromMe(me: MeResponse): void {
     // Operators only: always internal, never a school group (D4, D11).
     posthog.identify(me.id, {
       first_name: me.first_name || undefined,
+      email: me.email?.trim() || undefined,
       is_platform_admin: true,
       is_internal: true,
     });

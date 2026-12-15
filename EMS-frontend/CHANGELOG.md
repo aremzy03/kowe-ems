@@ -1,5 +1,11 @@
 # EMS-frontend changelog
 
+## Feedback loop: account email and rage clicks (2026-12-15)
+
+- Identified persons in the tenant and platform apps now include `email` (the account email) alongside `first_name` and the internal flags. `identifyFromMe` already runs on login, session restore and profile update, so a returning user gets it on the next visit. Opt-out still drops the identify.
+- `$rageclick` is turned on explicitly (`rageclick: true`, with autocapture left on) in the tenant, platform and marketing apps.
+- The "Help improve Kowe" copy says the account email is included and student details stay hidden.
+
 Status snapshot as of **2026-11-06** (evening: staff directory, guardians/linking codes, payment ledger, `/me` shell, academics U/D, assessment scheme, notifications, platform 2FA). This is the current state of the Next.js monorepo, not a release history. The school UI is wired through the Phase 5 publish gate and the same-day API gap-closure endpoints.
 
 Apps: `apps/tenant` (`http://{slug}.localhost:3000`) and `apps/platform` (`http://platform.localhost:3001`). API host is `http://localhost:8000`. School calls send `X-Tenant-Slug`. The platform app omits it. Contract: `docs/API_MAPPING.md`, `docs/INTEGRATION.md`.

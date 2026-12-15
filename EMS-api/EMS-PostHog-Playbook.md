@@ -59,7 +59,7 @@
 
 **D5 — Identity.**
 - `distinct_id` = `User.id` (UUID string). Never email or phone.
-- Person properties: `first_name` only, `is_platform_admin`, `is_internal` (D11). **No email, no phone, no last name.**
+- Person properties: `first_name`, `email` (the signed-in account's email, so someone who got stuck can be reached), `is_platform_admin`, `is_internal` (D11). **No phone, no last name.** `email` is set on every `posthog.identify` in the tenant and platform apps, including session restore (`applyMe` → `identifyFromMe`). An opted-out browser does not send it: posthog-js drops the capture when capturing is off. The API has no person `identify` or `set` (only `group_identify` for the school). This does not allow a child's or another guardian's email on an event (D8). Amended 2026-12-15 for the feedback loop.
 - `role` is **not** a person property (a user can be a parent at one school and a teacher at another). It is a **super property** registered per session (`posthog.register({ role })`) and passed on server events.
 - `posthog.reset()` on logout.
 
@@ -295,7 +295,8 @@ posthog-js in apps/tenant (D2, D3, D4, D5, D7, D8, D10).
    - isEnabled(), identifyFromMe(me: MeResponse), resetAnalytics(),
      track(event, props?), captureError(err, props?).
    - identifyFromMe: posthog.identify(me.id, { first_name,
-     is_internal }) (no email, no last name; D5); register({ role });
+     is_internal }) (no last name; D5). Amended 2026-12-15: also `email`
+     (see D5). register({ role });
      when me.tenant_slug exists: posthog.group('school', me.tenant_slug,
      { name: me.school_name }). is_internal = role === 'platform_admin'
      || tenant_slug === 'testacademy' (D11). Skip when me.id is missing.
@@ -329,13 +330,13 @@ typecheck pass, and `npm run build -w @ems/tenant` succeeds with the key
 empty AND with a dummy key.
 ```
 
-**Verify:** run the tenant app with a real key in `.env.local`. In the browser network tab, requests go to `testacademy.localhost:3000/ingest/...`, not to `posthog.com`. Log in as admin: the person in PostHog has the user UUID as distinct id, `first_name` only, and the `school` group `testacademy`. Open a session replay: every bit of text shows as `***`, and `/2fa/setup` and `/teacher/marks` are blank blocks. Visit `/parents/signup?codes=ABC123` and check that the pageview URL has no `codes`. Log out: the next event is anonymous. Throw from a test button (remove afterwards): it appears in Error tracking, minified (source maps come in Prompt 6).
+**Verify:** run the tenant app with a real key in `.env.local`. In the browser network tab, requests go to `testacademy.localhost:3000/ingest/...`, not to `posthog.com`. Log in as admin: the person in PostHog has the user UUID as distinct id, `first_name` and `email`, and the `school` group `testacademy`. Open a session replay: every bit of text shows as `***`, and `/2fa/setup` and `/teacher/marks` are blank blocks. Visit `/parents/signup?codes=ABC123` and check that the pageview URL has no `codes`. Log out: the next event is anonymous. Throw from a test button (remove afterwards): it appears in Error tracking, minified (source maps come in Prompt 6).
 
 **Built as (2026-12-10):** as specified, plus:
 - **SDK:** `posthog-js@1.458.5` (exact), `defaults: '2026-08-30'` (newest in this version). The option is `tracing_headers` (the `__add_tracing_headers` name is deprecated), set to the API hostname from `NEXT_PUBLIC_TENANT_API_URL`.
 - **Extra replay settings:** `maskAttributeFn` (D10), `recordHeaders` / `recordBody` / `captureJsonLd` false, and `maskCapturedNetworkRequestFn` scrubbing request URLs.
 - **`src/lib/analytics.ts`:** exports `POSTHOG_KEY`, `isAnalyticsEnabled`, `apiHostname`, `scrubUrl`, `scrubEvent`, `maskReplayAttribute`, `identifyFromMe`, `resetAnalytics`, `track` and `captureError`.
-  - `identifyFromMe` sets `first_name`, `is_platform_admin` and `is_internal` on the person, registers `role`, and calls `posthog.group('school', slug, { name })`.
+  - `identifyFromMe` sets `first_name`, `email`, `is_platform_admin` and `is_internal` on the person, registers `role`, and calls `posthog.group('school', slug, { name })`. (`email` added 2026-12-15; see D5.)
   - It runs on every `applyMe` (login, reload, profile save). `resetAnalytics` runs in `clearSession`.
 - **Replay blocks:** a `NoReplay` wrapper (`components/analytics/no-replay.tsx`, `ph-no-capture contents`, so it adds no layout) is applied through a one-line segment `layout.tsx` in each blocked route. That avoids editing pages with several return paths.
   - Blocked routes: `2fa/setup`, `teacher/marks`, `teacher/remarks`, `teacher/broadsheet`, `admin/results`, `admin/transcripts`, `parent/results`, `admin/students/import`, `admin/staff/import`.
@@ -498,7 +499,7 @@ saw). Skip 4xx.
 
 **Built as:**
 
-- **Platform app** (no shared package exists, so these are copies of the tenant files, each saying so in its header): `src/instrumentation-client.ts`, `src/lib/analytics.ts`, `components/analytics/no-replay.tsx` and `route-error.tsx`, `app/global-error.tsx`, `app/error.tsx` (full screen, for login/2fa/password) and `app/(app)/error.tsx`. `identifyFromMe` sets `is_platform_admin` and `is_internal` true and sends no group. `lib/auth/auth-provider.tsx` calls it in `applyMe` and `resetAnalytics()` in `clearSession`. `/2fa/enroll` and `/2fa/setup` get a `NoReplay` layout. `next.config.ts` has the same `/ingest` rewrites and `skipTrailingSlashRedirect`. `posthog-js` 1.458.5 is pinned, and `.env.local.example` has the three `NEXT_PUBLIC_*` vars.
+- **Platform app** (no shared package exists, so these are copies of the tenant files, each saying so in its header): `src/instrumentation-client.ts`, `src/lib/analytics.ts`, `components/analytics/no-replay.tsx` and `route-error.tsx`, `app/global-error.tsx`, `app/error.tsx` (full screen, for login/2fa/password) and `app/(app)/error.tsx`. `identifyFromMe` sets `email`, `is_platform_admin` and `is_internal` true and sends no group. `lib/auth/auth-provider.tsx` calls it in `applyMe` and `resetAnalytics()` in `clearSession`. `/2fa/enroll` and `/2fa/setup` get a `NoReplay` layout. `next.config.ts` has the same `/ingest` rewrites and `skipTrailingSlashRedirect`. `posthog-js` 1.458.5 is pinned, and `.env.local.example` has the three `NEXT_PUBLIC_*` vars.
 - **Source maps:** `@posthog/nextjs-config` 1.14.0 in both apps. `next.config.ts` wraps with `withPostHogConfig` only when `POSTHOG_PERSONAL_API_KEY` and `POSTHOG_PROJECT_ID` are both set; otherwise it exports the plain config. Release names are `kowe-tenant` / `kowe-platform`, the version is `NEXT_PUBLIC_KOWE_RELEASE`, the host is `https://eu.posthog.com`. `deleteAfterUpload: true` removes every `.map` (and the `sourceMappingURL` comment) after the upload, and also when the upload fails. `failOnError: false`, so a bad key or a PostHog outage logs a warning instead of failing the deploy. Checked locally: a build with a fake key finishes, leaves 0 `.map` files and 0 `sourceMappingURL` references under `.next`.
 - **Deviation, OIDC:** not used. hog's OIDC login reads the job's token from the Actions runner, which a `docker build` step can't see, so the build uses the personal API key (scope `error_tracking:write` only) as a BuildKit secret.
 - **Dockerfiles:** optional args `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_KOWE_ENVIRONMENT`, `NEXT_PUBLIC_KOWE_RELEASE`, `POSTHOG_PROJECT_ID`, all default empty and not in the `test -n` list. The build step is `RUN --mount=type=secret,id=posthog_personal_api_key,required=false`, reading the key into that one command's environment only. The hog CLI arrives through npm optional dependencies (`@posthog/hog-linux-x64`), so `npm ci` in the image has it.
@@ -679,7 +680,7 @@ wording is a starting point for the privacy policy.
 
 - [ ] Local dev with no PostHog values: no requests to `/ingest` and no PostHog calls from the API.
 - [ ] Browser calls go to `/ingest` on the school host; no requests to `*.posthog.com` from the page.
-- [ ] Logged-in staff and parent: distinct id is the user UUID; person has no email; `school` group set; `role` on events.
+- [ ] Logged-in staff and parent: distinct id is the user UUID; person has `first_name`, `email`, and the internal flags; `school` group set; `role` on events. A reload of a returning session sets `email` too.
 - [ ] Logout → next events anonymous.
 - [ ] Replay: all text masked; D10 pages are blank blocks; the 2FA QR code never appears.
 - [ ] No `token`, `code`, `codes` or verification codes in any captured URL (search Activity for `codes=`).

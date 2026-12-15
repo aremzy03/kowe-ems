@@ -26,6 +26,13 @@ if (POSTHOG_KEY) {
     defaults: "2026-08-30",
     person_profiles: "identified_only",
     capture_exceptions: true,
+    // Same as the school app: posthog-js 1.458.5 emits `$rageclick` only
+    // while autocapture is on. `rageclick: true` is the boolean form of
+    // that option (3 clicks within 1s and 30px). The "2026-08-30"
+    // default is already an enabled RageclickConfig; this keeps it on
+    // explicitly. `.ph-no-capture` and `.ph-no-rageclick` stay ignored.
+    autocapture: true,
+    rageclick: true,
     // No surveys in Kowe: don't download the 50 KB surveys bundle.
     disable_surveys: true,
     // Autocapture sends no element text or attributes: a click on a row

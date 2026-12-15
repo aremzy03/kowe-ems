@@ -38,8 +38,8 @@ export function AnalyticsPreferenceCard() {
       <CardBody className="space-y-3">
         <div className="flex items-start justify-between gap-4">
           <p id="analytics-pref-desc" className="text-sm text-ink/80">
-            Kowe records how the app is used, with all personal details hidden, to fix problems and improve it.
-            Turning this off applies to this browser.
+            Kowe records how the app is used, including your email so we can follow up on a problem.
+            Student details stay hidden. Turning this off applies to this browser.
           </p>
           <button
             type="button"

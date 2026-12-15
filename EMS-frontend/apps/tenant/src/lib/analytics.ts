@@ -5,8 +5,10 @@
  * NEXT_PUBLIC_POSTHOG_KEY is set. Everything here is a no-op otherwise, and
  * nothing here throws. Rules (EMS-api/EMS-PostHog-Playbook.md):
  *
- * - distinct id is the user's UUID; the person gets first_name and flags
- *   only, never email, phone or last name (D5).
+ * - distinct id is the user's UUID. The person gets first_name, email,
+ *   and the internal flags. Never phone or last name (D5). An opted-out
+ *   browser sends none of it: posthog-js drops the identify when
+ *   capturing is off.
  * - role is per school, so it is a super property, not a person property.
  * - no child data in events (D8); URLs are scrubbed before sending (D10).
  */
@@ -133,6 +135,9 @@ export function identifyFromMe(me: MeResponse): void {
       isPlatformAdmin || (me.tenant_slug ? INTERNAL_SCHOOL_SLUGS.has(me.tenant_slug) : false);
     posthog.identify(me.id, {
       first_name: me.first_name || undefined,
+      // Account email only, so a stuck person can be reached. Kept off
+      // the event stream for children and guardians (D8).
+      email: me.email?.trim() || undefined,
       is_platform_admin: isPlatformAdmin,
       is_internal: isInternal,
     });
