@@ -158,7 +158,7 @@ export default function TwoFaSetupPage() {
               style={{ fontFamily: "var(--font-mono)" }}
             />
           </div>
-          {error ? <p className="text-sm font-medium text-danger">{error}</p> : null}
+          {error ? <p className="text-sm font-medium text-danger-ink">{error}</p> : null}
           <Button type="submit" className="w-full" size="lg" disabled={busy || !secret}>
             {busy ? "Confirming…" : "Confirm setup"}
           </Button>

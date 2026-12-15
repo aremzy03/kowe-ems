@@ -110,7 +110,7 @@ export function CreateTenantModal({ open, rootDomain, onClose, onCreated }: Prop
             placeholder="Greenfield College"
             autoComplete="off"
           />
-          {errors.school_name ? <p className="text-danger">{errors.school_name}</p> : null}
+          {errors.school_name ? <p className="text-danger-ink">{errors.school_name}</p> : null}
         </div>
 
         <div className="space-y-1.5">
@@ -137,7 +137,7 @@ export function CreateTenantModal({ open, rootDomain, onClose, onCreated }: Prop
             </span>
           </div>
           {errors.slug ? (
-            <p className="text-danger">{errors.slug}</p>
+            <p className="text-danger-ink">{errors.slug}</p>
           ) : (
             <p className="text-xs text-ink/65">
               Lowercase letters, digits and hyphens. This can&apos;t be changed later.
@@ -156,7 +156,7 @@ export function CreateTenantModal({ open, rootDomain, onClose, onCreated }: Prop
             autoComplete="off"
           />
           {errors.admin_email ? (
-            <p className="text-danger">{errors.admin_email}</p>
+            <p className="text-danger-ink">{errors.admin_email}</p>
           ) : (
             <p className="text-xs text-ink/65">
               They get an email invite to set their own password and finish setting up the
@@ -168,7 +168,7 @@ export function CreateTenantModal({ open, rootDomain, onClose, onCreated }: Prop
         {create.isPending ? (
           <p className="text-ink/70">Setting up the school&apos;s database. This takes a few seconds…</p>
         ) : null}
-        {formError ? <p className="font-medium text-danger">{formError}</p> : null}
+        {formError ? <p className="font-medium text-danger-ink">{formError}</p> : null}
       </form>
     </Modal>
   );

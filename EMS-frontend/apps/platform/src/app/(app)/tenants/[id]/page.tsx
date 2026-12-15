@@ -178,7 +178,7 @@ function TenantDetail() {
   if (error || !tenant) {
     return (
       <div className="space-y-3">
-        <p className="text-sm text-danger">{errorText(error, "School not found.")}</p>
+        <p className="text-sm text-danger-ink">{errorText(error, "School not found.")}</p>
         <Link href="/tenants" className="text-sm font-semibold underline">
           Back to tenants
         </Link>
@@ -387,7 +387,7 @@ function TenantDetail() {
             <p className="text-xs text-ink/65">
               Resending to the same email replaces the earlier invite.
             </p>
-            {inviteError ? <p className="text-sm text-danger">{inviteError}</p> : null}
+            {inviteError ? <p className="text-sm text-danger-ink">{inviteError}</p> : null}
           </form>
         </Section>
 
@@ -461,7 +461,7 @@ function TenantDetail() {
             Shown on report cards, invites and emails. The web address ({tenant.primary_domain})
             stays the same.
           </p>
-          {dialogError ? <p className="font-medium text-danger">{dialogError}</p> : null}
+          {dialogError ? <p className="font-medium text-danger-ink">{dialogError}</p> : null}
         </form>
       </Modal>
 
@@ -504,7 +504,7 @@ function TenantDetail() {
               again, and new Paystack payments are applied.
             </p>
           )}
-          {dialogError ? <p className="font-medium text-danger">{dialogError}</p> : null}
+          {dialogError ? <p className="font-medium text-danger-ink">{dialogError}</p> : null}
         </div>
       </Modal>
 

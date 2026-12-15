@@ -21,6 +21,8 @@
   --color-wash-info: color-mix(in srgb, var(--color-accent-1) 14%, var(--color-paper-card));
   --color-warning: #f5a623;
   --color-danger: #e14b4b;
+  /* Error text: --color-danger darkened to clear 4.5:1 on paper and paper-card. */
+  --color-danger-ink: #8b2424;
   --color-rule: #d8d2c5;
 
   --shadow-nb-sm: 2px 2px 0 0 var(--color-ink);

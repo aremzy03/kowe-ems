@@ -77,7 +77,7 @@ function TenantsList() {
 
       {isLoading ? <p className="text-sm text-ink/70">Loading schools…</p> : null}
       {error ? (
-        <p className="text-sm text-danger">
+        <p className="text-sm text-danger-ink">
           {error instanceof Error ? error.message : "Failed to load"}
         </p>
       ) : null}

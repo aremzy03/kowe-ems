@@ -63,7 +63,7 @@ function StepUpFields({
           spellCheck={false}
           style={{ fontFamily: "var(--font-mono)" }}
         />
-        {errors.confirm_slug ? <p className="text-danger">{errors.confirm_slug}</p> : null}
+        {errors.confirm_slug ? <p className="text-danger-ink">{errors.confirm_slug}</p> : null}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`${idPrefix}-password`}>Your password</Label>
@@ -74,7 +74,7 @@ function StepUpFields({
           value={value.password}
           onChange={(e) => onChange({ ...value, password: e.target.value })}
         />
-        {errors.password ? <p className="text-danger">{errors.password}</p> : null}
+        {errors.password ? <p className="text-danger-ink">{errors.password}</p> : null}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`${idPrefix}-totp`}>Authenticator code</Label>
@@ -87,7 +87,7 @@ function StepUpFields({
           onChange={(e) => onChange({ ...value, totp_code: e.target.value })}
           style={{ fontFamily: "var(--font-mono)" }}
         />
-        {errors.totp_code ? <p className="text-danger">{errors.totp_code}</p> : null}
+        {errors.totp_code ? <p className="text-danger-ink">{errors.totp_code}</p> : null}
       </div>
     </div>
   );
@@ -169,7 +169,7 @@ export function DangerZone({ tenant, onAddressChanged, onDeleted }: Props) {
     <>
       <Card className="mt-4 border-danger">
         <CardBody className="space-y-4">
-          <h2 className="text-lg font-bold text-danger" style={{ fontFamily: "var(--font-heading)" }}>
+          <h2 className="text-lg font-bold text-danger-ink" style={{ fontFamily: "var(--font-heading)" }}>
             Danger zone
           </h2>
 
@@ -255,7 +255,7 @@ export function DangerZone({ tenant, onAddressChanged, onDeleted }: Props) {
                 .{rootDomain}
               </span>
             </div>
-            {addressErrors.new_slug ? <p className="text-danger">{addressErrors.new_slug}</p> : null}
+            {addressErrors.new_slug ? <p className="text-danger-ink">{addressErrors.new_slug}</p> : null}
           </div>
           <label className="flex items-start gap-2">
             <input
@@ -285,7 +285,7 @@ export function DangerZone({ tenant, onAddressChanged, onDeleted }: Props) {
             errors={addressErrors}
             onChange={setAddressStepUp}
           />
-          {addressFormError ? <p className="font-medium text-danger">{addressFormError}</p> : null}
+          {addressFormError ? <p className="font-medium text-danger-ink">{addressFormError}</p> : null}
         </form>
       </Modal>
 
@@ -334,7 +334,7 @@ export function DangerZone({ tenant, onAddressChanged, onDeleted }: Props) {
             errors={deleteErrors}
             onChange={setDeleteStepUp}
           />
-          {deleteFormError ? <p className="font-medium text-danger">{deleteFormError}</p> : null}
+          {deleteFormError ? <p className="font-medium text-danger-ink">{deleteFormError}</p> : null}
         </form>
       </Modal>
     </>

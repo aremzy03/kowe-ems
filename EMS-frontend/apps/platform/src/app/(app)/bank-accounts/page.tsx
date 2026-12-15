@@ -211,7 +211,7 @@ function BankAccountsInner() {
       </div>
 
       {isLoading ? <p className="text-sm text-ink/70">Loading bank accounts…</p> : null}
-      {error ? <p className="text-sm text-danger">{errorText(error, "Failed to load")}</p> : null}
+      {error ? <p className="text-sm text-danger-ink">{errorText(error, "Failed to load")}</p> : null}
 
       {data && accounts.length === 0 ? (
         <EmptyState
@@ -365,7 +365,7 @@ function BankAccountsInner() {
                 bursars are emailed.
               </p>
             )}
-            {actionError ? <p className="font-medium text-danger">{actionError}</p> : null}
+            {actionError ? <p className="font-medium text-danger-ink">{actionError}</p> : null}
           </div>
         ) : null}
       </Modal>
@@ -409,7 +409,7 @@ function BankAccountsInner() {
                 {rejecting.replaces ? " Fees keep settling to the current account." : ""}
               </p>
             </div>
-            {actionError ? <p className="font-medium text-danger">{actionError}</p> : null}
+            {actionError ? <p className="font-medium text-danger-ink">{actionError}</p> : null}
           </div>
         ) : null}
       </Modal>
@@ -444,7 +444,7 @@ function BankAccountsInner() {
               {releasing.account_number || ""} until you approve the new one. The school&apos;s
               admins are emailed.
             </p>
-            {actionError ? <p className="font-medium text-danger">{actionError}</p> : null}
+            {actionError ? <p className="font-medium text-danger-ink">{actionError}</p> : null}
           </div>
         ) : null}
       </Modal>
