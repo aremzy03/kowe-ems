@@ -20,6 +20,7 @@ from rest_framework_simplejwt.views import (
 
 from accounts.cookies import clear_refresh_cookie, set_refresh_cookie
 from accounts.passwords import revoke_refresh_tokens, send_password_reset_email
+from accounts.session import attach_refresh_cookie, signup_session
 from accounts.serializers import (
     CookieTokenRefreshSerializer,
     EMSTokenObtainPairSerializer,
@@ -509,3 +510,44 @@ class PasswordChangeView(APIView):
         )
         clear_refresh_cookie(response)
         return response
+
+
+class SignupHandoffView(APIView):
+    """
+    POST /api/auth/handoff/ {ticket}, with ``X-Tenant-Slug``.
+
+    Self-serve signup's last step (EMS-Self-Serve-Signup-Playbook.md, D9):
+    kowe.app/start sends the new owner to ``{slug}.kowe.app/welcome?ticket=``
+    and this spends the one-time ticket for a login-shaped session. Admins
+    still get the 2FA hand-off, never an access token. Any failure is one
+    400 telling the page to send the owner to sign in.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [AuthEndpointThrottle]
+
+    def post(self, request, *args, **kwargs):
+        from config import analytics
+        from platform_admin.signup import HandoffError, redeem_handoff_ticket
+
+        tenant = getattr(request, 'tenant', None)
+        if connection.schema_name == get_public_schema_name():
+            tenant = None
+        ticket = request.data.get('ticket') if hasattr(request.data, 'get') else None
+        try:
+            signup = redeem_handoff_ticket(ticket, tenant)
+        except HandoffError as exc:
+            body = {'detail': 'This link has expired. Sign in to continue.'}
+            if exc.email:
+                body['email'] = exc.email
+            return Response(body, status=status.HTTP_400_BAD_REQUEST)
+
+        session, refresh = signup_session(request, signup.user)
+        if session is None:
+            return Response(
+                {'detail': 'This link has expired. Sign in to continue.', 'email': signup.email},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        analytics.capture_actor_on_commit('signup_handoff_completed', actor=signup.user)
+        return attach_refresh_cookie(Response(session, status=status.HTTP_200_OK), refresh)

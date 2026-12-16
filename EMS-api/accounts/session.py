@@ -10,6 +10,12 @@ verification, exactly as after a password login.
 Only call this after the request itself checked a password: a new account's
 chosen password or an existing account's current one. An emailed link
 alone is not enough to sign someone in.
+
+The one exception is the self-serve signup hand-off (``/api/auth/handoff/``,
+EMS-Self-Serve-Signup-Playbook.md D9). Its ticket is never emailed: it is
+minted only for the browser that checked the owner's password at
+``/api/signup/create/`` minutes earlier, is stored hashed, lasts two
+minutes, works once and only on its own school.
 """
 
 from django.middleware.csrf import get_token

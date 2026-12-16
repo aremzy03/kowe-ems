@@ -402,7 +402,9 @@ class CreateTests(_CreateBase):
         self.assertIn('Bright Stars Academy', notice[0].subject)
         self.assertIn('+2348031234567', notice[0].body)
 
-        self.assertEqual(self._status().data, {'status': 'ready', 'slug': 'bright-stars'})
+        ready = self._status().data
+        self.assertEqual((ready['status'], ready['slug']), ('ready', 'bright-stars'))
+        self.assertIn('/welcome?ticket=', ready['welcome_url'])
 
     def test_existing_account_needs_its_current_password(self):
         User.objects.create_user(email='ada@school.example', password='Old-pass-2025!')
@@ -545,3 +547,103 @@ class ProvisioningFailureTests(_CreateBase):
 
     def test_status_with_a_bad_token_is_404(self):
         self.assertEqual(self._status(token='junk').status_code, status.HTTP_404_NOT_FOUND)
+
+
+# --- Prompt 4: hand-off ticket and /api/auth/handoff/ ---------------------------
+
+HANDOFF = '/api/auth/handoff/'
+
+
+class HandoffTests(_CreateBase):
+    def setUp(self):
+        super().setUp()
+        with self._into_test_school():
+            self._create()
+        self.assertEqual(self._row().status, 'ready')
+
+    def _ticket(self):
+        from urllib.parse import parse_qs, urlparse
+
+        body = self._status().data
+        self.assertTrue(body['school_url'].startswith('http'))
+        url = urlparse(body['welcome_url'])
+        self.assertEqual(f'{url.scheme}://{url.netloc}', body['school_url'])
+        self.assertEqual(url.path, '/welcome')
+        return parse_qs(url.query)['ticket'][0]
+
+    def _handoff(self, ticket, slug=True):
+        from platform_admin.testing import set_tenant_slug
+
+        client = APIClient()
+        if slug:
+            set_tenant_slug(client, self.tenant)
+        response = client.post(HANDOFF, {'ticket': ticket}, format='json')
+        connection.set_schema_to_public()
+        return response
+
+    def test_ticket_signs_the_owner_in_once(self):
+        from django.conf import settings
+
+        ticket = self._ticket()
+        row = self._row()
+        self.assertNotIn(ticket, row.handoff_hash)
+        response = self._handoff(ticket)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertFalse(response.data['requires_2fa'])
+        self.assertEqual(response.data['role'], 'admin')
+        self.assertIn('access', response.data)
+        self.assertIn(settings.AUTH_REFRESH_COOKIE_NAME, response.cookies)
+        self.assertIsNotNone(self._row().handoff_used_at)
+
+        again = self._handoff(ticket)
+        self.assertEqual(again.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(again.data['email'], 'ada@school.example')
+        # Once used, status stops minting tickets and points at the school.
+        after = self._status().data
+        self.assertNotIn('welcome_url', after)
+        self.assertIn('school_url', after)
+
+    def test_admin_with_required_2fa_gets_the_2fa_handoff_not_a_token(self):
+        self.enterContext(override_settings(REQUIRE_ADMIN_2FA=True))
+        response = self._handoff(self._ticket())
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertTrue(response.data['requires_2fa'])
+        self.assertTrue(response.data['enrollment_required'])
+        self.assertIn('pre_auth_token', response.data)
+        self.assertNotIn('access', response.data)
+
+    def test_expired_ticket_is_refused(self):
+        ticket = self._ticket()
+        SchoolSignup.objects.filter(pk=self.signup_id).update(
+            handoff_expires_at=timezone.now() - timedelta(seconds=1),
+        )
+        response = self._handoff(ticket)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('Sign in', response.data['detail'])
+
+    def test_a_new_status_call_replaces_the_ticket(self):
+        first = self._ticket()
+        second = self._ticket()
+        self.assertEqual(self._handoff(first).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self._handoff(second).status_code, status.HTTP_200_OK)
+
+    def test_unknown_ticket_and_missing_school_are_refused(self):
+        unknown = self._handoff('not-a-ticket')
+        self.assertEqual(unknown.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertNotIn('email', unknown.data)
+        no_school = self._handoff(self._ticket(), slug=False)
+        self.assertEqual(no_school.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIsNone(self._row().handoff_used_at)
+
+    def test_ticket_only_works_on_its_own_school(self):
+        from platform_admin.models import Tenant
+        from platform_admin.signup import HandoffError, mint_handoff_ticket, redeem_handoff_ticket
+
+        with mock.patch.object(Tenant, 'auto_create_schema', False):
+            other = Tenant.objects.create(schema_name='other_school', school_name='Other')
+        ticket = mint_handoff_ticket(self._row())
+        with self.assertRaises(HandoffError) as caught:
+            redeem_handoff_ticket(ticket, other)
+        self.assertEqual(caught.exception.email, 'ada@school.example')
+        self.assertIsNone(self._row().handoff_used_at)
+        self.assertEqual(redeem_handoff_ticket(ticket, self.tenant).pk, self._row().pk)

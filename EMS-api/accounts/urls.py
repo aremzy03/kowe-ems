@@ -10,6 +10,7 @@ from accounts.views import (
     PasswordChangeView,
     PasswordResetConfirmView,
     PasswordResetRequestView,
+    SignupHandoffView,
     TwoFactorEnrollConfirmView,
     TwoFactorEnrollView,
     TwoFactorReenrollConfirmView,
@@ -25,6 +26,7 @@ urlpatterns = [
     path('refresh/', CookieTokenRefreshView.as_view(), name='auth-refresh'),
     path('logout/', CookieTokenLogoutView.as_view(), name='auth-logout'),
     path('verify/', CookieTokenVerifyView.as_view(), name='auth-verify'),
+    path('handoff/', SignupHandoffView.as_view(), name='auth-handoff'),
     path(
         'password/reset/',
         PasswordResetRequestView.as_view(),

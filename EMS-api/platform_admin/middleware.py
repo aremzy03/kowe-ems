@@ -54,6 +54,8 @@ _HEADER_ONLY_PATH_PREFIXES = (
     '/api/auth/password/reset/',
     '/api/memberships/parents/signup/',
     '/api/memberships/invites/accept/',
+    # Self-serve signup hand-off: the ticket names its school; so must the header.
+    '/api/auth/handoff/',
 )
 
 _MISSING_DETAIL = 'Tenant identification required'

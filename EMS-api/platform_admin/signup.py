@@ -586,9 +586,13 @@ def _notify_platform(signup) -> None:
 
 def signup_status(token):
     """
-    ``{status, slug, error?}`` for the holder of ``token``, or None if the
-    token is bad. A ``provisioning`` row past ``STALE_PROVISIONING`` is
-    failed here so the owner can retry.
+    ``{status, slug, error?, school_url?, welcome_url?}`` for the holder of
+    ``token``, or None if the token is bad. A ``provisioning`` row past
+    ``STALE_PROVISIONING`` is failed here so the owner can retry.
+
+    Once ``ready``: ``school_url`` always, and ``welcome_url`` (carrying a
+    fresh one-time ticket, D9) until a ticket has been used. After that the
+    owner signs in at ``school_url``.
     """
     signup = signup_from_token(token)
     if signup is None:
@@ -601,6 +605,16 @@ def signup_status(token):
     body = {'status': signup.status, 'slug': signup.slug}
     if signup.status == SchoolSignup.Status.FAILED:
         body['error'] = "We couldn't finish creating your school. Try again."
+    if signup.status == SchoolSignup.Status.READY and signup.tenant is not None:
+        from urllib.parse import urlencode
+
+        from platform_admin.tenancy import frontend_origin_for_tenant
+
+        origin = frontend_origin_for_tenant(signup.tenant)
+        body['school_url'] = origin
+        if signup.handoff_used_at is None:
+            ticket = mint_handoff_ticket(signup)
+            body['welcome_url'] = f'{origin}/welcome?{urlencode({"ticket": ticket})}'
     return body
 
 
@@ -622,4 +636,62 @@ def retry_signup(token):
             raise ValidationError({'slug': TAKEN})
         _hold_slug(signup, signup.slug, [])
         _queue_provisioning(signup)
+    return signup
+
+
+# --- hand-off to {slug}.kowe.app/welcome (Prompt 4, D9) -------------------------
+
+HANDOFF_TTL = timedelta(minutes=2)
+
+
+class HandoffError(Exception):
+    """A ticket that can't sign anyone in. ``email`` is set when it matched a signup."""
+
+    def __init__(self, email=''):
+        super().__init__('Hand-off ticket refused.')
+        self.email = email
+
+
+def _handoff_hash(raw: str) -> str:
+    return hashlib.sha256(raw.encode('utf-8')).hexdigest()
+
+
+def mint_handoff_ticket(signup) -> str:
+    """
+    A fresh one-time ticket for a ``ready`` signup (replaces any earlier one).
+    Only its SHA-256 is stored; it lasts two minutes and works once.
+    """
+    raw = secrets.token_urlsafe(32)
+    signup.handoff_hash = _handoff_hash(raw)
+    signup.handoff_expires_at = timezone.now() + HANDOFF_TTL
+    signup.save(update_fields=['handoff_hash', 'handoff_expires_at', 'updated_at'])
+    return raw
+
+
+def redeem_handoff_ticket(raw, tenant):
+    """
+    Spend a ticket on ``tenant``'s site. Returns the signup (owner in
+    ``signup.user``) or raises ``HandoffError``.
+    """
+    if not isinstance(raw, str) or not raw or tenant is None:
+        raise HandoffError()
+    with transaction.atomic():
+        signup = (
+            SchoolSignup.objects.select_for_update()
+            .select_related('user')
+            .filter(handoff_hash=_handoff_hash(raw), status=SchoolSignup.Status.READY)
+            .first()
+        )
+        if signup is None:
+            raise HandoffError()
+        if (
+            signup.handoff_used_at is not None
+            or signup.handoff_expires_at is None
+            or timezone.now() >= signup.handoff_expires_at
+            or signup.tenant_id != tenant.pk
+            or signup.user is None
+        ):
+            raise HandoffError(signup.email)
+        signup.handoff_used_at = timezone.now()
+        signup.save(update_fields=['handoff_used_at', 'updated_at'])
     return signup
