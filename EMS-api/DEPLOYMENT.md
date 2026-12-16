@@ -193,6 +193,7 @@ leave it empty in production.
 | `SIGNUP_CODE_TTL_MINUTES`, `SIGNUP_CODE_MAX_ATTEMPTS`, `SIGNUP_RESEND_COOLDOWN_SECONDS`, `SIGNUP_TOKEN_MAX_AGE_SECONDS` | defaults `15`, `5`, `60`, `3600` |
 | `SIGNUP_CHECK_THROTTLE_RATE`, `SIGNUP_CREATE_THROTTLE_RATE` | defaults `60/min`, `5/day` per IP |
 | `SCHOOL_LOOKUP_THROTTLE_RATE` | default `60/min` per IP: the public `/api/schools/lookup/` that kowe.app/login uses to find a school by its address |
+| `SCHOOL_SEARCH_THROTTLE_RATE` | default `40/min` per IP: the public `/api/schools/search/` behind kowe.app/login's as-you-type school name search (about one request per word typed) |
 
 Schools are built by the `default`-queue `worker`, so it must be running; the
 `purge-stale-signups` beat task clears abandoned sign-ups after 24 hours.

@@ -354,6 +354,8 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
             id={optionId(i)}
             role="option"
             aria-selected={i === active}
+            // Name and address read as separate phrases, not "Test AcademyLagos".
+            aria-label={[school.school_name, school.state, hostOf(school)].filter(Boolean).join(", ")}
             // Keep focus in the field, so the list doesn't close before the tap lands.
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => pick(i)}

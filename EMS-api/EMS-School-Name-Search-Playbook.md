@@ -280,11 +280,13 @@ tsc.
 
 ## End-of-phase checklist
 
-- [ ] `GET /api/schools/search/?q=` returns at most 3 active, listed schools, with every query word matched, in the right order. Always 200 with `no-store`, throttled at 40/min per IP.
-- [ ] `Tenant.state`, `listed_by_name` and `search_name` exist; self-serve schools get their state at creation.
-- [ ] School admins can set the state and opt out on `/admin/school`; the platform can set the state.
-- [ ] Opting out hides a school from name search only; its address still works.
-- [ ] `/login` suggests schools as you type: keyboard and screen-reader friendly, 48 px options, results announced once per search.
-- [ ] Picking a result remembers the school and opens its sign-in page; Continue still handles addresses and links.
-- [ ] Analytics never carry the typed text.
-- [ ] Both login playbooks, CLAUDE.md and DEPLOYMENT.md updated.
+- [x] `GET /api/schools/search/?q=` returns at most 3 active, listed schools, with every query word matched, in the right order. Always 200 with `no-store`, throttled at 40/min per IP.
+- [x] `Tenant.state`, `listed_by_name` and `search_name` exist; self-serve schools get their state at creation.
+- [x] School admins can set the state and opt out on `/admin/school`; the platform can set the state.
+- [x] Opting out hides a school from name search only; its address still works.
+- [x] `/login` suggests schools as you type: keyboard and screen-reader friendly, 48 px options, results announced once per search.
+- [x] Picking a result remembers the school and opens its sign-in page; Continue still handles addresses and links.
+- [x] Analytics never carry the typed text.
+- [x] Both login playbooks, CLAUDE.md and DEPLOYMENT.md updated.
+
+Built 2026-12-16 (commits `234a0d9` through Prompt 5). Found while building: the highlighted option is an indigo fill (D9), and each option has an `aria-label` (name, state, address) so screen readers don't run the name into the state.
