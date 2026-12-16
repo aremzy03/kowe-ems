@@ -1,0 +1,41 @@
+meta {
+  name: 03 Verify
+  type: http
+  seq: 3
+  tags: [
+    signup
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/signup/verify/
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "signup_id": "{{signupId}}",
+    "code": "{{signupCode}}"
+  }
+}
+
+script:post-response {
+  bru.setEnvVar("signupToken", (res.getBody() || {}).signup_token || "");
+}
+
+assert {
+  res.status: eq 200
+  res.body.signup_token: isString
+  res.body.existing_account: eq false
+}
+
+docs {
+  Set signupCode from the code email first. A wrong code is a 400 on code with attempts_left
+  (5 tries, 15 minutes). existing_account says whether create/ wants the current password.
+}

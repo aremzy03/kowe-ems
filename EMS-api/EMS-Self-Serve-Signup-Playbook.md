@@ -207,8 +207,8 @@ Rules:
 
 ## Prompt 8 — Platform app, Bruno, docs
 
-1. Platform app school list: a "Created" column showing "Self-serve" / "Platform" and a filter for it (uses Prompt 1's API).
-2. Bruno: a `signup/` folder with start, resend, verify, address-check, create, status, retry, and `auth/handoff`.
+1. Platform app school list: a "Source" column showing "Self-serve" / "Platform" (the list already has a "Created" date column) and All / Self-serve / Platform filter tabs (uses Prompt 1's `?created_via=`).
+2. Bruno: a `Signup/` folder with start, resend, verify, address-check (free and taken), create, status, retry, and `auth/handoff`. The emailed code is copied into the `signupCode` env var by hand.
 3. `EMS-api/DEPLOYMENT.md`: the new env vars (API: `TURNSTILE_SECRET_KEY`, `SIGNUP_*` rates, `SIGNUP_MAX_SCHOOLS_PER_OWNER`, `PLATFORM_SIGNUP_NOTIFY_EMAIL`, the CORS origin; marketing: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SIGNUP_OPEN`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`), and a Turnstile setup step (Cloudflare dashboard → Turnstile → add `kowe.app` and `localhost`).
 4. `CLAUDE.md` "Current state": one bullet for this playbook and its open items.
 
@@ -223,6 +223,6 @@ Rules:
 - [ ] An existing teacher account can create a school with its current password and keeps its other membership.
 - [ ] Two browsers racing for the same address: one wins, the other is told on submit.
 - [ ] A forced provisioning failure leaves no schema, and "Try again" works.
-- [ ] The platform team gets the new-school email; the platform list shows "Self-serve".
+- [ ] The platform team gets the new-school email; the platform list shows Source "Self-serve".
 - [ ] PostHog funnel `signup_started → school_provisioned → signup_handoff_completed` shows the run.
 - [ ] Open before production: Terms and Privacy pages (D12), Turnstile keys, `NEXT_PUBLIC_SIGNUP_OPEN=true` on the production build.

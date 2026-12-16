@@ -40,6 +40,8 @@ Single git monorepo rooted at `ems-system/` (merged 2026-11-06 from the former s
   - CI/CD in `.github/workflows/`; runbook in `EMS-api/DEPLOYMENT.md`.
   - Still open: Part B (infrastructure runbook S1 onward) and the first green CI run.
 - Pagination playbook (`EMS-api/EMS-Pagination-Playbook.md`) built (2026-12-08): every table pages on the server at 50 rows with a shared `<Pager>` (both UI kits) and URL list state (`useListParams`, `lib/list-params.ts`); pickers use `fetchAllPages` or the type-to-search `StudentSearchField`; enrollment, invoices and payments default to the current term. Dev seed: `seed_list_volume --schema <schema>`.
+- Self-serve signup playbook (`EMS-api/EMS-Self-Serve-Signup-Playbook.md`) built (2026-12-16): owners create a school at `kowe.app/start` (email code → school → Celery provisioning → one-time hand-off to `{slug}/welcome`). It ships behind `NEXT_PUBLIC_SIGNUP_OPEN` (off = the waitlist site). `Tenant.created_via` records self-serve vs platform, and the platform Tenants list shows it as Source.
+  - Still open before production: Terms and Privacy pages (D12), Turnstile keys, and a staging run on a phone.
 - Branding: name "Kowe"; logo concept C, the "Ọ Tile" (ring + subdot ọ on an indigo tile), full kit built on the Paper Brutalism palette.
 
 Strategic note (LLM council review): real market pain exists (fee leakage, transcript delays), but over-scoping is a risk. Path: narrow wedge → real institution → then expand.

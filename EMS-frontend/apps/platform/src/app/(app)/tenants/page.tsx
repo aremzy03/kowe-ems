@@ -24,11 +24,23 @@ import {
 } from "@/components/ui";
 import { Toast } from "@/components/ui/client";
 import { CreateTenantModal } from "@/components/tenants/CreateTenantModal";
-import { fetchTenants } from "@/lib/api/platform";
+import { fetchTenants, type TenantCreatedVia } from "@/lib/api/platform";
+import { cn } from "@/lib/cn";
 import { LIST_PAGE_SIZE } from "@/lib/api/paginate";
 import { useClampPage, useListParams } from "@/lib/list-params";
 
-const TENANT_FILTERS = { q: "" };
+const TENANT_FILTERS = { q: "", source: "" };
+
+const SOURCES: { value: "" | TenantCreatedVia; label: string }[] = [
+  { value: "", label: "All" },
+  { value: "self_serve", label: "Self-serve" },
+  { value: "platform", label: "Platform" },
+];
+
+const SOURCE_LABEL: Record<TenantCreatedVia, string> = {
+  self_serve: "Self-serve",
+  platform: "Platform",
+};
 
 function formatWhen(value: string) {
   const date = new Date(value);
@@ -49,16 +61,18 @@ function TenantsList() {
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const list = useListParams({ defaults: TENANT_FILTERS });
+  const source = SOURCES.find((s) => s.value === list.filters.source)?.value ?? "";
   const tenantsQuery = useQuery({
-    queryKey: ["platform", "tenants", list.filters.q, list.page],
-    queryFn: () => fetchTenants({ search: list.filters.q, page: list.page }),
+    queryKey: ["platform", "tenants", list.filters.q, source, list.page],
+    queryFn: () =>
+      fetchTenants({ search: list.filters.q, page: list.page, created_via: source || undefined }),
     placeholderData: keepPreviousData,
   });
   const { data, isLoading, error } = tenantsQuery;
   useClampPage(list, tenantsQuery);
 
   const tenants = data?.results ?? [];
-  const searching = Boolean(list.filters.q);
+  const searching = Boolean(list.filters.q) || Boolean(source);
   const rootDomain = data?.root_domain ?? "localhost";
 
   const newButton = (
@@ -82,20 +96,49 @@ function TenantsList() {
         </p>
       ) : null}
 
-      <div className="mb-4 w-full sm:w-80">
-        <Label htmlFor="tenant-search">Search</Label>
-        <Input
-          id="tenant-search"
-          type="search"
-          placeholder="School name, address or schema"
-          autoComplete="off"
-          value={list.searchInput}
-          onChange={(e) => list.setSearch(e.target.value)}
-        />
+      <div className="mb-4 flex flex-wrap items-end gap-x-6 gap-y-3">
+        <div className="w-full sm:w-80">
+          <Label htmlFor="tenant-search">Search</Label>
+          <Input
+            id="tenant-search"
+            type="search"
+            placeholder="School name, address or schema"
+            autoComplete="off"
+            value={list.searchInput}
+            onChange={(e) => list.setSearch(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Filter by how the school was created">
+          {SOURCES.map((item) => {
+            const active = item.value === source;
+            return (
+              <button
+                key={item.label}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => list.setFilter("source", item.value)}
+                className={cn(
+                  "rounded-[var(--radius-nb-sm)] border px-3 py-1.5 text-sm",
+                  active
+                    ? "border-ink bg-paper-card font-semibold text-ink shadow-nb-sm"
+                    : "border-transparent font-medium text-ink/65 hover:bg-paper-tint/70 hover:text-ink",
+                )}
+                style={{ fontFamily: "var(--font-heading)" }}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {data && tenants.length === 0 && searching ? (
-        <p className="text-sm text-ink/70">No school matches “{list.filters.q}”.</p>
+        <p className="text-sm text-ink/70">
+          {list.filters.q
+            ? `No ${source ? `${SOURCE_LABEL[source].toLowerCase()} ` : ""}school matches “${list.filters.q}”.`
+            : `No ${SOURCE_LABEL[source as TenantCreatedVia].toLowerCase()} schools yet.`}
+        </p>
       ) : null}
 
       {data && tenants.length === 0 && !searching ? (
@@ -123,6 +166,7 @@ function TenantsList() {
                 fields={[
                   { label: "Domain", value: row.primary_domain ?? "—", mono: Boolean(row.primary_domain) },
                   { label: "Schema", value: row.schema_name, mono: true },
+                  { label: "Source", value: SOURCE_LABEL[row.created_via] ?? row.created_via },
                 ]}
               />
             </Link>
@@ -140,6 +184,7 @@ function TenantsList() {
                   <TH>Primary domain</TH>
                   <TH>Schema</TH>
                   <TH>Status</TH>
+                  <TH>Source</TH>
                   <TH>Created</TH>
                 </TR>
               </THead>
@@ -159,6 +204,9 @@ function TenantsList() {
                       <Badge variant={row.is_active ? "success" : "warning"}>
                         {row.is_active ? "Active" : "Inactive"}
                       </Badge>
+                    </TD>
+                    <TD className="whitespace-nowrap">
+                      {SOURCE_LABEL[row.created_via] ?? row.created_via}
                     </TD>
                     <TD className="whitespace-nowrap text-ink/80">
                       {formatWhen(row.created_at)}

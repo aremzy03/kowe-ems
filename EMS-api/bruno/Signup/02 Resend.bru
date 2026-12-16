@@ -1,0 +1,35 @@
+meta {
+  name: 02 Resend
+  type: http
+  seq: 2
+  tags: [
+    signup
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/signup/resend/
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "signup_id": "{{signupId}}"
+  }
+}
+
+assert {
+  res.status: eq 202
+  res.body.detail: isString
+}
+
+docs {
+  Always 202 with the same neutral detail, so it reveals nothing. A new code is only sent if the
+  signup is still pending and the last code went out over 60 s ago (SIGNUP_RESEND_COOLDOWN_SECONDS).
+}

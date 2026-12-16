@@ -1,0 +1,25 @@
+meta {
+  name: 05 Address Check Taken
+  type: http
+  seq: 5
+  tags: [
+    signup
+  ]
+}
+
+get {
+  url: {{baseUrl}}/api/signup/address-check/?slug={{tenantSlug}}
+  body: none
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+  res.body.available: eq false
+  res.body.reason: isString
+}

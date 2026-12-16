@@ -1,0 +1,42 @@
+meta {
+  name: 06 Create
+  type: http
+  seq: 6
+  tags: [
+    signup
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/signup/create/
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "signup_token": "{{signupToken}}",
+    "school_name": "Bruno Test School",
+    "slug": "{{signupSlug}}",
+    "sections": ["primary", "jss"],
+    "state": "Lagos",
+    "password": "BrunoOwnerPass123!",
+    "terms_accepted": true
+  }
+}
+
+assert {
+  res.status: eq 202
+  res.body.status: eq provisioning
+}
+
+docs {
+  Holds the address and queues provisioning on Celery (default queue): a worker must be running.
+  Throttled per IP (signup_create, 5/day). Poll 07 Status until ready. This creates a real school:
+  delete it from the platform app afterwards.
+}

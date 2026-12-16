@@ -8,8 +8,12 @@ export type PlatformTenant = {
   slug: string;
   primary_domain: string | null;
   is_active: boolean;
+  /** How the school was made: by the platform team, or by its owner at kowe.app/start. */
+  created_via: TenantCreatedVia;
   created_at: string;
 };
+
+export type TenantCreatedVia = "platform" | "self_serve";
 
 export type PlatformTenantList = {
   count: number;
@@ -70,7 +74,9 @@ export type PlatformWebhookList = {
 };
 
 /** One page of schools, with ``search`` on name, slug or schema. */
-export async function fetchTenants(params: { search?: string; page?: number } = {}) {
+export async function fetchTenants(
+  params: { search?: string; page?: number; created_via?: TenantCreatedVia } = {},
+) {
   return fetchPage<PlatformTenant, { root_domain: string }>("/api/platform/tenants/", params);
 }
 
