@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,7 +18,9 @@ import {
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
 import { track } from "@/lib/analytics";
-import { MARKETING_URL, PLATFORM_ORIGIN } from "@/lib/api/config";
+import { MARKETING_URL } from "@/lib/api/config";
+import { lookupSchoolName } from "@/lib/api/school";
+import { getTenantSlug } from "@/lib/api/tenant";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { parseCodes, savePendingCodes } from "@/lib/parent/linking-codes";
 import {
@@ -49,6 +51,22 @@ function LoginForm() {
   // Linking codes from a parent invite link; the parent home links them.
   const codes = parseCodes(searchParams.get("codes"));
   const [formError, setFormError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  // This school's name, from its address; the heading reads generic until it arrives.
+  const [schoolName, setSchoolName] = useState<string | null>(null);
+  useEffect(() => {
+    const slug = getTenantSlug();
+    if (!slug) return;
+    let live = true;
+    lookupSchoolName(slug)
+      .then((name) => {
+        if (live) setSchoolName(name);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   const {
     register,
     handleSubmit,
@@ -107,11 +125,9 @@ function LoginForm() {
           className="text-xl font-bold tracking-tight"
           style={{ fontFamily: "var(--font-heading)" }}
         >
-          School sign-in
+          {schoolName ? `Sign in to ${schoolName}` : "Sign in to your school"}
         </h1>
-        <p className="mt-2 text-ink/75">
-          Sign in on your school subdomain with your school email and password.
-        </p>
+        <p className="mt-2 text-ink/75">Use the email and password you have for this school on Kowe.</p>
       </div>
 
       <div className="rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink bg-paper-card p-6 shadow-nb-lg">
@@ -150,12 +166,25 @@ function LoginForm() {
                 Forgot password?
               </Link>
             </div>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              {...register("password")}
-            />
+            <div className="relative">
+              <Input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                className="pr-[4.5rem]"
+                {...register("password")}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-pressed={showPassword}
+                aria-controls="password"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-[var(--radius-nb-sm)] px-2.5 py-1 text-sm font-semibold text-accent-1-ink underline underline-offset-2 hover:bg-paper-tint focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-1 focus-visible:outline-accent-1-ink"
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
             {errors.password ? (
               <p className="mt-1 text-sm text-danger-ink">{errors.password.message}</p>
             ) : null}
@@ -224,20 +253,6 @@ function LoginForm() {
           href={codes.length ? `/parents/signup?codes=${codes.join(",")}` : "/parents/signup"}
           className="font-semibold text-accent-1-ink underline">
           Create a parent account
-        </Link>
-      </p>
-      <p className="mt-2 text-center text-sm text-ink/70">
-        Platform operators:{" "}
-        <a href={PLATFORM_ORIGIN} className="font-semibold text-accent-1-ink underline">
-          open platform admin
-        </a>
-      </p>
-      <p className="mt-2 text-center">
-        <Link
-          href="/"
-          className="nb-interactive inline-flex items-center rounded-[var(--radius-nb)] border-[2.5px] border-transparent px-3 py-1.5 text-sm font-semibold text-ink hover:border-ink hover:bg-paper-card hover:shadow-nb-sm"
-        >
-          ← Portal home
         </Link>
       </p>
     </AuthShell>

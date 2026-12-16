@@ -24,6 +24,16 @@ export type SchoolImageKind = "logo" | "signature";
 
 const BASE = "/api/academics/school-profile/";
 
+/**
+ * The school's public name before anyone signs in (login page heading).
+ * Uses the public kowe.app lookup (EMS-Marketing-Login-Playbook.md, D3).
+ */
+export function lookupSchoolName(slug: string) {
+  return apiFetch<{ slug: string; school_name: string; login_url: string }>(
+    `/api/schools/lookup/?slug=${encodeURIComponent(slug)}`,
+  ).then((school) => school.school_name);
+}
+
 export const schoolApi = {
   get: () => apiFetch<SchoolProfile>(BASE, { auth: true }),
   update: (body: Partial<SchoolProfileText>) =>
