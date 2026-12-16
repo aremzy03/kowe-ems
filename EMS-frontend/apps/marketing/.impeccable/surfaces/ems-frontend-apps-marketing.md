@@ -30,6 +30,8 @@ STORY: A proprietor sees one 52/60 mark go from the teacher's sheet to a publish
 
 FIRST VIEWPORT: Nav (Ọ Tile mark, section anchors — What changes, Roles, Fees, Your data — since all role detail lives in one tabbed Roles section; Log in to your school; Join the pilot). Headline left at about two-thirds width, short lede plus primary "Join the pilot" button right. Below, the full-width four-desk strip; the 52/60 chip travels Teacher → Admin (publish) → Parent (WhatsApp) while the Bursar desk shows the fee balance. On phones the desks stack and the relay plays top to bottom.
 
+PRIMARY CTA: one call to action everywhere (nav, hero, after Fees, closing band), driven by `NEXT_PUBLIC_SIGNUP_OPEN`. Off: "Join the waitlist" → `#waitlist` (Tally form + WhatsApp). On: "Get started" → `/start` (self-serve sign-up), and the closing band becomes "Ready when you are." with a "Prefer to talk first?" WhatsApp/email side. The `#waitlist` anchor stays either way.
+
 FORM: Surface structure 7 of 7 on the ordered list ("One mark, four desks"), dealt by the roll and locked by the user. seed:03e7b92df562c3e5
 
 Signature interaction: the relay. The mark is typed into the teacher's cell, the admin presses Publish, the WhatsApp bubble arrives, the report card stamps "3rd of 34"; it plays once on load, replays on request, and shows the finished state under reduced motion.

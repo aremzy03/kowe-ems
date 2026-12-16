@@ -32,8 +32,9 @@ export const API_URL = (process.env.NEXT_PUBLIC_API_URL?.trim() || "http://local
 /** Cloudflare Turnstile site key for /start. Empty skips the check (local, CI). */
 export const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || "";
 
-export const WHATSAPP_MESSAGE =
-  "Hello Kowe, I run a school and I'd like to join the waitlist.";
+export const WHATSAPP_MESSAGE = SIGNUP_OPEN
+  ? "Hello Kowe, I run a school and I have a question before I sign up."
+  : "Hello Kowe, I run a school and I'd like to join the waitlist.";
 
 export function whatsappHref(): string | null {
   if (!WHATSAPP_NUMBER) return null;

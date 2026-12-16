@@ -4,7 +4,16 @@ import { RoleTabs } from "@/components/RoleTabs";
 import { WaitlistForm, WhatsAppButton } from "@/components/WaitlistForm";
 import { SchoolFinder } from "@/components/SchoolFinder";
 import { ScrollReveal } from "@/components/ScrollReveal";
-import { CONTACT_EMAIL, SCHOOLS_LIVE, TALLY_FORM_URL, WHATSAPP_NUMBER, whatsappHref } from "@/lib/site";
+import { CONTACT_EMAIL, SCHOOLS_LIVE, SIGNUP_OPEN, TALLY_FORM_URL, WHATSAPP_NUMBER, whatsappHref } from "@/lib/site";
+
+/*
+ * The one call to action. With sign-up open (NEXT_PUBLIC_SIGNUP_OPEN) every
+ * button goes to /start; otherwise to the waitlist below. Flag off, the page
+ * renders exactly as before.
+ */
+const CTA = SIGNUP_OPEN
+  ? { href: "/start", event: "get_started_clicked", label: "Get started" }
+  : { href: "#waitlist", event: "waitlist_cta_clicked", label: "Join the waitlist" };
 
 const NAV = [
   { href: "#what-changes", label: "What changes" },
@@ -62,14 +71,10 @@ function SiteNav() {
               Log in<span className="hidden sm:inline"> to your school</span>
             </a>
           )}
-          <a
-            href="#waitlist"
-            data-ph-event="waitlist_cta_clicked"
-            data-ph-location="nav"
-            className="nb-interactive shrink-0 whitespace-nowrap rounded-nb border-2 border-ink bg-accent-1 px-3 py-2 font-heading text-[15px] font-bold text-white shadow-nb hover:shadow-nb-lg min-[360px]:px-3.5 sm:px-4"
-          >
-            Join the waitlist
-          </a>
+          <PrimaryCta
+            location="nav"
+            className="shrink-0 whitespace-nowrap rounded-nb border-2 border-ink bg-accent-1 px-3 py-2 font-heading text-[15px] font-bold text-white shadow-nb hover:shadow-nb-lg min-[360px]:px-3.5 sm:px-4"
+          />
         </div>
       </nav>
     </header>
@@ -166,21 +171,30 @@ function H2({ children, className = "" }: { children: React.ReactNode; className
   );
 }
 
-function WaitlistButton({ className = "", location }: { className?: string; location: string }) {
+/** Get started (→ /start) or Join the waitlist (→ #waitlist), per CTA. Each place brings its own look. */
+function PrimaryCta({
+  location,
+  className,
+  arrow,
+}: {
+  location: string;
+  className: string;
+  arrow?: number;
+}) {
   return (
-    <a
-      href="#waitlist"
-      data-ph-event="waitlist_cta_clicked"
-      data-ph-location={location}
-      className={`nb-interactive inline-flex items-center gap-2 rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg ${className}`}
-    >
-      Join the waitlist
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-        <path d="M3 9h11M10 4.5 14.5 9 10 13.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+    <a href={CTA.href} data-ph-event={CTA.event} data-ph-location={location} className={`nb-interactive ${className}`}>
+      {CTA.label}
+      {arrow ? (
+        <svg width={arrow} height={arrow} viewBox="0 0 18 18" aria-hidden="true">
+          <path d="M3 9h11M10 4.5 14.5 9 10 13.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      ) : null}
     </a>
   );
 }
+
+const BIG_CTA =
+  "inline-flex items-center gap-2 rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg";
 
 /** A quiet second way in, for visitors who arrived from a WhatsApp link. */
 function HeroWhatsApp() {
@@ -199,7 +213,7 @@ function HeroWhatsApp() {
       >
         message us on WhatsApp
       </a>{" "}
-      to join.
+      {SIGNUP_OPEN ? "if you'd like to talk first." : "to join."}
     </p>
   );
 }
@@ -220,8 +234,10 @@ function Hero() {
             once; Kowe does the totals, report cards, parent messages and fees.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <WaitlistButton location="hero" />
-            <span className="text-[15px] font-medium">Not live yet. Waitlist schools get in first.</span>
+            <PrimaryCta location="hero" className={BIG_CTA} arrow={18} />
+            <span className="text-[15px] font-medium">
+              {SIGNUP_OPEN ? "Set up your school in an afternoon." : "Not live yet. Waitlist schools get in first."}
+            </span>
           </div>
           <HeroWhatsApp />
         </div>
@@ -357,17 +373,11 @@ function Fees() {
             ))}
           </ul>
           {/* The page's high point, and the longest way from either other button. */}
-          <a
-            href="#waitlist"
-            data-ph-event="waitlist_cta_clicked"
-            data-ph-location="fees"
-            className="nb-interactive mt-8 inline-flex items-center gap-2 rounded-nb border-2 border-ink bg-paper-field px-5 py-3 font-heading font-bold text-ink shadow-nb hover:shadow-nb-lg"
-          >
-            Join the waitlist
-            <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true">
-              <path d="M3 9h11M10 4.5 14.5 9 10 13.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </a>
+          <PrimaryCta
+            location="fees"
+            arrow={16}
+            className="mt-8 inline-flex items-center gap-2 rounded-nb border-2 border-ink bg-paper-field px-5 py-3 font-heading font-bold text-ink shadow-nb hover:shadow-nb-lg"
+          />
         </div>
 
         <figure
@@ -504,6 +514,7 @@ function Setup() {
 }
 
 function Waitlist() {
+  if (SIGNUP_OPEN) return <GetStarted />;
   const wa = whatsappHref();
   return (
     // Every "Join the waitlist" button lands here. On a phone the form comes
@@ -545,6 +556,45 @@ function Waitlist() {
               </p>
             )}
           </div>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+/** Sign-up open: the closing band sends owners to /start. Keeps the #waitlist anchor for old links. */
+function GetStarted() {
+  const wa = whatsappHref();
+  return (
+    <Section id="waitlist" className="pb-20 pt-6 sm:pt-12 lg:py-28">
+      <div data-reveal="sheet" className="overflow-hidden rounded-nb-lg border-[3px] border-ink bg-paper-card shadow-nb-xl">
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+          <div className="p-6 sm:p-10 lg:py-14">
+            <H2>Ready when you are.</H2>
+            <p className="mt-4 max-w-[48ch] text-pretty text-xl leading-relaxed sm:mt-5">
+              Create your school in about three minutes: confirm your email, name the school and choose its web
+              address. Classes, staff and fees come after, at your own pace.
+            </p>
+            <PrimaryCta location="get_started" className={`mt-8 ${BIG_CTA}`} arrow={18} />
+          </div>
+          {(wa || CONTACT_EMAIL) && (
+            <div className="border-t border-ink bg-paper-field p-6 sm:p-10 lg:border-l lg:border-t-0 lg:py-14">
+              <p className="font-heading text-xl font-bold">Prefer to talk first?</p>
+              <p className="mt-2 max-w-[40ch] leading-relaxed text-ink/85">
+                Ask us anything about Kowe before you start. We&apos;ll answer on WhatsApp or by email.
+              </p>
+              {wa && <WhatsAppButton href={wa} location="get_started" className="mt-5" />}
+              {CONTACT_EMAIL && (
+                <p className="mt-4 text-ink/85">
+                  {wa ? "Or email " : "Email "}
+                  <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium underline decoration-accent-1 underline-offset-2">
+                    {CONTACT_EMAIL}
+                  </a>
+                  .
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </Section>
