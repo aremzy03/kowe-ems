@@ -279,3 +279,269 @@ class PurgeTests(_Base):
         from platform_admin.tasks import purge_stale_signups as task
 
         self.assertEqual(task.apply().get(), 0)
+
+
+# --- Prompt 3: address check, create, provisioning, status, retry ---------------
+
+ADDRESS = '/api/signup/address-check/'
+CREATE = '/api/signup/create/'
+STATUS = '/api/signup/status/'
+RETRY = '/api/signup/retry/'
+GOOD_PASSWORD = 'Strong-pass-2026!'
+
+
+class _CreateBase(_Base):
+    def setUp(self):
+        super().setUp()
+        self.signup_id, self.token = self._verified('ada@school.example')
+
+    def _verified(self, email):
+        signup_id = self._start(email=email).data['signup_id']
+        token = self._verify(signup_id, self._last_code()).data['signup_token']
+        return signup_id, token
+
+    def _create(self, token=None, run=True, **body):
+        """POST create; ``run`` executes the queued task (on commit) inline."""
+        from platform_admin.signup import provision
+
+        payload = {
+            'signup_token': token or self.token,
+            'school_name': 'Bright Stars Academy',
+            'slug': 'bright-stars',
+            'sections': ['primary', 'jss'],
+            'state': 'Lagos',
+            'password': GOOD_PASSWORD,
+            'terms_accepted': True,
+        }
+        payload.update(body)
+        with mock.patch('platform_admin.tasks.provision_self_serve_school.delay') as delay:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client_api.post(CREATE, payload, format='json')
+            connection.set_schema_to_public()
+            if run:
+                for call in delay.call_args_list:
+                    provision(call.args[0])
+                    connection.set_schema_to_public()
+        self.queued = delay.call_count
+        return response
+
+    def _into_test_school(self):
+        """Provision into the test tenant (a real schema) instead of a new one."""
+        return mock.patch('platform_admin.services.create_school', return_value=self.tenant)
+
+    def _status(self, token=None):
+        response = self.client_api.get(STATUS, HTTP_X_SIGNUP_TOKEN=token or self.token)
+        connection.set_schema_to_public()
+        return response
+
+    def _row(self):
+        return SchoolSignup.objects.get(pk=self.signup_id)
+
+
+class AddressCheckTests(_CreateBase):
+    def _check(self, slug):
+        response = self.client_api.get(ADDRESS, {'slug': slug})
+        connection.set_schema_to_public()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return response.data
+
+    def test_free_reserved_bad_and_taken(self):
+        self.assertEqual(self._check(' Bright-Stars '), {'slug': 'bright-stars', 'available': True, 'reason': ''})
+        self.assertFalse(self._check('platform')['available'])
+        self.assertIn('reserved', self._check('platform')['reason'])
+        self.assertFalse(self._check('a')['available'])
+        taken = self.tenant.schema_name.replace('_', '-')
+        if len(taken) >= 3:
+            self.assertFalse(self._check(taken)['available'])
+
+    def test_address_held_by_a_school_being_created_is_taken(self):
+        SchoolSignup.objects.filter(pk=self.signup_id).update(slug='held-school', status='provisioning')
+        result = self._check('held-school')
+        self.assertFalse(result['available'])
+        self.assertEqual(result['reason'], 'A school already uses this address.')
+
+
+class CreateTests(_CreateBase):
+    def test_new_owner_gets_an_account_and_a_ready_school(self):
+        from academics.models import ClassLevel, SchoolProfile
+        from django_tenants.utils import tenant_context
+        from memberships.models import MembershipAuditLog, SchoolMembership
+
+        with self._into_test_school() as create, override_settings(
+            PLATFORM_SIGNUP_NOTIFY_EMAIL=['ops@kowe.example'],
+        ):
+            response = self._create()
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED, response.data)
+        self.assertEqual(response.data, {'status': 'provisioning', 'slug': 'bright-stars'})
+        self.assertEqual(self.queued, 1)
+        kwargs = create.call_args.kwargs
+        self.assertEqual((kwargs['slug'], kwargs['created_via']), ('bright-stars', 'self_serve'))
+
+        row = self._row()
+        self.assertEqual(row.status, 'ready')
+        self.assertEqual(row.tenant, self.tenant)
+        self.assertEqual(row.sections, ['primary', 'jss'])
+        self.assertIsNotNone(row.terms_accepted_at)
+        owner = User.objects.get(email='ada@school.example')
+        self.assertTrue(owner.check_password(GOOD_PASSWORD))
+        self.assertEqual((owner.first_name, owner.last_name), ('Ada', 'Okafor'))
+
+        with tenant_context(self.tenant):
+            membership = SchoolMembership.objects.get(user=owner)
+            self.assertEqual((membership.role, membership.is_active), ('admin', True))
+            names = set(ClassLevel.objects.values_list('name', flat=True))
+            self.assertTrue({'Primary 1', 'Primary 6', 'JSS1', 'JSS3'} <= names)
+            self.assertNotIn('SS1', names)
+            self.assertEqual(ClassLevel.objects.get(name='JSS1').arms.count(), 1)
+            profile = SchoolProfile.load()
+            self.assertEqual((profile.phone, profile.email), ('+2348031234567', 'ada@school.example'))
+            self.assertTrue(MembershipAuditLog.objects.filter(action='school_created').exists())
+
+        notice = [m for m in mail.outbox if m.to == ['ops@kowe.example']]
+        self.assertEqual(len(notice), 1)
+        self.assertIn('Bright Stars Academy', notice[0].subject)
+        self.assertIn('+2348031234567', notice[0].body)
+
+        self.assertEqual(self._status().data, {'status': 'ready', 'slug': 'bright-stars'})
+
+    def test_existing_account_needs_its_current_password(self):
+        User.objects.create_user(email='ada@school.example', password='Old-pass-2025!')
+        wrong = self._create(password='nope-nope-nope')
+        self.assertEqual(wrong.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('current password', wrong.data['password'])
+        self.assertEqual(self.queued, 0)
+        self.assertEqual(self._row().status, 'verified')
+        with self._into_test_school():
+            right = self._create(password='Old-pass-2025!')
+        self.assertEqual(right.status_code, status.HTTP_202_ACCEPTED, right.data)
+        self.assertEqual(User.objects.filter(email__iexact='ada@school.example').count(), 1)
+        self.assertEqual(self._row().status, 'ready')
+
+    def test_field_checks(self):
+        response = self._create(
+            school_name=' ', sections=['college'], state='Wakanda', terms_accepted=False,
+            slug='api',
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        for field in ('school_name', 'sections', 'state', 'terms_accepted', 'slug'):
+            self.assertIn(field, response.data)
+        weak = self._create(password='123')
+        self.assertEqual(weak.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('password', weak.data)
+        self.assertEqual(self.queued, 0)
+        self.assertFalse(User.objects.filter(email='ada@school.example').exists())
+
+    def test_bad_or_unverified_token_is_refused(self):
+        self.assertEqual(self._create(token='junk').status_code, status.HTTP_400_BAD_REQUEST)
+        SchoolSignup.objects.filter(pk=self.signup_id).update(status='pending')
+        self.assertIn('signup_token', self._create().data)
+
+    def test_held_address_blocks_another_owner_and_the_platform(self):
+        from platform_admin.services import validate_new_slug
+        from django.core.exceptions import ValidationError
+
+        self._create(run=False)
+        self.assertEqual(self._row().status, 'provisioning')
+        _other_id, other_token = self._verified('bola@school.example')
+        response = self._create(token=other_token)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['slug'], 'A school already uses this address.')
+        with self.assertRaises(ValidationError):
+            validate_new_slug('bright-stars')
+        # Its own hold doesn't block the school being created.
+        validate_new_slug('bright-stars', held_by=self._row())
+
+    def test_database_refuses_a_second_hold_on_one_address(self):
+        from django.db import IntegrityError, transaction
+
+        SchoolSignup.objects.filter(pk=self.signup_id).update(slug='race', status='provisioning')
+        other_id, _token = self._verified('bola@school.example')
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            SchoolSignup.objects.filter(pk=other_id).update(slug='race', status='provisioning')
+
+    def test_submitting_again_does_not_queue_twice(self):
+        self._create(run=False)
+        again = self._create(run=False)
+        self.assertEqual(again.status_code, status.HTTP_202_ACCEPTED)
+        self.assertEqual(again.data['status'], 'provisioning')
+        self.assertEqual(self.queued, 0)
+
+    def test_owner_cap(self):
+        now = timezone.now()
+        for i in range(3):
+            SchoolSignup.objects.create(
+                email='ada@school.example', first_name='A', last_name='O', phone='+2348031234567',
+                status='ready', slug=f'old-{i}', code_hash='x', code_sent_at=now, code_expires_at=now,
+            )
+        response = self._create()
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('Contact us', response.data['detail'])
+
+
+class ProvisioningFailureTests(_CreateBase):
+    def test_failure_frees_the_address_and_retry_finishes(self):
+        with mock.patch(
+            'platform_admin.services.create_school', side_effect=RuntimeError('migrations broke'),
+        ):
+            self._create()
+        row = self._row()
+        self.assertEqual(row.status, 'failed')
+        self.assertIn('migrations broke', row.error_message)
+        state = self._status().data
+        self.assertEqual(state['status'], 'failed')
+        self.assertIn('Try again', state['error'])
+        from platform_admin.services import validate_new_slug
+        validate_new_slug('bright-stars')  # free again
+
+        with mock.patch('platform_admin.tasks.provision_self_serve_school.delay') as delay:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client_api.post(RETRY, {'signup_token': self.token}, format='json')
+            connection.set_schema_to_public()
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED, response.data)
+        self.assertEqual(delay.call_count, 1)
+        from platform_admin.signup import provision
+        with self._into_test_school():
+            provision(delay.call_args.args[0])
+        connection.set_schema_to_public()
+        self.assertEqual(self._row().status, 'ready')
+
+    def test_failure_after_the_school_exists_removes_it(self):
+        from platform_admin.models import Tenant
+
+        with mock.patch.object(Tenant, 'auto_create_schema', False), mock.patch(
+            'platform_admin.signup._set_up_inside_school', side_effect=RuntimeError('boom'),
+        ):
+            self._create()
+        row = self._row()
+        self.assertEqual(row.status, 'failed')
+        self.assertIsNone(row.tenant)
+        self.assertFalse(Tenant.objects.filter(schema_name='bright_stars').exists())
+
+    def test_running_the_task_twice_is_harmless(self):
+        from django_tenants.utils import tenant_context
+        from memberships.models import SchoolMembership
+        from platform_admin.signup import provision
+
+        with self._into_test_school() as create:
+            self._create()
+            SchoolSignup.objects.filter(pk=self.signup_id).update(status='provisioning')
+            provision(self.signup_id)  # school exists: only the in-school steps repeat
+            connection.set_schema_to_public()
+            provision(self.signup_id)  # ready: nothing happens
+        connection.set_schema_to_public()
+        self.assertEqual(create.call_count, 1)
+        self.assertEqual(self._row().status, 'ready')
+        with tenant_context(self.tenant):
+            self.assertEqual(
+                SchoolMembership.objects.filter(user__email='ada@school.example').count(), 1,
+            )
+
+    def test_stuck_provisioning_is_failed_on_status(self):
+        self._create(run=False)
+        SchoolSignup.objects.filter(pk=self.signup_id).update(
+            updated_at=timezone.now() - timedelta(minutes=16),
+        )
+        self.assertEqual(self._status().data['status'], 'failed')
+
+    def test_status_with_a_bad_token_is_404(self):
+        self.assertEqual(self._status(token='junk').status_code, status.HTTP_404_NOT_FOUND)

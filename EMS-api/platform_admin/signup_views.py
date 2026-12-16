@@ -1,7 +1,8 @@
 """
 Self-serve signup endpoints, mounted at ``/api/signup/`` (public schema).
 
-EMS-Self-Serve-Signup-Playbook.md, Prompt 2: start, resend, verify.
+EMS-Self-Serve-Signup-Playbook.md: start, resend, verify (Prompt 2);
+address-check, create, status, retry (Prompt 3).
 Public, unauthenticated (no cookies or CSRF: kowe.app calls these with
 ``fetch`` and no credentials), throttled.
 """
@@ -12,9 +13,16 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
-from accounts.throttles import AuthEmailThrottle, AuthEndpointThrottle, client_ip
+from accounts.throttles import (
+    AuthEmailThrottle,
+    AuthEndpointThrottle,
+    ClientIPAnonRateThrottle,
+    ClientIPMixin,
+    client_ip,
+)
 from platform_admin import signup
 
 
@@ -151,4 +159,113 @@ class SignupVerifyView(_PublicSignupView):
                 'first_name': row.first_name,
             },
             status=status.HTTP_200_OK,
+        )
+
+
+# --- Prompt 3: address check, create, status, retry ---------------------------
+
+
+class SignupCheckThrottle(ClientIPMixin, SimpleRateThrottle):
+    scope = 'signup_check'
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
+
+
+class SignupCreateThrottle(SignupCheckThrottle):
+    scope = 'signup_create'
+
+
+class SignupAddressCheckView(_PublicSignupView):
+    """GET /api/signup/address-check/?slug= → ``{slug, available, reason}``."""
+
+    throttle_classes = [SignupCheckThrottle]
+
+    def get(self, request):
+        raw = (request.query_params.get('slug') or '')[:80]
+        return Response(signup.check_address(raw))
+
+
+class SignupCreateSerializer(serializers.Serializer):
+    signup_token = serializers.CharField(max_length=512)
+    school_name = serializers.CharField(max_length=255, allow_blank=True)
+    slug = serializers.CharField(max_length=80, allow_blank=True)
+    sections = serializers.ListField(
+        child=serializers.CharField(max_length=20), allow_empty=True, max_length=10,
+    )
+    state = serializers.CharField(max_length=40, allow_blank=True)
+    password = serializers.CharField(
+        allow_blank=True, required=False, trim_whitespace=False, max_length=128,
+    )
+    terms_accepted = serializers.BooleanField(default=False)
+
+
+class SignupCreateView(_PublicSignupView):
+    """
+    POST /api/signup/create/ {signup_token, school_name, slug, sections, state,
+    password, terms_accepted}
+
+    Sets up the owner's account, holds the address and queues the school.
+    202 ``{status, slug}``; poll ``status/``.
+    """
+
+    throttle_classes = [AuthEndpointThrottle, SignupCreateThrottle]
+
+    def post(self, request):
+        serializer = SignupCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            row = signup.create_school_for_signup(
+                data['signup_token'],
+                school_name=data['school_name'],
+                slug=data['slug'],
+                sections=data['sections'],
+                state=data['state'],
+                password=data.get('password', ''),
+                terms_accepted=data['terms_accepted'],
+            )
+        except DjangoValidationError as exc:
+            return _bad_request(exc)
+        return Response(
+            {'status': row.status, 'slug': row.slug}, status=status.HTTP_202_ACCEPTED,
+        )
+
+
+class SignupStatusView(_PublicSignupView):
+    """
+    GET /api/signup/status/ (header ``X-Signup-Token``)
+    → ``{status, slug, error?}``. Polled every 2 s while the school is built.
+    """
+
+    throttle_classes = [ClientIPAnonRateThrottle]
+
+    def get(self, request):
+        body = signup.signup_status(request.headers.get('X-Signup-Token', ''))
+        if body is None:
+            return Response(
+                {'detail': 'This sign-up has expired. Start again.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(body)
+
+
+class SignupRetrySerializer(serializers.Serializer):
+    signup_token = serializers.CharField(max_length=512)
+
+
+class SignupRetryView(_PublicSignupView):
+    """POST /api/signup/retry/ {signup_token}: re-queue a failed school."""
+
+    throttle_classes = [AuthEndpointThrottle]
+
+    def post(self, request):
+        serializer = SignupRetrySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            row = signup.retry_signup(serializer.validated_data['signup_token'])
+        except DjangoValidationError as exc:
+            return _bad_request(exc)
+        return Response(
+            {'status': row.status, 'slug': row.slug}, status=status.HTTP_202_ACCEPTED,
         )

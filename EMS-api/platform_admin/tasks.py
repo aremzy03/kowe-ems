@@ -11,3 +11,12 @@ def purge_stale_signups():
 
     with schema_context(get_public_schema_name()):
         return purge()
+
+
+@shared_task(name='platform_admin.provision_self_serve_school')
+def provision_self_serve_school(signup_id):
+    """Create a self-serve school (EMS-Self-Serve-Signup-Playbook.md, D6)."""
+    from platform_admin.signup import provision
+
+    with schema_context(get_public_schema_name()):
+        provision(signup_id)

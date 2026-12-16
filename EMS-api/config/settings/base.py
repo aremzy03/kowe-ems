@@ -209,6 +209,8 @@ CORS_ALLOWED_ORIGIN_REGEXES = env.list('CORS_ALLOWED_ORIGIN_REGEXES', default=[]
 CORS_ALLOW_HEADERS = (
     *default_headers,
     'x-tenant-slug',
+    # kowe.app/start polls signup status with it (self-serve signup).
+    'x-signup-token',
     'x-posthog-distinct-id',
     'x-posthog-session-id',
     'x-posthog-window-id',

@@ -287,3 +287,339 @@ def purge_stale_signups(now=None) -> int:
         .delete()
     )
     return deleted
+
+
+# --- create, provision, status, retry (Prompt 3) ------------------------------
+
+NG_STATES = (
+    'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno',
+    'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT', 'Gombe', 'Imo',
+    'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa',
+    'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba',
+    'Yobe', 'Zamfara',
+)
+
+# A row still ``provisioning`` after this long lost its worker; it is failed
+# on the next status read, which frees its address for a retry.
+STALE_PROVISIONING = timedelta(minutes=15)
+
+TAKEN = 'A school already uses this address.'
+
+
+def check_address(raw):
+    """
+    ``{slug, available, reason}`` for the address field (D8). ``reason`` is
+    the validation message when the address can't be used.
+    """
+    from platform_admin.services import normalize_slug, validate_new_slug
+
+    slug = normalize_slug(raw)
+    try:
+        validate_new_slug(slug)
+    except ValidationError as exc:
+        reason = exc.message_dict.get('slug', exc.messages)[0]
+        return {'slug': slug, 'available': False, 'reason': reason}
+    return {'slug': slug, 'available': True, 'reason': ''}
+
+
+def _owner_school_count(email) -> int:
+    return SchoolSignup.objects.filter(
+        email__iexact=email, status=SchoolSignup.Status.READY,
+    ).count()
+
+
+def _owner_for(signup, password):
+    """
+    The owner's User (D5): an existing account must give its current
+    password; a new one is created with the chosen password.
+    """
+    from django.contrib.auth.password_validation import validate_password
+    from rest_framework.exceptions import Throttled
+
+    from accounts.lockout import is_locked_out, record_failure
+
+    User = get_user_model()
+    password = password or ''
+    user = User.objects.filter(email__iexact=signup.email).first()
+    if user is not None:
+        if password and is_locked_out(user.email):
+            raise Throttled(detail='Too many failed login attempts. Try again later.')
+        if not password or not user.check_password(password):
+            if password:
+                record_failure(user.email)
+            raise ValidationError(
+                {'password': 'This email already has a Kowe account. Enter its current password.'}
+            )
+        if not user.is_active:
+            raise ValidationError({'password': 'This account is disabled. Contact Kowe support.'})
+        return user
+    if not password:
+        raise ValidationError({'password': 'Choose a password.'})
+    try:
+        validate_password(password, user=User(email=signup.email))
+    except ValidationError as exc:
+        raise ValidationError({'password': exc.messages})
+    return User.objects.create_user(
+        email=signup.email,
+        password=password,
+        first_name=signup.first_name,
+        last_name=signup.last_name,
+    )
+
+
+def _queue_provisioning(signup) -> None:
+    from platform_admin.tasks import provision_self_serve_school
+
+    signup_id = str(signup.pk)
+    transaction.on_commit(lambda: provision_self_serve_school.delay(signup_id))
+
+
+def _hold_slug(signup, slug, fields) -> None:
+    """Save ``signup`` as ``provisioning`` with ``slug``; a lost race is a slug error."""
+    from django.db import IntegrityError
+
+    signup.slug = slug
+    signup.status = SchoolSignup.Status.PROVISIONING
+    signup.error_message = ''
+    try:
+        with transaction.atomic():
+            signup.save(update_fields=[*fields, 'slug', 'status', 'error_message', 'updated_at'])
+    except IntegrityError:
+        raise ValidationError({'slug': TAKEN})
+
+
+def create_school_for_signup(
+    token, *, school_name, slug, sections, state, password, terms_accepted,
+):
+    """
+    Screen 3: check everything, set up the owner's account (D5), hold the
+    address and queue provisioning. Returns the signup.
+
+    Submitting again once provisioning has started returns the row as it is.
+    """
+    from academics.class_preset import PRESET_GROUPS
+    from platform_admin.services import normalize_slug, validate_new_slug
+
+    with transaction.atomic():
+        signup = signup_from_token(token, for_update=True)
+        if signup is None:
+            raise ValidationError({'signup_token': 'This sign-up has expired. Start again.'})
+        if signup.status in (SchoolSignup.Status.PROVISIONING, SchoolSignup.Status.READY):
+            return signup
+        if signup.status != SchoolSignup.Status.VERIFIED:
+            raise ValidationError({'signup_token': 'This sign-up has expired. Start again.'})
+
+        errors = {}
+        school_name = (school_name or '').strip()
+        if not school_name:
+            errors['school_name'] = "Enter your school's name."
+        elif len(school_name) > 255:
+            errors['school_name'] = 'Use at most 255 characters.'
+        slug = normalize_slug(slug)
+        try:
+            validate_new_slug(slug, held_by=signup)
+        except ValidationError as exc:
+            errors['slug'] = exc.message_dict['slug'][0]
+        if (
+            not isinstance(sections, list)
+            or not sections
+            or any(group not in PRESET_GROUPS for group in sections)
+        ):
+            errors['sections'] = 'Choose at least one: Nursery, Primary, JSS or SS.'
+        if state not in NG_STATES:
+            errors['state'] = 'Choose your state.'
+        if terms_accepted is not True:
+            errors['terms_accepted'] = 'Agree to the Terms and Privacy Policy to continue.'
+        cap = getattr(settings, 'SIGNUP_MAX_SCHOOLS_PER_OWNER', 3)
+        if _owner_school_count(signup.email) >= cap:
+            errors['detail'] = (
+                f'You have created {cap} schools on Kowe. Contact us to add more schools.'
+            )
+        if errors:
+            raise ValidationError(errors)
+
+        user = _owner_for(signup, password)
+        signup.user = user
+        signup.school_name = school_name
+        signup.sections = [group for group in PRESET_GROUPS if group in sections]
+        signup.state = state
+        signup.terms_accepted_at = timezone.now()
+        _hold_slug(
+            signup, slug, ['user', 'school_name', 'sections', 'state', 'terms_accepted_at'],
+        )
+        _queue_provisioning(signup)
+    return signup
+
+
+def _fail(signup, message) -> None:
+    signup.status = SchoolSignup.Status.FAILED
+    signup.error_message = message[:2000]
+    signup.save(update_fields=['status', 'error_message', 'updated_at'])
+
+
+def _set_up_inside_school(signup, tenant) -> None:
+    """Owner as admin, the chosen classes, and the profile's contact details."""
+    from django_tenants.utils import tenant_context
+
+    from academics.class_preset import apply_preset
+    from academics.models import SchoolProfile
+    from memberships.audit import log_membership_action
+    from memberships.models import MembershipAuditLog, SchoolMembership
+
+    with tenant_context(tenant):
+        with transaction.atomic():
+            membership, _ = SchoolMembership.objects.update_or_create(
+                user=signup.user,
+                defaults={'role': SchoolMembership.Role.ADMIN, 'is_active': True},
+            )
+            if not MembershipAuditLog.objects.filter(
+                action=MembershipAuditLog.Action.SCHOOL_CREATED,
+            ).exists():
+                log_membership_action(
+                    MembershipAuditLog.Action.SCHOOL_CREATED,
+                    actor=signup.user,
+                    membership=membership,
+                    details={'source': 'self_serve', 'sections': signup.sections},
+                )
+            apply_preset(signup.sections, ['A'])
+            profile = SchoolProfile.load()
+            updates = []
+            if not profile.phone:
+                profile.phone = signup.phone
+                updates.append('phone')
+            if not profile.email:
+                profile.email = signup.email
+                updates.append('email')
+            if updates:
+                profile.save(update_fields=[*updates, 'updated_at'])
+
+
+def provision(signup_id) -> None:
+    """
+    The Celery task's body (D6). Creates the school for a ``provisioning``
+    row and sets it up inside; marks the row ``ready`` or ``failed``.
+
+    Safe to run again: a ``ready`` row is left alone, and a row whose school
+    already exists only repeats the in-school steps (all idempotent).
+    """
+    from config import analytics
+    from platform_admin.models import Tenant
+    from platform_admin.services import create_school
+
+    signup = SchoolSignup.objects.select_related('user', 'tenant').filter(pk=signup_id).first()
+    if signup is None or signup.status != SchoolSignup.Status.PROVISIONING:
+        return
+    created_here = False
+    try:
+        tenant = signup.tenant
+        if tenant is None:
+            tenant = create_school(
+                school_name=signup.school_name,
+                slug=signup.slug,
+                actor=signup.user,
+                created_via=Tenant.CreatedVia.SELF_SERVE,
+                audit_details={'owner_email': signup.email},
+                signup=signup,
+            )
+            created_here = True
+            signup.tenant = tenant
+            signup.save(update_fields=['tenant', 'updated_at'])
+        _set_up_inside_school(signup, tenant)
+    except Exception as exc:
+        logger.exception('Self-serve provisioning failed for signup %s', signup.pk)
+        if created_here or signup.tenant_id:
+            try:
+                tenant = Tenant.objects.filter(pk=signup.tenant_id).first()
+                if tenant is not None:
+                    tenant.delete(force_drop=True)
+            except Exception:
+                logger.exception('Could not remove the partial school for signup %s', signup.pk)
+        signup.tenant = None
+        signup.save(update_fields=['tenant', 'updated_at'])
+        _fail(signup, str(exc) or exc.__class__.__name__)
+        analytics.capture_exception(exc, stage='provisioning')
+        analytics.capture(
+            'signup_failed',
+            distinct_id=signup.user_id,
+            properties={'stage': 'provisioning', 'slug': signup.slug},
+            groups=None,
+        )
+        return
+
+    signup.status = SchoolSignup.Status.READY
+    signup.error_message = ''
+    signup.save(update_fields=['status', 'error_message', 'updated_at'])
+    _notify_platform(signup)
+
+
+def _notify_platform(signup) -> None:
+    """Tell the platform team about a new self-serve school (D11). Never raises."""
+    recipients = [e for e in getattr(settings, 'PLATFORM_SIGNUP_NOTIFY_EMAIL', []) if e]
+    if not recipients:
+        return
+    from platform_admin.services import _primary_domain
+
+    sections = ', '.join(
+        {'nursery': 'Nursery', 'primary': 'Primary', 'jss': 'JSS', 'ss': 'SS'}.get(s, s)
+        for s in signup.sections
+    )
+    body = (
+        f'A school was created on Kowe from kowe.app/start.\n\n'
+        f'School: {signup.school_name}\n'
+        f'Address: {_primary_domain(signup.tenant) if signup.tenant else signup.slug}\n'
+        f'State: {signup.state}\n'
+        f'Sections: {sections}\n\n'
+        f'Owner: {signup.first_name} {signup.last_name}\n'
+        f'Email: {signup.email}\n'
+        f'Phone: {signup.phone}\n'
+    )
+    try:
+        EmailMultiAlternatives(
+            subject=f'New school on Kowe: {signup.school_name}',
+            body=body,
+            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@ems.local'),
+            to=recipients,
+        ).send(fail_silently=False)
+    except Exception:
+        logger.exception('Could not email the platform about signup %s', signup.pk)
+
+
+def signup_status(token):
+    """
+    ``{status, slug, error?}`` for the holder of ``token``, or None if the
+    token is bad. A ``provisioning`` row past ``STALE_PROVISIONING`` is
+    failed here so the owner can retry.
+    """
+    signup = signup_from_token(token)
+    if signup is None:
+        return None
+    if (
+        signup.status == SchoolSignup.Status.PROVISIONING
+        and timezone.now() - signup.updated_at > STALE_PROVISIONING
+    ):
+        _fail(signup, 'Provisioning did not finish in time.')
+    body = {'status': signup.status, 'slug': signup.slug}
+    if signup.status == SchoolSignup.Status.FAILED:
+        body['error'] = "We couldn't finish creating your school. Try again."
+    return body
+
+
+def retry_signup(token):
+    """Re-queue a ``failed`` row (D6). The address is checked and held again."""
+    from platform_admin.services import validate_new_slug
+
+    with transaction.atomic():
+        signup = signup_from_token(token, for_update=True)
+        if signup is None:
+            raise ValidationError({'signup_token': 'This sign-up has expired. Start again.'})
+        if signup.status != SchoolSignup.Status.FAILED:
+            return signup
+        if signup.user_id is None or not signup.slug:
+            raise ValidationError({'signup_token': 'This sign-up has expired. Start again.'})
+        try:
+            validate_new_slug(signup.slug, held_by=signup)
+        except ValidationError:
+            raise ValidationError({'slug': TAKEN})
+        _hold_slug(signup, signup.slug, [])
+        _queue_provisioning(signup)
+    return signup

@@ -204,16 +204,28 @@ def _validate_slug_format(slug: str) -> str:
     return schema_name
 
 
-def validate_new_slug(slug: str) -> str:
-    """Return the schema name for a new school slug, or raise ValidationError."""
-    from platform_admin.models import Domain, Tenant
+def validate_new_slug(slug: str, *, held_by=None) -> str:
+    """
+    Return the schema name for a new school slug, or raise ValidationError.
+
+    A slug held by a self-serve signup that is still being created is taken
+    too (EMS-Self-Serve-Signup-Playbook.md, D7); ``held_by`` is the signup
+    allowed to use its own hold.
+    """
+    from platform_admin.models import Domain, SchoolSignup, Tenant
 
     schema_name = _validate_slug_format(slug)
     domain = f'{slug}.{tenant_root_domain()}'
+    held = SchoolSignup.objects.filter(
+        slug=slug, status__in=SchoolSignup.HOLDING_STATUSES,
+    )
+    if held_by is not None:
+        held = held.exclude(pk=held_by.pk)
     if (
         Tenant.objects.filter(schema_name=schema_name).exists()
         or schema_exists(schema_name)
         or Domain.objects.filter(domain__iexact=domain).exists()
+        or held.exists()
     ):
         raise ValidationError({'slug': 'A school already uses this address.'})
     return schema_name
@@ -283,7 +295,7 @@ def _clean_school_name(school_name) -> str:
     return school_name
 
 
-def create_school(*, school_name, slug, actor, created_via, audit_details=None):
+def create_school(*, school_name, slug, actor, created_via, audit_details=None, signup=None):
     """
     Create a school: schema (with tenant migrations) and primary domain
     ``{slug}.{TENANT_ROOT_DOMAIN}``. Audited and sent to analytics with
@@ -292,6 +304,7 @@ def create_school(*, school_name, slug, actor, created_via, audit_details=None):
     Shared by the platform path (``provision_tenant``, which then invites the
     first admin) and self-serve signup (which makes the owner admin itself).
     On failure the partial tenant is dropped and the error re-raised.
+    ``signup`` is the self-serve signup holding ``slug``, if any.
     """
     from platform_admin.models import Domain, Tenant
 
@@ -300,7 +313,7 @@ def create_school(*, school_name, slug, actor, created_via, audit_details=None):
     created_via = Tenant.CreatedVia(created_via).value
     school_name = _clean_school_name(school_name)
     slug = normalize_slug(slug)
-    schema_name = validate_new_slug(slug)
+    schema_name = validate_new_slug(slug, held_by=signup)
 
     tenant = Tenant(
         schema_name=schema_name, school_name=school_name, is_active=True, created_via=created_via,

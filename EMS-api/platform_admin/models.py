@@ -358,8 +358,19 @@ class SchoolSignup(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    # Statuses that hold ``slug`` so no one else can take it (D7).
+    HOLDING_STATUSES = (Status.VERIFIED, Status.PROVISIONING)
+
     class Meta:
         ordering = ['-created_at']
+        constraints = [
+            # Two owners racing for one address: the second insert fails.
+            models.UniqueConstraint(
+                fields=['slug'],
+                condition=models.Q(status__in=['verified', 'provisioning']) & ~models.Q(slug=''),
+                name='uniq_schoolsignup_held_slug',
+            ),
+        ]
 
     def __str__(self):
         return f'{self.email} ({self.get_status_display()})'
