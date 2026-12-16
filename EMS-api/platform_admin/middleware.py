@@ -37,6 +37,8 @@ _PUBLIC_PATH_PREFIXES = (
     '/api/auth/',
     # Self-serve school signup (kowe.app/start): no school exists yet.
     '/api/signup/',
+    # kowe.app/login school lookup: public, picks no school by header.
+    '/api/schools/',
 )
 
 # Pre-login endpoints pick the school from ``X-Tenant-Slug`` only. A stale

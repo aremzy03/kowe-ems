@@ -269,6 +269,7 @@ REST_FRAMEWORK = {
         # Self-serve signup (EMS-Self-Serve-Signup-Playbook.md, D10), per IP.
         'signup_check': env('SIGNUP_CHECK_THROTTLE_RATE', default='60/min'),
         'signup_create': env('SIGNUP_CREATE_THROTTLE_RATE', default='5/day'),
+        'school_lookup': env('SCHOOL_LOOKUP_THROTTLE_RATE', default='60/min'),
     },
     'NUM_PROXIES': NUM_PROXIES,
     # Reports handled 5xx to PostHog (DRF turns exceptions into responses

@@ -82,6 +82,7 @@ REST_FRAMEWORK = {
         'auth_refresh': '300/min',
         'signup_check': '60/min',
         'signup_create': '5/day',
+        'school_lookup': '60/min',
     },
 }
 
