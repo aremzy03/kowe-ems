@@ -57,20 +57,36 @@ export function whatsappHref(): string | null {
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`;
 }
 
+/** Looks like a web address or link rather than a name: a scheme, a dot or a slash, and no spaces. */
+export function looksLikeLink(input: string): boolean {
+  const v = input.trim();
+  return !/\s/.test(v) && /:\/\/|[./]/.test(v);
+}
+
 /**
- * The school's web name from whatever was typed or pasted: "bright-stars",
- * "Bright Stars", "bright-stars.kowe.app" or "https://bright-stars.kowe.app/login".
- * School subdomains are lowercase letters, digits and hyphens.
+ * The school's address (its subdomain) from whatever was typed or pasted
+ * (EMS-Marketing-Login-Playbook.md, D4):
+ * - a link or host, "https://bright-stars.kowe.app/login" or
+ *   "bright-stars.kowe.app": the first part of the host, on any domain (so a
+ *   staging or local link works too);
+ * - an address, "bright-stars";
+ * - a name, "St. Mary's College": made into one, "st-marys-college", the way
+ *   /start suggests addresses. `fromName` says so, so the page can explain.
  */
-export function normaliseSlug(input: string): string {
-  return input
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, "")
-    .replace(/^www\./, "")
-    .replace(new RegExp(`\\.${SCHOOL_DOMAIN.replace(/\./g, "\\.")}.*$`), "")
-    .replace(/[/:?#].*$/, "")
-    .replace(/\s+/g, "-");
+export function readSchoolAddress(input: string): { slug: string; fromName: boolean } {
+  const v = input.trim().toLowerCase();
+  if (looksLikeLink(v)) {
+    const host = v.replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/^www\./, "").split(/[/:?#]/)[0];
+    return { slug: host.split(".")[0], fromName: false };
+  }
+  const slug = v
+    .replace(/['’]/g, "")
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/, "");
+  return { slug, fromName: slug !== v };
 }
 
 export function isValidSlug(slug: string): boolean {

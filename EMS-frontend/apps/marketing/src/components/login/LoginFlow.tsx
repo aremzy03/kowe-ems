@@ -11,7 +11,7 @@ import {
   rememberedSchool,
   type RememberedSchool,
 } from "@/lib/school-lookup";
-import { SCHOOL_DOMAIN, SIGNUP_OPEN, isValidSlug, normaliseSlug } from "@/lib/site";
+import { SCHOOL_DOMAIN, SIGNUP_OPEN, isValidSlug, looksLikeLink, readSchoolAddress } from "@/lib/site";
 import type { SignupError } from "@/lib/signup-api";
 
 /**
@@ -35,7 +35,7 @@ export function LoginFlow() {
         Log in to your school
       </h1>
       <p className="mt-4 text-pretty text-lg leading-relaxed">
-        Type your school&apos;s Kowe address. You&apos;ll sign in on your school&apos;s own page.
+        Find your school, then sign in on its own page.
       </p>
 
       <div className="mt-8 rounded-nb-lg border-2 border-ink bg-paper-card p-5 shadow-nb sm:p-7">
@@ -110,7 +110,7 @@ function Remembered({ school, onForget }: { school: RememberedSchool; onForget: 
         )}
       </a>
       <p className="mt-5 text-[15px] text-ink/80">
-        Kowe remembered this school on this device.{" "}
+        Saved on this device.{" "}
         <button type="button" onClick={onForget} className={`${linkClass} text-ink`}>
           Not your school? Use another address
         </button>
@@ -134,17 +134,14 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
   async function submit(e: FormEvent) {
     e.preventDefault();
     setAlert(null);
-    const slug = normaliseSlug(value);
-    if (!slug) {
-      setError(`Type your school's address, the part before .${SCHOOL_DOMAIN}.`);
-      return;
-    }
-    if (!isValidSlug(slug)) {
-      setError("Use only letters, numbers and hyphens, as in bright-stars.");
+    const { slug, fromName } = readSchoolAddress(value);
+    if (!slug || !isValidSlug(slug)) {
+      setError(`Type your school's address, the part before .${SCHOOL_DOMAIN}, or its name.`);
+      input.current?.focus();
       return;
     }
     setError(null);
-    setBusy("Finding your school…");
+    setBusy(`Looking for ${slug}.${SCHOOL_DOMAIN}…`);
     try {
       const school = await lookupSchool(slug);
       track("school_lookup", { found: true, slug: school.slug });
@@ -158,7 +155,9 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
       if (e.status === 404) {
         track("school_lookup", { found: false });
         setError(
-          `We couldn't find a school at ${slug}.${SCHOOL_DOMAIN}. Check the spelling, or ask your school for its Kowe address.`,
+          fromName
+            ? `We couldn't find a school at ${slug}.${SCHOOL_DOMAIN}. Schools choose their own address, so it may be shorter: ask your school's admin or bursar.`
+            : `We couldn't find a school at ${slug}.${SCHOOL_DOMAIN}. Check the spelling, or ask your school for its Kowe address.`,
         );
         input.current?.focus();
       } else {
@@ -199,12 +198,15 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
           size={1}
           className="w-full min-w-0 flex-1 bg-transparent px-3 py-2.5 font-mono text-[16px] text-ink outline-none placeholder:text-ink/65"
         />
-        <span className="flex shrink-0 items-center border-l-2 border-ink bg-kraft px-3 font-mono text-[15px] text-ink/80">
-          .{SCHOOL_DOMAIN}
-        </span>
+        {/* A pasted link already has its domain: no suffix after it. */}
+        {looksLikeLink(value) ? null : (
+          <span className="flex shrink-0 items-center border-l-2 border-ink bg-kraft px-3 font-mono text-[15px] text-ink/80">
+            .{SCHOOL_DOMAIN}
+          </span>
+        )}
       </div>
       <p id={`${id}-hint`} className="mt-1.5 text-sm text-ink/75">
-        Or paste the link your school sent you.
+        Or type the school&apos;s name, or paste the link your school sent you.
       </p>
       <FieldError id={errorId} announce>
         {error}

@@ -39,14 +39,14 @@
 Inactive schools look exactly like unknown ones. School addresses are public by nature (they are web addresses) and the signup address check already says whether one is taken, so this reveals nothing new. Add `/api/schools/` to `_PUBLIC_PATH_PREFIXES`.
 
 **D4 — The `/login` page.** Same shell as `/start` (header, logo, "Back to kowe.app"), **medium intensity**: one framed card, not the four-step desk.
-- Heading "Log in to your school". Sub-line: "Type your school's Kowe address. You'll sign in on your school's own page."
-- One field, labelled "Your school's address", in JetBrains Mono with the `.{SCHOOL_DOMAIN}` suffix shown like `/start` screen 3, `inputmode="url"`, no autocorrect. The visitor may paste a whole URL (`https://bright-stars.kowe.app/login`) or a domain: keep only the first label, using `normaliseSlug` from `site.ts` (today it lower-cases, strips `http(s)://` and everything from `.{SCHOOL_DOMAIN}` on, so a pasted login URL already works; also drop a leading `www.` and anything after the first `/` when the domain was left off).
-- Button "Continue". On submit: lookup (D3). Found → remember (D5) → `window.location.assign(login_url)`. 404 → field error "We couldn't find a school at {slug}.{SCHOOL_DOMAIN}. Check the spelling, or ask your school for its Kowe address." 429 or network errors → the `call()` message in a `FormAlert`.
+- Heading "Log in to your school". Sub-line: "Find your school, then sign in on its own page." (It used to say "Type your school's Kowe address", which also showed above the remembered card, where there is nothing to type.)
+- One field, labelled "Your school's address", in JetBrains Mono with the `.{SCHOOL_DOMAIN}` suffix shown like `/start` screen 3, `inputmode="url"`, no autocorrect. Hint: "Or type the school's name, or paste the link your school sent you." `readSchoolAddress` in `site.ts` reads what was typed: a link or host on any domain (`https://bright-stars.kowe.app/login`, `bright-stars.kowe.app`, a staging or local link) gives the host's first part; a name ("St. Mary's College") is made into an address (`st-marys-college`); anything else is used as the address. The suffix hides while the field holds a link (`looksLikeLink`), so it never reads "…/login .kowe.app". (Corrected 2026-12-16 after the /impeccable critique: a name used to be refused with "Use only letters, numbers and hyphens".)
+- Button "Continue". On submit: "Looking for {slug}.{SCHOOL_DOMAIN}…", then lookup (D3). Found → remember (D5) → `window.location.assign(login_url)`. 404 → field error (announced): "We couldn't find a school at {slug}.{SCHOOL_DOMAIN}. Check the spelling, or ask your school for its Kowe address.", or, when the address came from a name, "…Schools choose their own address, so it may be shorter: ask your school's admin or bursar." Nothing usable typed → "Type your school's address, the part before .{SCHOOL_DOMAIN}, or its name." 429 or network errors → the `call()` message in a `FormAlert`.
 - Under the card: "Don't know the address? Your school's admin or bursar can tell you. It's also in every Kowe email and WhatsApp message from your school." When `SIGNUP_OPEN`: "Running a school that isn't on Kowe yet? **Get started**" → `/start`.
 - `?school=` on the URL pre-fills the field (so other pages can link straight here).
 
 **D5 — Remember the school on this device.** `localStorage` key `kowe.lastSchool` = `{slug, schoolName, loginUrl, savedAt}`. No personal data. Written on a successful lookup (D4) and by `/start` just before the hand-off (`Building`, when `ready`: slug and school name from the form, `loginUrl` = `school_url + "/login"`).
-- On `/login`, when a remembered school exists, the card shows it first: the school name, its address in mono, a primary **Continue to {schoolName}** button (goes straight to `loginUrl`, no lookup), and a quiet "Not your school? Use another address" link that forgets it and shows the field.
+- On `/login`, when a remembered school exists, the card shows it first: the school name, its address in mono, a primary **Continue to {schoolName}** button (goes straight to `loginUrl`, no lookup), and a quiet line "Saved on this device. **Not your school? Use another address**", whose link forgets it and shows the field.
 - One school only (the last one). A stored value that fails to parse is dropped silently.
 - Render the remembered state only after mount (hydration-safe). Never pre-render it into the static HTML.
 
@@ -106,7 +106,7 @@ Rules:
 
 ## Prompt 2 — Marketing `/login`
 
-1. `src/lib/site.ts`: `LOGIN_OPEN` (D2). Extend `normaliseSlug` per D4 (leading `www.`, a path without the domain). Remove `schoolLoginUrl` (D6).
+1. `src/lib/site.ts`: `LOGIN_OPEN` (D2). `readSchoolAddress` and `looksLikeLink` per D4 (they replaced `normaliseSlug`). Remove `schoolLoginUrl` (D6).
 2. `src/lib/school-lookup.ts`: `lookupSchool(slug)` on top of `call()` from `signup-api.ts` (export `call` if needed); `rememberSchool`, `rememberedSchool`, `forgetSchool` (D5).
 3. `src/app/login/page.tsx` + `src/components/login/LoginFlow.tsx` per D4 and D5, with metadata "Log in to your school — Kowe" and `noindex` when `LOGIN_OPEN` is off. Reuse `components/signup/controls.tsx` (move it to a shared folder if both flows now use it).
 4. Links per D7: nav, footer (remove `SchoolFinder.tsx`), `/start` screen 1. `/start`'s `Building` calls `rememberSchool` on `ready`.
