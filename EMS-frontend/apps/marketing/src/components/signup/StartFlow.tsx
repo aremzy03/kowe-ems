@@ -12,7 +12,7 @@ import {
   suggestSlug,
   type Section,
 } from "@/lib/signup-api";
-import { CONTACT_EMAIL, SCHOOL_DOMAIN, TURNSTILE_SITE_KEY, whatsappHref } from "@/lib/site";
+import { CONTACT_EMAIL, PRIVACY_URL, SCHOOL_DOMAIN, TERMS_URL, TURNSTILE_SITE_KEY, whatsappHref } from "@/lib/site";
 import { FieldError, FormAlert, PrimaryButton, SelectField, TextField, fieldClass, linkClass } from "@/components/form/controls";
 import { SECTION_LABELS, Slip, type SlipStage } from "./Slip";
 import { Turnstile } from "./Turnstile";
@@ -812,16 +812,8 @@ function YourSchool({
               className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-accent-1)]"
             />
             <span>
-              I agree to the{" "}
-              {/* TODO(terms): kowe.app/terms and /privacy don't exist yet (playbook D12). */}
-              <a href="#" className={linkClass}>
-                Terms
-              </a>{" "}
-              and the{" "}
-              <a href="#" className={linkClass}>
-                Privacy Policy
-              </a>
-              .
+              I agree to the <PolicyLink href={TERMS_URL}>Terms</PolicyLink> and the{" "}
+              <PolicyLink href={PRIVACY_URL}>Privacy Policy</PolicyLink>.
             </span>
           </label>
           <FieldError id="terms-error">{errors.terms_accepted}</FieldError>
@@ -832,6 +824,21 @@ function YourSchool({
         </PrimaryButton>
       </div>
     </form>
+  );
+}
+
+/**
+ * A policy the owner agrees to. It opens in a new tab so the half-filled form
+ * stays put. Without a URL (local, preview) the words stay plain text rather
+ * than a link that goes nowhere; production builds require both URLs.
+ */
+function PolicyLink({ href, children }: { href: string; children: React.ReactNode }) {
+  if (!href) return <>{children}</>;
+  return (
+    <a href={href} target="_blank" rel="noopener" className={linkClass}>
+      {children}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
   );
 }
 
@@ -856,8 +863,8 @@ function AddressStatus({
           <path d="M3 8.4 6.4 11.5 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         <span>
-          Free. Staff and parents will sign in at <span className="font-mono [overflow-wrap:anywhere]">{slug}.{SCHOOL_DOMAIN}</span>. You
-          can change it later.
+          Free. Staff and parents will sign in at <span className="font-mono [overflow-wrap:anywhere]">{slug}.{SCHOOL_DOMAIN}</span>. Pick
+          carefully: changing it later means asking Kowe.
         </span>
       </span>
     );

@@ -146,6 +146,7 @@ does not read GitHub Environments, so these are set here, not in GitHub:
 | `NEXT_PUBLIC_SIGNUP_OPEN` | `true` opens self-serve sign-up: every waitlist button becomes **Get started** → `/start`. Unset keeps the waitlist site, and `/start` only says sign-up isn't open yet. See [Self-serve school sign-up](#self-serve-school-sign-up) before turning it on |
 | `NEXT_PUBLIC_API_URL` | `https://api.kowe.app`; `/start` calls the signup API here. **Required (https) on `main` when sign-up is open** |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Turnstile site key for `/start`. **Required on `main` when sign-up is open**; unset skips the check |
+| `NEXT_PUBLIC_TERMS_URL`, `NEXT_PUBLIC_PRIVACY_URL` | The Terms and Privacy Policy that `/start`'s required "I agree" box links to (opened in a new tab): a path on kowe.app such as `/terms`, or an `https://` link. **Required on `main` when sign-up is open**; unset shows the words without links |
 | `NEXT_PUBLIC_WHATSAPP_NUMBER` | `234…` (no `+`). Adds a prefilled WhatsApp link to the hero and the closing section ("join the waitlist", or "a question before I sign up" when sign-up is open) |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | contact address |
 | `NEXT_PUBLIC_SCHOOLS_LIVE` | `true` once schools can log in: shows the nav "Log in" link, the footer's "Find your school" block and the `/login` page. `NEXT_PUBLIC_SIGNUP_OPEN=true` turns all three on as well, so set this only to open logins while sign-up stays closed. With both unset, `/login` only says logins open at launch |

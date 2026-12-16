@@ -9,7 +9,8 @@ const repoRoot = path.join(__dirname, "../..");
  * stops (and the live site stays as it was) unless:
  *  - sign-up closed (the waitlist site): the Tally embed URL is set;
  *  - sign-up open (NEXT_PUBLIC_SIGNUP_OPEN=true): /start can reach the API
- *    over https and has a Turnstile site key.
+ *    over https, has a Turnstile site key, and its required "I agree"
+ *    checkbox links to real Terms and Privacy pages.
  * Preview branches, CI and local builds still build, and show a placeholder.
  */
 const PRODUCTION_BRANCH = "main";
@@ -22,6 +23,12 @@ if (process.env.WORKERS_CI_BRANCH === PRODUCTION_BRANCH) {
     }
     if (!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()) {
       throw new Error(`NEXT_PUBLIC_TURNSTILE_SITE_KEY must be set for a production build of kowe.app with sign-up open. ${where}`);
+    }
+    for (const name of ["NEXT_PUBLIC_TERMS_URL", "NEXT_PUBLIC_PRIVACY_URL"]) {
+      const url = process.env[name]?.trim() ?? "";
+      if (!/^(https:\/\/|\/[a-z])/.test(url)) {
+        throw new Error(`${name} must be a path such as /terms or an https:// link for a production build of kowe.app with sign-up open (got "${url}"). ${where}`);
+      }
     }
   } else {
     const tally = process.env.NEXT_PUBLIC_TALLY_FORM_URL?.trim() ?? "";

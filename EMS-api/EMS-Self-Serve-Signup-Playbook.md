@@ -77,7 +77,9 @@ The provisioning task then creates the owner's `SchoolMembership` with role `adm
 
 **D11 — The platform team hears about every new school.** After `ready`, email `PLATFORM_SIGNUP_NOTIFY_EMAIL` (comma-separated; empty = off): school, address, owner name/email/phone, state, sections. The platform school list (`GET /api/platform/tenants/`) gains `created_via` in each row and a `?created_via=` filter, and the platform app shows it as a column ("Self-serve" / "Platform").
 
-**D12 — Terms.** Screen 3 has a required checkbox: "I agree to the Terms and the Privacy Policy" (links to `kowe.app/terms` and `kowe.app/privacy`). `terms_accepted_at` is stored. **Open item:** those two pages don't exist yet. Until they do, `create` still requires the box, and the links point to `#` with a `TODO(terms)` comment. Don't turn `NEXT_PUBLIC_SIGNUP_OPEN` on in production before the pages exist.
+**D12 — Terms.** Screen 3 has a required checkbox: "I agree to the Terms and the Privacy Policy" (links to `kowe.app/terms` and `kowe.app/privacy`). `terms_accepted_at` is stored. **Open item:** those two pages don't exist yet. The links come from `NEXT_PUBLIC_TERMS_URL` and `NEXT_PUBLIC_PRIVACY_URL` (a kowe.app path or an `https://` link; they open in a new tab so the form stays). Unset, the words show without links. `next.config.ts` fails a production build with sign-up open unless both are set, so sign-up can't go live agreeing to pages that don't exist. (Corrected 2026-12-16 after the /impeccable critique: the links used to be `href="#"`.)
+
+**D12a — The school address is permanent for now.** Nothing can rename a school's address yet (only its name). Screen 3's "address is free" line says so: "Pick carefully: changing it later means asking Kowe." (It used to say "You can change it later", which wasn't true.) **Open item:** an address rename, run by the platform team on request, is planned as its own playbook: it changes the schema and subdomain and breaks links already sent to staff and parents. Until it exists, a request means a manual move.
 
 **D13 — The waitlist swaps out behind a flag.** New build flag `NEXT_PUBLIC_SIGNUP_OPEN` (`src/lib/site.ts`, `SIGNUP_OPEN`).
 - **Off (default):** the site is exactly as today. `/start` is still built (static export) but only says "Kowe isn't open for sign-up yet" and links back to `/#waitlist`.
@@ -225,4 +227,5 @@ Rules:
 - [ ] A forced provisioning failure leaves no schema, and "Try again" works.
 - [ ] The platform team gets the new-school email; the platform list shows Source "Self-serve".
 - [ ] PostHog funnel `signup_started → school_provisioned → signup_handoff_completed` shows the run.
-- [ ] Open before production: Terms and Privacy pages (D12), Turnstile keys, `NEXT_PUBLIC_SIGNUP_OPEN=true` on the production build.
+- [ ] Open before production: Terms and Privacy pages and their `NEXT_PUBLIC_TERMS_URL` / `NEXT_PUBLIC_PRIVACY_URL` (D12), Turnstile keys, `NEXT_PUBLIC_SIGNUP_OPEN=true` on the production build.
+- [ ] Later: an address rename for the platform team (D12a), so "changing it later means asking Kowe" has a real path.

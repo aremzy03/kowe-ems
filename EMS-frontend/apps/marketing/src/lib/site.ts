@@ -36,6 +36,15 @@ export const LOGIN_OPEN = SCHOOLS_LIVE || SIGNUP_OPEN;
 /** The Kowe API, e.g. https://api.kowe.app. /start and /login call it from the browser. */
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:8000").replace(/\/$/, "");
 
+/**
+ * The Terms and Privacy Policy that /start's required checkbox agrees to
+ * (EMS-Self-Serve-Signup-Playbook.md, D12): a path on kowe.app such as /terms,
+ * or a full https:// link. Empty: the words show without links (local,
+ * preview); next.config.ts refuses a production build with sign-up open.
+ */
+export const TERMS_URL = process.env.NEXT_PUBLIC_TERMS_URL?.trim() || "";
+export const PRIVACY_URL = process.env.NEXT_PUBLIC_PRIVACY_URL?.trim() || "";
+
 /** Cloudflare Turnstile site key for /start. Empty skips the check (local, CI). */
 export const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || "";
 
