@@ -33,7 +33,6 @@ type SlipProps = {
  * school once it's built (the marketing page's one-record thesis).
  */
 export function Slip({ schoolName, slug, sections, state, owner, stage, className = "" }: SlipProps) {
-  const stamp = STAMP[stage];
   const rows: [string, React.ReactNode, boolean][] = [
     ["Owner", owner || "—", !owner],
     [
@@ -76,12 +75,43 @@ export function Slip({ schoolName, slug, sections, state, owner, stage, classNam
           </div>
         ))}
       </dl>
-      <span
-        key={stage}
-        className={`stamp absolute right-4 top-4 rotate-[4deg] rounded-nb-sm border-2 px-2 py-1 text-[12px] ${stamp.className}`}
-      >
-        {stamp.label}
-      </span>
+      <Stamp stage={stage} className="absolute right-4 top-4" />
+    </figure>
+  );
+}
+
+/** DRAFT, BUILDING or READY. Keyed by stage so READY pops in when it lands. */
+function Stamp({ stage, className = "" }: { stage: SlipStage; className?: string }) {
+  const stamp = STAMP[stage];
+  return (
+    <span
+      key={stage}
+      className={`stamp rotate-[4deg] rounded-nb-sm border-2 px-2 py-1 text-[12px] ${stamp.className} ${className}`}
+    >
+      {stamp.label}
+    </span>
+  );
+}
+
+/**
+ * The record's head on phones, where the full Slip would sit below the
+ * form: the name, the address and the stamp, so the owner sees the school
+ * take shape and the READY stamp land.
+ */
+export function SlipStrip({ schoolName, slug, stage }: { schoolName: string; slug: string; stage: SlipStage }) {
+  return (
+    <figure
+      aria-label="Your school's record"
+      className="flex items-center justify-between gap-3 rounded-nb border-2 border-ink bg-kraft px-4 py-3"
+    >
+      <div className="min-w-0">
+        <p className="truncate font-heading text-lg font-bold leading-tight">{schoolName || "Your school"}</p>
+        <p className="mt-0.5 truncate font-mono text-[14px]">
+          <span className="font-bold">{slug || "your-school"}</span>
+          <span className="text-ink/70">.{SCHOOL_DOMAIN}</span>
+        </p>
+      </div>
+      <Stamp key={stage} stage={stage} className="shrink-0" />
     </figure>
   );
 }

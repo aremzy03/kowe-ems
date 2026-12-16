@@ -23,7 +23,7 @@ import {
   focusFirstInvalid,
   linkClass,
 } from "@/components/form/controls";
-import { SECTION_LABELS, Slip, type SlipStage } from "./Slip";
+import { SECTION_LABELS, Slip, SlipStrip, type SlipStage } from "./Slip";
 import { Turnstile } from "./Turnstile";
 
 /* ── State kept for this tab (never the password) ─────────────────── */
@@ -177,6 +177,12 @@ export function StartFlow() {
 
         <Stepper current={data.step} />
 
+        {hydrated && data.step >= 3 ? (
+          <div className="mt-5 lg:hidden">
+            <SlipStrip schoolName={data.schoolName} slug={data.slug} stage={data.step === 5 ? stage : "draft"} />
+          </div>
+        ) : null}
+
         <div className="mt-6 rounded-nb-lg border-[3px] border-ink bg-paper-card p-5 shadow-nb-lg sm:p-7">
           <noscript>
             <p className="font-medium">Creating a school needs JavaScript. Turn it on and reload this page.</p>
@@ -237,7 +243,7 @@ export function StartFlow() {
         ) : null}
       </div>
 
-      <aside className={data.step === 5 ? "" : "hidden lg:block"}>
+      <aside className="hidden lg:block">
         <div className="lg:sticky lg:top-28 lg:mt-24">
           <Slip
             schoolName={data.schoolName}
@@ -1214,8 +1220,11 @@ function Building({
       ) : null}
       {ready ? (
         <a href={ready.target} className={primary}>
-          Open {school}
-          <span aria-hidden="true">→</span>
+          {/* One text run, so the arrow wraps with the last word on a phone. */}
+          <span className="text-balance">
+            Open {school}
+            <span aria-hidden="true">&nbsp;→</span>
+          </span>
         </a>
       ) : null}
       {failed && addressTaken ? (

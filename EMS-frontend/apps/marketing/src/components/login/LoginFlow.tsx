@@ -102,12 +102,15 @@ function Remembered({ school, onForget }: { school: RememberedSchool; onForget: 
         aria-busy={leaving || undefined}
         className="nb-interactive mt-6 inline-flex w-full items-center justify-center gap-2 rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 text-center font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg"
       >
-        {leaving ? `Opening ${school.schoolName}…` : `Continue to ${school.schoolName}`}
-        {!leaving && (
-          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" className="shrink-0">
-            <path d="M3 9h11M10 4.5 14.5 9 10 13.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        )}
+        {/* One text run, so on a narrow phone the arrow wraps with the last word, not alone. */}
+        <span className="text-balance">
+          {leaving ? `Opening ${school.schoolName}…` : `Continue to ${school.schoolName}`}
+          {!leaving && (
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" className="ml-2 inline-block align-[-2px]">
+              <path d="M3 9h11M10 4.5 14.5 9 10 13.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
+        </span>
       </a>
       <p className="mt-5 text-[15px] text-ink/80">
         Saved on this device.{" "}
