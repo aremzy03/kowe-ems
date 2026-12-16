@@ -19,8 +19,9 @@ const FINAL = 8;
 
 /*
  * Steps are grouped by the desk they happen on. A desk's steps start once
- * the visitor has reached it (its top is in the upper 70% of the screen),
- * so on a phone, where the desks stack, each desk plays as it scrolls up.
+ * the visitor can see most of it, so on a phone, where the desks stack,
+ * each desk plays as it scrolls up, and on a laptop, where they sit in one
+ * row under the hero, nothing plays while only their tops show.
  * A desk already scrolled past finishes at once instead of holding the
  * rest of the story. Delays are milliseconds after the desk's segment starts.
  */
@@ -31,8 +32,17 @@ const SEGMENTS: { desk: number; steps: [number, number][] }[] = [
   { desk: 3, steps: [[1300, 8]] },
 ];
 
-/** A desk counts as reached when its top is above this share of the viewport. */
-const REACHED = 0.7;
+/** A desk counts as reached once nearly all of it is on screen (its last lines carry the payoff)... */
+const SEEN = 0.85;
+/** ...or, for a desk taller than the screen, once its top is above this share of it. */
+const TALL_TOP = 0.35;
+
+function isReached(el: HTMLElement) {
+  const r = el.getBoundingClientRect();
+  const vh = window.innerHeight;
+  const visible = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+  return visible >= r.height * SEEN || r.top < vh * TALL_TOP;
+}
 
 const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 
@@ -73,9 +83,8 @@ export function Relay() {
         if (id !== run.current) return finish("cancelled");
         const el = desks.current[desk];
         if (!el) return finish("here");
-        const r = el.getBoundingClientRect();
-        if (r.bottom <= 0) return finish("passed");
-        if (r.top < window.innerHeight * REACHED) return finish("here");
+        if (el.getBoundingClientRect().bottom <= 0) return finish("passed");
+        if (isReached(el)) return finish("here");
       };
       const finish = (v: "here" | "passed" | "cancelled") => {
         window.removeEventListener("scroll", check);
@@ -136,12 +145,13 @@ export function Relay() {
   }, [play]);
 
   const replay = () => {
-    const top = desks.current[0]?.getBoundingClientRect().top ?? 0;
+    const first = desks.current[0];
+    const top = first?.getBoundingClientRect().top ?? 0;
     // The sticky header covers the top of the page by scroll-padding-top.
     const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
     // On a phone the teacher's desk is far above the caption: bring it back
     // into view first, so the replay starts where the visitor is looking.
-    if (top < header || top > window.innerHeight * REACHED) {
+    if (top < header || (first && !isReached(first))) {
       root.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     play();

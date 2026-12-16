@@ -506,16 +506,24 @@ function Setup() {
 function Waitlist() {
   const wa = whatsappHref();
   return (
-    <Section id="waitlist" className="py-20 lg:py-28">
+    // Every "Join the waitlist" button lands here. On a phone the form comes
+    // straight after the heading and one line, so it's on screen when the
+    // visitor lands; the rest of the copy and the other ways in follow it.
+    <Section id="waitlist" className="pb-20 pt-6 sm:pt-12 lg:py-28">
       <div data-reveal="sheet" className="overflow-hidden rounded-nb-lg border-[3px] border-ink bg-paper-card shadow-nb-xl">
-        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
-          <div className="border-b border-ink p-6 sm:p-10 lg:border-b-0 lg:border-r">
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)] lg:grid-rows-[auto_1fr]">
+          <div className="border-b border-ink p-6 pb-5 sm:p-10 sm:pb-8 lg:border-b-0 lg:pb-0">
             <H2>Join the waitlist.</H2>
-            <p className="mt-5 max-w-[48ch] text-pretty text-xl leading-relaxed">
+            <p className="mt-4 max-w-[48ch] text-pretty text-xl leading-relaxed sm:mt-5">
               Kowe isn&apos;t open to schools yet. Waitlist schools are the first we open to, and we&apos;ll help
               you set up your classes, students and fees.
             </p>
-            <p className="mt-4 max-w-[52ch] leading-relaxed text-ink/85">
+          </div>
+          <div className="border-b border-ink bg-paper-field p-4 sm:p-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-b-0 lg:border-l">
+            <WaitlistForm />
+          </div>
+          <div className="p-6 sm:p-10 lg:pt-4">
+            <p className="max-w-[52ch] leading-relaxed text-ink/85">
               Tell us about your school: its name, where it is, and roughly how many pupils you have. We&apos;ll get in
               touch when Kowe opens.
             </p>
@@ -536,9 +544,6 @@ function Waitlist() {
                 .
               </p>
             )}
-          </div>
-          <div className="bg-paper-field p-4 sm:p-8">
-            <WaitlistForm />
           </div>
         </div>
       </div>
