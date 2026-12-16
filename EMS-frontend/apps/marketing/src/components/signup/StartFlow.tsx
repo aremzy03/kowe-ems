@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { track } from "@/lib/analytics";
+import { rememberSchool } from "@/lib/school-lookup";
 import { NG_STATES } from "@/lib/ng-states";
 import {
   SignupError,
@@ -11,7 +13,7 @@ import {
   type Section,
 } from "@/lib/signup-api";
 import { CONTACT_EMAIL, SCHOOL_DOMAIN, TURNSTILE_SITE_KEY, whatsappHref } from "@/lib/site";
-import { FieldError, FormAlert, PrimaryButton, SelectField, TextField, fieldClass, linkClass } from "./controls";
+import { FieldError, FormAlert, PrimaryButton, SelectField, TextField, fieldClass, linkClass } from "@/components/form/controls";
 import { SECTION_LABELS, Slip, type SlipStage } from "./Slip";
 import { Turnstile } from "./Turnstile";
 
@@ -179,6 +181,14 @@ export function StartFlow() {
             <div className="min-h-[22rem]" aria-hidden="true" />
           )}
         </div>
+        {hydrated && data.step === 1 ? (
+          <p className="mt-6 text-[15px]">
+            Already have a school on Kowe?{" "}
+            <Link href="/login" className={linkClass}>
+              Log in
+            </Link>
+          </p>
+        ) : null}
       </div>
 
       <aside className={data.step === 4 ? "" : "hidden lg:block"}>
@@ -922,6 +932,14 @@ function Building({
           setReady(true);
           onStage("ready");
           const target = status.welcome_url ?? (status.school_url ? `${status.school_url}/login` : null);
+          // Next time on kowe.app/login: "Continue to {school}" (login playbook D5).
+          if (status.school_url) {
+            rememberSchool({
+              slug: status.slug,
+              schoolName: data.schoolName || status.slug,
+              loginUrl: `${status.school_url}/login`,
+            });
+          }
           clear();
           if (target) window.setTimeout(() => window.location.assign(target), 900);
           return;
@@ -948,7 +966,7 @@ function Building({
       stop = true;
       window.clearTimeout(timer);
     };
-  }, [data.token, attempt, failed, ready, onStage]);
+  }, [data.token, data.schoolName, attempt, failed, ready, onStage]);
 
   async function retry() {
     setRetrying(true);

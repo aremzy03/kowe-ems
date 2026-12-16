@@ -2,7 +2,7 @@
 
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 
-/** Shared look for /start's fields: paper field, 2px ink edge, indigo focus. */
+/** Shared look for the /start and /login fields: paper field, 2px ink edge, indigo focus. */
 export const fieldClass =
   "block w-full rounded-nb border-2 border-ink bg-paper-field px-3 py-2.5 text-[16px] text-ink placeholder:text-ink/50 outline-none transition-shadow focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent-1 aria-[invalid=true]:border-accent-2-ink aria-[invalid=true]:shadow-[inset_0_0_0_1px_var(--color-accent-2-ink)]";
 

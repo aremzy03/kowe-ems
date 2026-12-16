@@ -2,9 +2,8 @@
 import { Relay } from "@/components/Relay";
 import { RoleTabs } from "@/components/RoleTabs";
 import { WaitlistForm, WhatsAppButton } from "@/components/WaitlistForm";
-import { SchoolFinder } from "@/components/SchoolFinder";
 import { ScrollReveal } from "@/components/ScrollReveal";
-import { CONTACT_EMAIL, SCHOOLS_LIVE, SIGNUP_OPEN, TALLY_FORM_URL, WHATSAPP_NUMBER, whatsappHref } from "@/lib/site";
+import { CONTACT_EMAIL, LOGIN_OPEN, SIGNUP_OPEN, TALLY_FORM_URL, WHATSAPP_NUMBER, whatsappHref } from "@/lib/site";
 
 /*
  * The one call to action. With sign-up open (NEXT_PUBLIC_SIGNUP_OPEN) every
@@ -66,8 +65,8 @@ function SiteNav() {
           ))}
         </ul>
         <div className="flex items-center gap-3 sm:gap-4">
-          {SCHOOLS_LIVE && (
-            <a href="#school-login" className="text-[15px] font-medium decoration-accent-1 hover:underline">
+          {LOGIN_OPEN && (
+            <a href="/login" className="text-[15px] font-medium decoration-accent-1 hover:underline">
               Log in<span className="hidden sm:inline"> to your school</span>
             </a>
           )}
@@ -85,25 +84,35 @@ function SiteFooter() {
   return (
     <footer className="bg-ink text-paper">
       <div
-        className={`mx-auto grid max-w-[88rem] gap-12 px-5 py-14 sm:px-8 md:py-20 ${SCHOOLS_LIVE ? "md:grid-cols-[1.2fr_1fr]" : ""}`}
+        className={`mx-auto grid max-w-[88rem] gap-12 px-5 py-14 sm:px-8 md:py-20 ${LOGIN_OPEN ? "md:grid-cols-[1.2fr_1fr]" : ""}`}
       >
-        {SCHOOLS_LIVE && (
+        {LOGIN_OPEN && (
           <div id="school-login" className="scroll-mt-24">
-            <SchoolFinder live />
+            <p className="font-heading text-lg font-bold">Log in to your school</p>
+            <p className="mt-1 max-w-sm text-paper/85">For staff, parents and owners of schools already on Kowe.</p>
+            <a
+              href="/login"
+              className="mt-4 inline-flex items-center gap-2 rounded-nb border-2 border-paper bg-accent-2 px-4 py-2.5 font-heading text-[15px] font-bold text-ink transition-colors hover:bg-[#ff8f63]"
+            >
+              Find your school
+              <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true">
+                <path d="M3 9h11M10 4.5 14.5 9 10 13.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </a>
           </div>
         )}
-        <div className={SCHOOLS_LIVE ? "md:justify-self-end md:text-right" : ""}>
+        <div className={LOGIN_OPEN ? "md:justify-self-end md:text-right" : ""}>
           <img
             src="/brand/kowe-horizontal-reversed.svg"
             alt="Kowe"
             width={135}
             height={40}
-            className={`h-10 w-auto ${SCHOOLS_LIVE ? "md:ml-auto" : ""}`}
+            className={`h-10 w-auto ${LOGIN_OPEN ? "md:ml-auto" : ""}`}
           />
-          <p className={`mt-4 max-w-sm text-paper/85 ${SCHOOLS_LIVE ? "md:ml-auto" : ""}`}>
+          <p className={`mt-4 max-w-sm text-paper/85 ${LOGIN_OPEN ? "md:ml-auto" : ""}`}>
             Kowe takes its name from the Yoruba <span lang="yo">kọ́ wé</span>: to write, to record.
           </p>
-          <ContactLinks dark alignEnd={SCHOOLS_LIVE} />
+          <ContactLinks dark alignEnd={LOGIN_OPEN} />
           <p className="mt-8 text-pretty font-mono text-xs text-paper/70">© 2026 Kowe · Built in Nigeria for Nigerian schools</p>
         </div>
       </div>

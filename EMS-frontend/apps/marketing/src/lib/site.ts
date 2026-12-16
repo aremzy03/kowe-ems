@@ -26,7 +26,14 @@ export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || ""
  */
 export const SIGNUP_OPEN = process.env.NEXT_PUBLIC_SIGNUP_OPEN?.trim() === "true";
 
-/** The Kowe API, e.g. https://api.kowe.app. /start calls it from the browser. */
+/**
+ * kowe.app/login and the "Log in" links show. Once owners can create schools,
+ * their staff need a way in, so sign-up being open turns it on too
+ * (EMS-Marketing-Login-Playbook.md, D2).
+ */
+export const LOGIN_OPEN = SCHOOLS_LIVE || SIGNUP_OPEN;
+
+/** The Kowe API, e.g. https://api.kowe.app. /start and /login call it from the browser. */
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:8000").replace(/\/$/, "");
 
 /** Cloudflare Turnstile site key for /start. Empty skips the check (local, CI). */
@@ -41,20 +48,22 @@ export function whatsappHref(): string | null {
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`;
 }
 
-/** School subdomains are lowercase letters, digits and hyphens. */
+/**
+ * The school's web name from whatever was typed or pasted: "bright-stars",
+ * "Bright Stars", "bright-stars.kowe.app" or "https://bright-stars.kowe.app/login".
+ * School subdomains are lowercase letters, digits and hyphens.
+ */
 export function normaliseSlug(input: string): string {
   return input
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, "")
+    .replace(/^www\./, "")
     .replace(new RegExp(`\\.${SCHOOL_DOMAIN.replace(/\./g, "\\.")}.*$`), "")
+    .replace(/[/:?#].*$/, "")
     .replace(/\s+/g, "-");
 }
 
 export function isValidSlug(slug: string): boolean {
   return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug);
-}
-
-export function schoolLoginUrl(slug: string): string {
-  return `https://${slug}.${SCHOOL_DOMAIN}/login`;
 }

@@ -33,10 +33,16 @@ function firstMessage(value: unknown): string | null {
   return null;
 }
 
-async function call<T>(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
+type CallInit = { method?: string; body?: unknown; headers?: Record<string, string> };
+
+/**
+ * One call from kowe.app to the Kowe API (`path` under /api/). Plain fetch, no
+ * cookies. Failures become a SignupError with a line a visitor can act on.
+ */
+export async function kowe<T>(path: string, init: CallInit = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_URL}/api/signup/${path}`, {
+    response = await fetch(`${API_URL}/api/${path}`, {
       method: init.method ?? "POST",
       headers: { "Content-Type": "application/json", ...init.headers },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -64,6 +70,8 @@ async function call<T>(path: string, init: { method?: string; body?: unknown; he
     data,
   );
 }
+
+const call = <T,>(path: string, init: CallInit = {}) => kowe<T>(`signup/${path}`, init);
 
 export const signupApi = {
   start: (body: { first_name: string; last_name: string; email: string; phone: string; turnstile_token: string }) =>
