@@ -86,7 +86,7 @@ function CheckIcon() {
 }
 
 const LINK =
-  "inline-flex min-h-11 items-center font-semibold text-accent-1 underline underline-offset-4 hover:no-underline";
+  "inline-flex min-h-11 items-center font-semibold text-accent-1-ink underline underline-offset-4 hover:no-underline";
 
 function Strip({ data, current }: { data: SchoolSetup; current: SetupStepKey }) {
   return (
@@ -121,7 +121,7 @@ function Gaps({ gaps }: { gaps: SetupGap[] }) {
                     {id ? (
                       <Link
                         href={`/admin/enrollment?student=${encodeURIComponent(id)}`}
-                        className="text-accent-1 underline underline-offset-4 hover:no-underline"
+                        className="text-accent-1-ink underline underline-offset-4 hover:no-underline"
                       >
                         {item}
                         <span className="sr-only">: place in a class</span>

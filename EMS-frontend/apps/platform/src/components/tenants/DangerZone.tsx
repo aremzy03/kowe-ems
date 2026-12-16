@@ -238,7 +238,7 @@ export function DangerZone({ tenant, onAddressChanged, onDeleted }: Props) {
           </p>
           <div className="space-y-1.5">
             <Label htmlFor="addr-new">New address</Label>
-            <div className="flex items-stretch overflow-hidden rounded-[var(--radius-nb-sm)] border border-ink bg-paper-field focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-[3px] focus-within:outline-accent-1">
+            <div className="flex items-stretch overflow-hidden rounded-[var(--radius-nb-sm)] border border-ink bg-paper-field focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-[3px] focus-within:outline-accent-1-ink">
               <input
                 id="addr-new"
                 value={newSlug}

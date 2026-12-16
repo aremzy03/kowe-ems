@@ -77,7 +77,7 @@ function StatusChoice({
               key={option.value}
               className={cn(
                 "flex min-h-11 cursor-pointer select-none items-center justify-center rounded-[var(--radius-nb-sm)] px-1.5 text-sm sm:min-h-9",
-                "has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-1",
+                "has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-1-ink",
                 chosen
                   ? cn("border-2 border-ink font-semibold", STATUS_CHOSEN[option.value])
                   : "border-[1.5px] border-rule bg-paper-field text-ink/80 hover:border-ink",

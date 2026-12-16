@@ -59,7 +59,7 @@ export default function HomePage() {
                 {portal.description}
               </p>
               <span
-                className="nb-interactive inline-block border-2 border-ink bg-accent-1 px-3 py-1 text-sm font-semibold text-paper-card shadow-nb-sm"
+                className="nb-interactive inline-block border-2 border-ink bg-accent-1 px-3 py-1 text-sm font-semibold text-cream shadow-nb-sm"
                 style={{ fontFamily: "var(--font-heading)" }}
               >
                 Open {portal.href}
@@ -80,7 +80,7 @@ export default function HomePage() {
               Multi-tenant platform controls (separate Next app).
             </p>
             <span
-              className="nb-interactive inline-block border-2 border-ink bg-accent-1 px-3 py-1 text-sm font-semibold text-paper-card shadow-nb-sm"
+              className="nb-interactive inline-block border-2 border-ink bg-accent-1 px-3 py-1 text-sm font-semibold text-cream shadow-nb-sm"
               style={{ fontFamily: "var(--font-heading)" }}
             >
               Open {PLATFORM_ORIGIN}

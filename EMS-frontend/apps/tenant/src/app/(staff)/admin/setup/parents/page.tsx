@@ -41,7 +41,7 @@ import { useListParams } from "@/lib/list-params";
 const NO_FILTERS = {};
 
 const KEY = ["communications", "parent-invites"] as const;
-const LINK = "font-semibold text-accent-1 underline-offset-2 hover:underline";
+const LINK = "font-semibold text-accent-1-ink underline-offset-2 hover:underline";
 const CHECKBOX = "h-4 w-4 shrink-0 accent-[var(--color-accent-1)]";
 
 /** Summary boxes, in meter order. */

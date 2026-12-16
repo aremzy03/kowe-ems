@@ -92,7 +92,7 @@ export default function TwoFaSetupPage() {
     <AuthShell>
       <div className="rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink bg-paper-card p-6 shadow-nb-lg sm:p-8">
         <p
-          className="mb-1 text-sm text-accent-1"
+          className="mb-1 text-sm text-accent-1-ink"
           style={{ fontFamily: "var(--font-accent)" }}
         >
           School 2FA

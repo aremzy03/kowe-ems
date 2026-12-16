@@ -42,3 +42,4 @@ export {
 
 // Client-only primitives (Modal, Toast) live in `@/components/ui/client`
 // so server pages can import this barrel without pulling client chunks.
+export { ThemeSwitch } from "./theme-switch";

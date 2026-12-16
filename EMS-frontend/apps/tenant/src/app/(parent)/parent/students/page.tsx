@@ -22,7 +22,7 @@ export default function ParentStudentsPage() {
         actions={
           <Link
             href="/link-student"
-            className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-1 underline sm:min-h-0"
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-1-ink underline sm:min-h-0"
           >
             Link student
           </Link>

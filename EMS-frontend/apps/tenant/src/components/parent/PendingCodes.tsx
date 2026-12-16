@@ -90,7 +90,7 @@ export function PendingCodes() {
                 {outcome.failed.map(formatCode).join(", ")}
               </span>
               . It may be used or expired. Ask the school for a new one, then{" "}
-              <Link href="/link-student" className="font-semibold text-accent-1 underline">
+              <Link href="/link-student" className="font-semibold text-accent-1-ink underline">
                 link a student
               </Link>
               .

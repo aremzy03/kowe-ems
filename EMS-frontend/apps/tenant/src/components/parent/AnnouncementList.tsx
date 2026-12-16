@@ -67,7 +67,7 @@ export function AnnouncementList({ limit }: { limit?: number }) {
           {all.length > shown.length ? (
             <Link
               href="/parent/announcements"
-              className="text-sm font-semibold text-accent-1 underline underline-offset-4"
+              className="text-sm font-semibold text-accent-1-ink underline underline-offset-4"
             >
               See all {all.length}
             </Link>

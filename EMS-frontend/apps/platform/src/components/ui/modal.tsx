@@ -52,7 +52,7 @@ export function Modal({
       className={cn(
         "fixed inset-0 m-auto max-h-[90vh] w-[min(100%-2rem,28rem)] overflow-auto",
         "rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink bg-paper-card p-0 shadow-nb-xl",
-        "backdrop:bg-ink/50",
+        "backdrop:bg-charcoal/50 dark:backdrop:bg-black/60",
         "open:flex open:flex-col",
         className,
       )}

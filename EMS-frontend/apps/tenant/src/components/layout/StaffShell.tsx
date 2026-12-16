@@ -29,7 +29,7 @@ export function StaffShell({ children }: StaffShellProps) {
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true">
           <button
             type="button"
-            className="absolute inset-0 bg-ink/40"
+            className="absolute inset-0 bg-charcoal/40 dark:bg-black/60"
             aria-label="Close navigation"
             onClick={() => setDrawerOpen(false)}
           />

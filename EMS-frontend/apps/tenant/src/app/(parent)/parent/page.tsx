@@ -24,7 +24,7 @@ import { useAppSession } from "@/lib/auth/use-app-session";
 import { childSubtitle, childTermLabel, useParentChildren } from "@/lib/parent/children";
 
 const LINK =
-  "inline-flex min-h-11 items-center text-sm font-semibold text-accent-1 underline-offset-2 hover:underline sm:min-h-0";
+  "inline-flex min-h-11 items-center text-sm font-semibold text-accent-1-ink underline-offset-2 hover:underline sm:min-h-0";
 
 function balanceOf(inv: Invoice): number {
   if (inv.outstanding_amount != null && inv.outstanding_amount !== "") {

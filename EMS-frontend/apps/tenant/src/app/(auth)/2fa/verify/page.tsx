@@ -88,7 +88,7 @@ function TwoFaVerifyForm() {
     <AuthShell>
       <div className="rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink bg-paper-card p-6 shadow-nb-lg sm:p-8">
         <p
-          className="mb-1 text-sm text-accent-1"
+          className="mb-1 text-sm text-accent-1-ink"
           style={{ fontFamily: "var(--font-accent)" }}
         >
           School 2FA
@@ -125,7 +125,7 @@ function TwoFaVerifyForm() {
                 onChange={(e) => updateDigit(index, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(index, e)}
                 aria-label={`Digit ${index + 1}`}
-                className="h-12 w-10 rounded-[var(--radius-nb)] border-[2.5px] border-ink bg-paper text-center text-lg font-bold shadow-nb-sm focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[3px] focus-visible:outline-accent-1 sm:h-14 sm:w-12"
+                className="h-12 w-10 rounded-[var(--radius-nb)] border-[2.5px] border-ink bg-paper text-center text-lg font-bold shadow-nb-sm focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[3px] focus-visible:outline-accent-1-ink sm:h-14 sm:w-12"
                 style={{ fontFamily: "var(--font-mono)" }}
               />
             ))}
@@ -138,7 +138,7 @@ function TwoFaVerifyForm() {
 
         <p className="mt-5 text-sm text-ink/70">
           First time?{" "}
-          <Link href="/2fa/setup" className="font-semibold text-accent-1 underline">
+          <Link href="/2fa/setup" className="font-semibold text-accent-1-ink underline">
             Set up authenticator
           </Link>
         </p>

@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Button, Card, CardBody, Input, Label, PageHeader } from "@/components/ui";
 import { Toast } from "@/components/ui/client";
 import { AnalyticsPreferenceCard } from "@/components/account/AnalyticsPreferenceCard";
+import { AppearanceCard } from "@/components/account/AppearanceCard";
 import { ChangePasswordCard } from "@/components/account/ChangePasswordCard";
 import { TwoFactorCard } from "@/components/account/TwoFactorCard";
 import { updateMyProfile } from "@/lib/api/auth";
@@ -97,6 +98,7 @@ export default function ProfilePage() {
 
       <ChangePasswordCard />
       <TwoFactorCard />
+      <AppearanceCard />
       <AnalyticsPreferenceCard />
 
       <Toast open={saved} message="Name saved." onClose={() => setSaved(false)} />

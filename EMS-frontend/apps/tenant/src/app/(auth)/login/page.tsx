@@ -140,7 +140,7 @@ function LoginForm() {
           <div>
             <div className="flex items-baseline justify-between gap-2">
               <Label htmlFor="password">Password</Label>
-              <Link href="/forgot-password" className="text-sm font-semibold text-accent-1 underline">
+              <Link href="/forgot-password" className="text-sm font-semibold text-accent-1-ink underline">
                 Forgot password?
               </Link>
             </div>
@@ -208,13 +208,13 @@ function LoginForm() {
         New parent?{" "}
         <Link
           href={codes.length ? `/parents/signup?codes=${codes.join(",")}` : "/parents/signup"}
-          className="font-semibold text-accent-1 underline">
+          className="font-semibold text-accent-1-ink underline">
           Create a parent account
         </Link>
       </p>
       <p className="mt-2 text-center text-sm text-ink/70">
         Platform operators:{" "}
-        <a href={PLATFORM_ORIGIN} className="font-semibold text-accent-1 underline">
+        <a href={PLATFORM_ORIGIN} className="font-semibold text-accent-1-ink underline">
           open platform admin
         </a>
       </p>

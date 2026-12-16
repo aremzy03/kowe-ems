@@ -19,7 +19,7 @@ import { formatApiError } from "@/lib/api/errors";
 import { useAppSession } from "@/lib/auth/use-app-session";
 import { TeacherToday } from "@/components/timetable/TodayLessons";
 
-const LINK = "text-sm font-semibold text-accent-1 underline-offset-2 hover:underline";
+const LINK = "text-sm font-semibold text-accent-1-ink underline-offset-2 hover:underline";
 
 function assignmentStatus(a: AssignmentProgress): {
   label: string;

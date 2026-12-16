@@ -76,7 +76,7 @@ export function Modal({
       aria-labelledby={titleId}
       className={cn(
         SURFACE[variant],
-        "bg-paper-card p-0 backdrop:bg-ink/50",
+        "bg-paper-card p-0 backdrop:bg-charcoal/50 dark:backdrop:bg-black/60",
         "open:flex open:flex-col",
         className,
       )}

@@ -64,7 +64,7 @@ function ParentSignupForm() {
     <AuthShell>
       <div className="rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink bg-paper-card p-6 shadow-nb-lg sm:p-8">
         <p
-          className="font-accent mb-1 text-sm text-accent-1"
+          className="font-accent mb-1 text-sm text-accent-1-ink"
         >
           Parent account
         </p>
@@ -86,7 +86,7 @@ function ParentSignupForm() {
               Nothing arrived? Check spam, or{" "}
               <button
                 type="button"
-                className="font-semibold text-accent-1 underline"
+                className="font-semibold text-accent-1-ink underline"
                 onClick={() => setSentTo(null)}
               >
                 try again
@@ -160,7 +160,7 @@ function ParentSignupForm() {
 
         <p className="mt-5 text-center text-sm text-ink/70">
           Already have an account?{" "}
-          <Link href={loginHref} className="font-semibold text-accent-1 underline">
+          <Link href={loginHref} className="font-semibold text-accent-1-ink underline">
             Sign in
           </Link>
         </p>

@@ -105,7 +105,7 @@ export function TermMonths({ start, end, events, onDayClick, onEventClick, hideB
                       <span
                         className={cn(
                           "mt-0.5 block truncate rounded-[3px] px-0.5 text-[11px] font-semibold leading-tight",
-                          closing ? "bg-accent-2/80 text-ink" : "bg-accent-1 text-paper",
+                          closing ? "bg-accent-2/80 text-ink" : "bg-accent-1 text-cream",
                         )}
                       >
                         {shown.title}

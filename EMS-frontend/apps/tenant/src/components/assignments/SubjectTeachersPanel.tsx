@@ -173,7 +173,7 @@ export function SubjectTeachersPanel({
                   {!cov.hasList ? (
                     <p className="text-sm text-ink/75">
                       {row.level.name} has no subject list, so every subject is shown.{" "}
-                      <Link href="/admin/academics?tab=classes" className="font-medium text-accent-1 underline underline-offset-2">
+                      <Link href="/admin/academics?tab=classes" className="font-medium text-accent-1-ink underline underline-offset-2">
                         Choose the subjects {row.level.name} takes
                       </Link>{" "}
                       to see exactly what is missing.

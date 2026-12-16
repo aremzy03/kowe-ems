@@ -251,7 +251,7 @@ export default function ActivityLogPage() {
                         {entry.link ? (
                           <Link
                             href={entry.link.href}
-                            className="whitespace-nowrap text-sm font-semibold text-accent-1 underline underline-offset-4 hover:no-underline"
+                            className="whitespace-nowrap text-sm font-semibold text-accent-1-ink underline underline-offset-4 hover:no-underline"
                           >
                             {entry.link.label} →
                           </Link>

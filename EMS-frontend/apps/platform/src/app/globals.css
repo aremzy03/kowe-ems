@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Dark theme is chosen by data-theme on <html> (see lib/theme.ts), not the media query,
+   so the Light / Dark / Auto switch can override the device. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
   /* Paper Brutalism — flat paper field, neo-brutalist punctuation */
 
@@ -11,6 +15,8 @@
   --color-paper-field: #fffdf9;
 
   --color-accent-1: #5b3de8;
+  /* Indigo as text, links and focus rings. Same as accent-1 on paper; lifted on charcoal. */
+  --color-accent-1-ink: #5b3de8;
   --color-accent-2: #ff7a45;
   --color-accent-2-ink: #9a4030;
   --color-success: #1c9c7c;
@@ -24,6 +30,11 @@
   /* Error text: --color-danger darkened to clear 4.5:1 on paper and paper-card. */
   --color-danger-ink: #8b2424;
   --color-rule: #d8d2c5;
+
+  /* Fixed brand stock that never flips with the theme: cream text on indigo,
+     green or coral fills, and charcoal text on warning yellow. */
+  --color-cream: #fbf6ec;
+  --color-charcoal: #211f26;
 
   --shadow-nb-sm: 2px 2px 0 0 var(--color-ink);
   --shadow-nb: 4px 4px 0 0 var(--color-ink);
@@ -40,7 +51,44 @@
   --font-accent: "Kalam", cursive;
 }
 
+/*
+ * Dark — "ink sheet". The waitlist card turned into a working surface: the
+ * charcoal ink becomes the desk, cream becomes the ink. Hairlines, text and
+ * hard offset shadows are cream; indigo keeps its exact fill so a primary
+ * button reads as an indigo block with a cream shadow. Indigo, coral, green
+ * and red each get a lighter "-ink" for text so it clears 4.5:1 on charcoal.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-ink: #f4eee2;
+  --color-paper: #211f26;
+  --color-paper-tint: #312d38;
+  --color-paper-card: #29262f;
+  --color-kraft: #36323e;
+  --color-paper-field: #1b1a20;
+
+  --color-accent-1-ink: #a898ff;
+  --color-accent-2-ink: #ff9b73;
+  --color-success: #2bb592;
+  --color-success-ink: #62d6b1;
+  --color-danger: #e85656;
+  --color-danger-ink: #ff8f8f;
+  --color-rule: #3f3b47;
+
+  --color-wash-success: color-mix(in srgb, var(--color-success) 20%, var(--color-paper-card));
+  --color-wash-warning: color-mix(in srgb, var(--color-warning) 22%, var(--color-paper-card));
+  --color-wash-danger: color-mix(in srgb, var(--color-danger) 20%, var(--color-paper-card));
+  --color-wash-info: color-mix(in srgb, var(--color-accent-1) 26%, var(--color-paper-card));
+
+  --paper-ruling: color-mix(in srgb, var(--color-rule) 55%, var(--color-paper));
+}
+
 @layer base {
+  :root {
+    color-scheme: light;
+    --paper-ruling: color-mix(in srgb, var(--color-rule) 80%, var(--color-paper));
+  }
   body {
     background-color: var(--color-paper);
     color: var(--color-ink);
@@ -51,12 +99,30 @@
         to bottom,
         transparent 0,
         transparent 23px,
-        color-mix(in srgb, var(--color-rule) 80%, var(--color-paper)) 23px,
-        color-mix(in srgb, var(--color-rule) 80%, var(--color-paper)) 24px
+        var(--paper-ruling) 23px,
+        var(--paper-ruling) 24px
       ),
       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.16'/%3E%3C/svg%3E");
     background-size: auto, 160px 160px;
     background-attachment: fixed;
+  }
+  /* Grain is a light speckle; on charcoal it needs far less to read as stock. */
+  :root[data-theme="dark"] body {
+    background-image:
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent 23px,
+        var(--paper-ruling) 23px,
+        var(--paper-ruling) 24px
+      ),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+  }
+  html {
+    scrollbar-color: color-mix(in srgb, var(--color-ink) 30%, transparent) transparent;
+  }
+  ::placeholder {
+    color: color-mix(in srgb, var(--color-ink) 55%, transparent);
   }
   h1, h2, h3, h4 {
     font-family: var(--font-heading);
@@ -76,7 +142,7 @@
     box-shadow: none !important;
   }
   .nb-interactive:focus-visible {
-    outline: 3px solid var(--color-accent-1);
+    outline: 3px solid var(--color-accent-1-ink);
     outline-offset: 3px;
   }
 }

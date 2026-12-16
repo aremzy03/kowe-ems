@@ -48,7 +48,7 @@ export function AnalyticsPreferenceCard() {
             aria-label="Help improve Kowe"
             aria-describedby="analytics-pref-desc"
             onClick={toggle}
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 border-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-1 ${
+            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 border-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-1-ink ${
               on ? "bg-accent-1" : "bg-paper"
             }`}
           >
