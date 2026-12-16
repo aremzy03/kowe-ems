@@ -41,7 +41,7 @@ export default function ParentCalendarPage() {
         <>
           <Card>
             <CardHeader>
-              <CardTitle>Coming up</CardTitle>
+              <CardTitle as="h2">Coming up</CardTitle>
             </CardHeader>
             <CardBody>
               {upcoming.length === 0 ? (
@@ -68,7 +68,10 @@ export default function ParentCalendarPage() {
             </CardBody>
           </Card>
 
-          <div className="space-y-3">
+          <section className="space-y-3" aria-labelledby="term-months-title">
+            <h2 id="term-months-title" className="font-heading text-lg font-bold tracking-tight">
+              Month by month
+            </h2>
             <CalendarLegend />
             <TermMonths
               start={data.term.start_date}
@@ -76,7 +79,7 @@ export default function ParentCalendarPage() {
               events={data.events}
               hideBefore={now <= data.term.end_date ? now : undefined}
             />
-          </div>
+          </section>
         </>
       ) : null}
     </div>

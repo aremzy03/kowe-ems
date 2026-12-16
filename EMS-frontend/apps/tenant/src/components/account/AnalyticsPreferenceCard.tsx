@@ -33,7 +33,7 @@ export function AnalyticsPreferenceCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Help improve Kowe</CardTitle>
+        <CardTitle as="h2">Help improve Kowe</CardTitle>
       </CardHeader>
       <CardBody className="space-y-3">
         <div className="flex items-start justify-between gap-4">

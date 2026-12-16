@@ -51,7 +51,7 @@ export function ChangePasswordCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Change password</CardTitle>
+        <CardTitle as="h2">Change password</CardTitle>
       </CardHeader>
       <CardBody>
         <form className="space-y-4" onSubmit={onSubmit}>

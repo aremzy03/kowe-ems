@@ -105,7 +105,7 @@ export default function ParentTimetablePage() {
                 <ol className="divide-y divide-ink/15">
                   {dayLessons.map(({ c, p }) => (
                     <li key={c.period} className="flex items-baseline gap-3 py-2 text-sm">
-                      <span className="w-24 shrink-0 text-xs text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
+                      <span className="font-mono w-24 shrink-0 text-xs text-ink/70">
                         {p.start}–{p.end}
                       </span>
                       <span>

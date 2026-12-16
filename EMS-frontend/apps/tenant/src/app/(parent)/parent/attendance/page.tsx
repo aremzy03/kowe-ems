@@ -166,7 +166,7 @@ export default function ParentAttendancePage() {
       {weekdayRates ? (
         <Card>
           <CardHeader>
-            <CardTitle>Weekday roll</CardTitle>
+            <CardTitle as="h2">Weekday roll</CardTitle>
           </CardHeader>
           <CardBody>
             <PencilBars points={weekdayRates} />
@@ -176,8 +176,7 @@ export default function ParentAttendancePage() {
 
       <section className="space-y-3">
         <h2
-          className="text-lg font-bold tracking-tight"
-          style={{ fontFamily: "var(--font-heading)" }}
+          className="font-heading text-lg font-bold tracking-tight"
         >
           Daily log
         </h2>

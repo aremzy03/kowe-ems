@@ -73,8 +73,7 @@ function ResultPanel() {
     <Card>
       <CardBody className="space-y-4 text-center">
         <p
-          className="text-2xl font-bold"
-          style={{ fontFamily: "var(--font-heading)" }}
+          className="font-heading text-2xl font-bold"
         >
           {status === "loading"
             ? "Verifying payment…"
@@ -89,7 +88,7 @@ function ResultPanel() {
           <ul className="space-y-2 text-sm">
             {receipts.map((r) => (
               <li key={r.payment_id} className="flex items-center justify-center gap-3">
-                <span style={{ fontFamily: "var(--font-mono)" }}>{r.receipt_number}</span>
+                <span className="font-mono">{r.receipt_number}</span>
                 <ReceiptButton
                   paymentId={r.payment_id}
                   receiptNumber={r.receipt_number}

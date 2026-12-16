@@ -64,14 +64,12 @@ function ParentSignupForm() {
     <AuthShell>
       <div className="rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink bg-paper-card p-6 shadow-nb-lg sm:p-8">
         <p
-          className="mb-1 text-sm text-accent-1"
-          style={{ fontFamily: "var(--font-accent)" }}
+          className="font-accent mb-1 text-sm text-accent-1"
         >
           Parent account
         </p>
         <h1
-          className="text-3xl font-bold"
-          style={{ fontFamily: "var(--font-heading)" }}
+          className="font-heading text-3xl font-bold"
         >
           Parent signup
         </h1>
@@ -108,8 +106,7 @@ function ParentSignupForm() {
               {codes.map((code) => (
                 <li
                   key={code}
-                  className="rounded-[var(--radius-nb)] border-2 border-ink bg-paper px-2 py-0.5 text-sm"
-                  style={{ fontFamily: "var(--font-mono)" }}
+                  className="font-mono rounded-[var(--radius-nb)] border-2 border-ink bg-paper px-2 py-0.5 text-sm"
                 >
                   {formatCode(code)}
                 </li>

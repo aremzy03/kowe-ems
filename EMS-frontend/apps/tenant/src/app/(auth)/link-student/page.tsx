@@ -70,14 +70,12 @@ function LinkStudentForm() {
     <AuthShell>
       <div className="rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink bg-paper-card p-6 shadow-nb-lg sm:p-8">
         <p
-          className="mb-1 text-sm text-accent-1"
-          style={{ fontFamily: "var(--font-accent)" }}
+          className="font-accent mb-1 text-sm text-accent-1"
         >
           Parent
         </p>
         <h1
-          className="text-3xl font-bold"
-          style={{ fontFamily: "var(--font-heading)" }}
+          className="font-heading text-3xl font-bold"
         >
           Link student
         </h1>
@@ -102,14 +100,13 @@ function LinkStudentForm() {
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <div>
               <Label htmlFor="linking-code">Linking code</Label>
-              <Input
+              <Input className="font-mono"
                 id="linking-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 autoComplete="off"
                 autoCapitalize="characters"
                 placeholder="ABCD-EFGH"
-                style={{ fontFamily: "var(--font-mono)" }}
               />
             </div>
             {error ? (

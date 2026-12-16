@@ -68,7 +68,7 @@ export function ParentTranscripts({
   return (
     <Card id="transcripts">
       <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-        <CardTitle>Transcript</CardTitle>
+        <CardTitle as="h2">Transcript</CardTitle>
         {!open ? (
           <Button size="sm" variant="secondary" disabled={waiting} onClick={() => setOpen(true)}>
             Request a transcript
@@ -136,7 +136,7 @@ export function ParentTranscripts({
                   <p className="text-xs text-ink/70">
                     Asked {formatDay(row.created_at)}
                     {row.issued ? ` · issued ${formatDay(row.issued.issued_at)} · ` : ""}
-                    {row.issued ? <span style={{ fontFamily: "var(--font-mono)" }}>{row.issued.code}</span> : null}
+                    {row.issued ? <span className="font-mono">{row.issued.code}</span> : null}
                   </p>
                   {row.status === "declined" && row.decline_reason ? (
                     <p className="text-xs">Reason: {row.decline_reason}</p>

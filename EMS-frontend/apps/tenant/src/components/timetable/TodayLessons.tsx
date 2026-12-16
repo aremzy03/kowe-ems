@@ -11,7 +11,7 @@ function List({ rows, href, empty }: { rows: Row[]; href: string; empty: string 
   return (
     <Card>
       <CardHeader className="flex items-center justify-between gap-2">
-        <CardTitle>Today&apos;s lessons</CardTitle>
+        <CardTitle as="h2">Today&apos;s lessons</CardTitle>
         <Link href={href} className="text-sm font-semibold text-accent-1 underline-offset-2 hover:underline">
           Whole week
         </Link>

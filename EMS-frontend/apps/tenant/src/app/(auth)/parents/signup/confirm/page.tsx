@@ -86,14 +86,12 @@ function ConfirmSignupForm() {
     <AuthShell>
       <div className="rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink bg-paper-card p-6 shadow-nb-lg sm:p-8">
         <p
-          className="mb-1 text-sm text-accent-1"
-          style={{ fontFamily: "var(--font-accent)" }}
+          className="font-accent mb-1 text-sm text-accent-1"
         >
           Parent account
         </p>
         <h1
-          className="text-3xl font-bold"
-          style={{ fontFamily: "var(--font-heading)" }}
+          className="font-heading text-3xl font-bold"
         >
           {done ? "Your account is ready" : "Finish signing up"}
         </h1>
@@ -177,7 +175,7 @@ function SignupDone({
           <ul className="mt-1 space-y-0.5 text-sm text-ink/75">
             {notLinked.map((c) => (
               <li key={c.code}>
-                <span style={{ fontFamily: "var(--font-mono)" }}>{formatCode(c.code)}</span>: already
+                <span className="font-mono">{formatCode(c.code)}</span>: already
                 used or expired.
               </li>
             ))}

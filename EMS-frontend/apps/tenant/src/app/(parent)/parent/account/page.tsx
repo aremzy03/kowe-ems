@@ -80,7 +80,7 @@ export default function ParentAccountPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Name</CardTitle>
+          <CardTitle as="h2">Name</CardTitle>
         </CardHeader>
         <CardBody>
           <form
@@ -124,7 +124,7 @@ export default function ParentAccountPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Phone and messages</CardTitle>
+          <CardTitle as="h2">Phone and messages</CardTitle>
         </CardHeader>
         <CardBody className="space-y-4">
           {contact.isLoading ? (
@@ -148,11 +148,10 @@ export default function ParentAccountPage() {
                     id="acct-phone"
                     type="tel"
                     autoComplete="tel"
-                    className="max-w-xs"
+                    className="font-mono max-w-xs"
                     placeholder="0803 123 4567"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    style={{ fontFamily: "var(--font-mono)" }}
                   />
                   <Button
                     type="submit"

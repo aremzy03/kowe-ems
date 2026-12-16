@@ -127,7 +127,7 @@ export default function ParentHomePage() {
         <div className="grid gap-4 md:grid-cols-3">
           <Card>
             <CardHeader>
-              <CardTitle>Fees</CardTitle>
+              <CardTitle as="h2">Fees</CardTitle>
             </CardHeader>
             <CardBody className="space-y-3">
               {invoices.isLoading ? (
@@ -169,7 +169,7 @@ export default function ParentHomePage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Results</CardTitle>
+              <CardTitle as="h2">Results</CardTitle>
             </CardHeader>
             <CardBody className="space-y-3">
               {latest.isLoading ? (
@@ -182,13 +182,13 @@ export default function ParentHomePage() {
                   <div className="flex gap-6">
                     <div>
                       <p className="text-xs text-ink/70">Average</p>
-                      <p className="text-2xl font-bold" style={{ fontFamily: "var(--font-mono)" }}>
+                      <p className="font-mono text-2xl font-bold">
                         {latestData.data.summary?.overall_average ?? "—"}
                       </p>
                     </div>
                     <div>
                       <p className="text-xs text-ink/70">Position</p>
-                      <p className="text-2xl font-bold" style={{ fontFamily: "var(--font-mono)" }}>
+                      <p className="font-mono text-2xl font-bold">
                         {latestData.data.summary?.position_display ?? latestData.data.summary?.class_position ?? "—"}
                       </p>
                     </div>
@@ -205,7 +205,7 @@ export default function ParentHomePage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Today</CardTitle>
+              <CardTitle as="h2">Today</CardTitle>
             </CardHeader>
             <CardBody className="space-y-3">
               {!currentTermId ? (

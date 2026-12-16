@@ -53,15 +53,14 @@ export default function ParentStudentsPage() {
               <Card>
                 <CardBody>
                   <p
-                    className="font-bold"
-                    style={{ fontFamily: "var(--font-heading)" }}
+                    className="font-heading font-bold"
                   >
                     {child.name}
                   </p>
                   <p className="text-sm text-ink/70">
                     {child.className || "Not in a class this term"}
                     {child.admissionNumber ? (
-                      <span style={{ fontFamily: "var(--font-mono)" }}> · {child.admissionNumber}</span>
+                      <span className="font-mono"> · {child.admissionNumber}</span>
                     ) : null}
                   </p>
                   {child.formTeacher ? (

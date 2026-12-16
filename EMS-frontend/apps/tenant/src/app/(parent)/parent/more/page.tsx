@@ -34,13 +34,13 @@ export default function ParentMorePage() {
       {s && (s.phone || s.email || s.address || teachers.length) ? (
         <Card>
           <CardHeader>
-            <CardTitle>Contact the school</CardTitle>
+            <CardTitle as="h2">Contact the school</CardTitle>
           </CardHeader>
           <CardBody className="space-y-2 text-sm">
             {s.phone ? (
               <p>
                 Phone:{" "}
-                <a href={`tel:${s.phone.replace(/\s+/g, "")}`} className="font-medium underline" style={{ fontFamily: "var(--font-mono)" }}>
+                <a href={`tel:${s.phone.replace(/\s+/g, "")}`} className="font-mono font-medium underline">
                   {s.phone}
                 </a>
               </p>
@@ -66,7 +66,7 @@ export default function ParentMorePage() {
       <Card>
         <CardBody className="space-y-4">
           <div>
-            <p className="font-bold" style={{ fontFamily: "var(--font-heading)" }}>
+            <p className="font-heading font-bold">
               {displayName}
             </p>
             <p className="text-sm text-ink/70">{schoolName}</p>
@@ -76,8 +76,7 @@ export default function ParentMorePage() {
               <li key={link.href}>
                 <Link
                   href={link.href}
-                  className="flex rounded-[var(--radius-nb-sm)] border border-ink/20 bg-paper px-4 py-2.5 text-sm font-semibold hover:bg-paper-tint"
-                  style={{ fontFamily: "var(--font-heading)" }}
+                  className="font-heading flex rounded-[var(--radius-nb-sm)] border border-ink/20 bg-paper px-4 py-2.5 text-sm font-semibold hover:bg-paper-tint"
                 >
                   {link.label}
                 </Link>

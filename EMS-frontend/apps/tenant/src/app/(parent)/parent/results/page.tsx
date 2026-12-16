@@ -180,7 +180,7 @@ export default function ParentResultsPage() {
               <Card>
                 <CardBody className="space-y-1 py-4">
                   <p className="text-sm font-medium text-ink/70">Average</p>
-                  <p className="text-2xl font-bold" style={{ fontFamily: "var(--font-mono)" }}>
+                  <p className="font-mono text-2xl font-bold">
                     {mono(summary.overall_average)}
                   </p>
                 </CardBody>
@@ -188,7 +188,7 @@ export default function ParentResultsPage() {
               <Card>
                 <CardBody className="space-y-1 py-4">
                   <p className="text-sm font-medium text-ink/70">Position in class</p>
-                  <p className="text-2xl font-bold" style={{ fontFamily: "var(--font-mono)" }}>
+                  <p className="font-mono text-2xl font-bold">
                     {mono(summary.position_display ?? summary.class_position)}
                   </p>
                 </CardBody>
@@ -196,7 +196,7 @@ export default function ParentResultsPage() {
               <Card>
                 <CardBody className="space-y-1 py-4">
                   <p className="text-sm font-medium text-ink/70">Term</p>
-                  <p className="text-lg font-bold" style={{ fontFamily: "var(--font-heading)" }}>
+                  <p className="font-heading text-lg font-bold">
                     {termTitle || "—"}
                   </p>
                 </CardBody>
@@ -249,9 +249,9 @@ export default function ParentResultsPage() {
                               {row.subject_name ?? "—"}
                               {toggle("mt-1 block font-normal sm:hidden")}
                             </TD>
-                            <TD className="text-right" style={{ fontFamily: "var(--font-mono)" }}>
+                            <TD className="font-mono text-right">
                               {row.is_assessed === false ? (
-                                <span className="text-sm text-ink/70" style={{ fontFamily: "var(--font-body)" }}>
+                                <span className="font-body text-sm text-ink/70">
                                   Not assessed
                                 </span>
                               ) : (
@@ -261,7 +261,7 @@ export default function ParentResultsPage() {
                             <TD>
                               {row.grade ? (
                                 <span>
-                                  <strong style={{ fontFamily: "var(--font-mono)" }}>{row.grade}</strong>
+                                  <strong className="font-mono">{row.grade}</strong>
                                   {row.grade_remark ? (
                                     <span className="text-ink/70 max-sm:block max-sm:text-xs">
                                       <span className="max-sm:hidden"> · </span>
@@ -282,7 +282,7 @@ export default function ParentResultsPage() {
                                   {row.components!.map((c) => (
                                     <li key={c.name}>
                                       {c.name}:{" "}
-                                      <span style={{ fontFamily: "var(--font-mono)" }}>
+                                      <span className="font-mono">
                                         {scoreText(c.score)} / {scoreText(c.max_score)}
                                       </span>
                                     </li>

@@ -86,7 +86,7 @@ export function NamePrompt() {
       >
         <p className="text-ink/75">
           Colleagues and parents see your name on receipts, the finance log and messages instead of{" "}
-          <span style={{ fontFamily: "var(--font-mono)" }}>{profile?.email}</span>.
+          <span className="font-mono">{profile?.email}</span>.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>

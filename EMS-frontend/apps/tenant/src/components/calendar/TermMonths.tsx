@@ -72,10 +72,10 @@ export function TermMonths({ start, end, events, onDayClick, onEventClick, hideB
             aria-label={label}
             className="rounded-[var(--radius-nb)] border border-ink/25 bg-paper-card p-3"
           >
-            <h3 className="mb-2 font-bold" style={{ fontFamily: "var(--font-heading)" }}>
+            <h3 className="mb-2 font-heading font-bold">
               {label}
             </h3>
-            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold uppercase tracking-wide text-ink/70">
+            <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold uppercase tracking-wide text-ink/70">
               {WEEKDAYS.map((d) => (
                 <span key={d}>{d}</span>
               ))}
@@ -115,8 +115,9 @@ export function TermMonths({ start, end, events, onDayClick, onEventClick, hideB
                 );
                 const className = cn(
                   "min-h-[2.75rem] rounded-[var(--radius-nb-sm)] p-1 text-left text-xs",
-                  !inTerm && "text-ink/25",
-                  inTerm && weekend && "bg-ink/[0.04] text-ink/45",
+                  // Readable but clearly not a school day: struck through, no paper fill.
+                  !inTerm && "text-ink/70 line-through decoration-ink/40",
+                  inTerm && weekend && "bg-ink/[0.04] text-ink/70",
                   inTerm && !weekend && !closing && "bg-paper",
                   closing && !weekend && "bg-wash-danger",
                   clickable && "hover:outline hover:outline-1 hover:outline-ink/40",
@@ -157,6 +158,12 @@ export function CalendarLegend() {
       </span>
       <span className="inline-flex items-center gap-1.5">
         <span className="h-3 w-3 rounded-[3px] bg-ink/[0.06] ring-1 ring-ink/10" /> Weekend
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span aria-hidden className="font-mono text-ink/70 line-through decoration-ink/40">
+          7
+        </span>{" "}
+        Outside the term
       </span>
     </div>
   );
