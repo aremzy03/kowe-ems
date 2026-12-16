@@ -141,8 +141,8 @@ does not read GitHub Environments, so these are set here, not in GitHub:
 | Variable | Value |
 |---|---|
 | `NEXT_PUBLIC_SCHOOL_DOMAIN` | `kowe.app` |
-| `NEXT_PUBLIC_TALLY_FORM_URL` | Tally embed URL (empty shows a placeholder) |
-| `NEXT_PUBLIC_WHATSAPP_NUMBER` | `234…` (no `+`) |
+| `NEXT_PUBLIC_TALLY_FORM_URL` | Tally embed URL, `https://tally.so/embed/…`. **Required on `main`:** the production build fails without it, so kowe.app never ships a waitlist with nowhere to sign up. Preview builds show a placeholder, or WhatsApp in its place when the number is set |
+| `NEXT_PUBLIC_WHATSAPP_NUMBER` | `234…` (no `+`). Adds a prefilled "join the waitlist" WhatsApp link to the hero and the waitlist |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | contact address |
 | `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project token `phc_...` (web analytics; empty = off) |
 

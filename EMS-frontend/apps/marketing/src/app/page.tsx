@@ -1,10 +1,10 @@
 /* eslint-disable @next/next/no-img-element -- static export serves the brand SVGs as files */
 import { Relay } from "@/components/Relay";
 import { RoleTabs } from "@/components/RoleTabs";
-import { WaitlistForm } from "@/components/WaitlistForm";
+import { WaitlistForm, WhatsAppButton } from "@/components/WaitlistForm";
 import { SchoolFinder } from "@/components/SchoolFinder";
 import { ScrollReveal } from "@/components/ScrollReveal";
-import { CONTACT_EMAIL, WHATSAPP_NUMBER, whatsappHref } from "@/lib/site";
+import { CONTACT_EMAIL, TALLY_FORM_URL, WHATSAPP_NUMBER, whatsappHref } from "@/lib/site";
 
 const NAV = [
   { href: "#what-changes", label: "What changes" },
@@ -186,6 +186,28 @@ function WaitlistButton({ className = "", location }: { className?: string; loca
   );
 }
 
+/** A quiet second way in, for visitors who arrived from a WhatsApp link. */
+function HeroWhatsApp() {
+  const wa = whatsappHref();
+  if (!wa) return null;
+  return (
+    <p className="mt-4 text-[15px]">
+      Or{" "}
+      <a
+        href={wa}
+        data-ph-event="whatsapp_cta_clicked"
+        data-ph-location="hero"
+        target="_blank"
+        rel="noopener"
+        className="font-medium underline decoration-accent-1 decoration-2 underline-offset-[3px]"
+      >
+        message us on WhatsApp
+      </a>{" "}
+      to join.
+    </p>
+  );
+}
+
 function Hero() {
   return (
     <Section className="pb-12 pt-10 sm:pt-14 lg:pb-16">
@@ -205,6 +227,7 @@ function Hero() {
             <WaitlistButton location="hero" />
             <span className="text-[15px] font-medium">Not live yet. Be the first to know when it opens.</span>
           </div>
+          <HeroWhatsApp />
         </div>
       </div>
       <div className="mt-10 lg:mt-14">
@@ -474,7 +497,6 @@ function Setup() {
 
 function Waitlist() {
   const wa = whatsappHref();
-  const hasContact = Boolean(wa || CONTACT_EMAIL);
   return (
     <Section id="waitlist" className="py-20 lg:py-28">
       <div data-reveal="sheet" className="overflow-hidden rounded-nb-lg border-[3px] border-ink bg-paper-card shadow-nb-xl">
@@ -488,36 +510,26 @@ function Waitlist() {
               Tell us about your school: its name, where it is, and roughly how many pupils you have. We&apos;ll get in
               touch when Kowe opens.
             </p>
-            {(wa || CONTACT_EMAIL) && (
+            {/* WhatsApp is a way to join, not a fallback: most visitors arrive from it.
+                Without a form it takes the form's place instead (WaitlistForm). */}
+            {wa && TALLY_FORM_URL && (
               <div className="mt-8 border-t border-rule pt-6">
-                <p className="font-medium">Rather talk first?</p>
-                <div className="mt-3 flex flex-wrap gap-3">
-                  {wa && (
-                    <a
-                      href={wa}
-                      data-ph-event="whatsapp_cta_clicked"
-                      data-ph-location="waitlist"
-                      target="_blank"
-                      rel="noopener"
-                      className="nb-interactive inline-flex items-center gap-2 rounded-nb border-2 border-ink bg-paper-field px-4 py-2.5 font-heading font-bold shadow-nb"
-                    >
-                      Message us on WhatsApp
-                    </a>
-                  )}
-                  {CONTACT_EMAIL && (
-                    <a
-                      href={`mailto:${CONTACT_EMAIL}`}
-                      className="inline-flex items-center px-1 py-2.5 font-medium underline decoration-accent-1"
-                    >
-                      {CONTACT_EMAIL}
-                    </a>
-                  )}
-                </div>
+                <p className="font-medium">Prefer WhatsApp? One message is enough to join.</p>
+                <WhatsAppButton href={wa} location="waitlist" className="mt-3" />
               </div>
+            )}
+            {CONTACT_EMAIL && (
+              <p className={`${wa && TALLY_FORM_URL ? "mt-4" : "mt-8 border-t border-rule pt-6"} text-ink/85`}>
+                Or email{" "}
+                <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium underline decoration-accent-1 underline-offset-2">
+                  {CONTACT_EMAIL}
+                </a>
+                .
+              </p>
             )}
           </div>
           <div className="bg-paper-field p-4 sm:p-8">
-            <WaitlistForm hasContact={hasContact} />
+            <WaitlistForm />
           </div>
         </div>
       </div>
