@@ -2,7 +2,9 @@
 
 **Purpose:** Give staff, parents and owners one obvious way in from the marketing site. **Log in** on kowe.app opens `kowe.app/login`. There they type their school's web address and are sent to that school's own login page (`{slug}.kowe.app/login`). kowe.app remembers the school on that device, so next time it is one tap: **Continue to Bright Stars Academy**. Passwords, 2FA and sessions stay where they are today: in the tenant app, on the school's own address.
 
-**Out of scope (later):** finding a school by email ("email me my schools"), typing a password on kowe.app, a directory or search of schools by name, school logos on kowe.app.
+**Finding a school by name** is its own playbook: `EMS-School-Name-Search-Playbook.md` (decided 2026-12-16 after the second /impeccable critique).
+
+**Out of scope (later):** finding a school by email ("email me my schools"), typing a password on kowe.app, school logos on kowe.app.
 
 **Written against the code as of 2026-12-16** (branch `development`, after the Self-Serve Signup playbook). Every "existing" reference below was checked against the code; re-check if the code has moved on.
 
