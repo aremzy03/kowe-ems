@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import {
+  buttonClass,
   Card,
   CardBody,
   EmptyState,
@@ -21,7 +22,7 @@ export default function ParentStudentsPage() {
         actions={
           <Link
             href="/link-student"
-            className="text-sm font-semibold text-accent-1 underline"
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-1 underline sm:min-h-0"
           >
             Link student
           </Link>
@@ -40,7 +41,7 @@ export default function ParentStudentsPage() {
           primaryAction={
             <Link
               href="/link-student"
-              className="nb-interactive inline-block border-2 border-ink bg-accent-1 px-3 py-1.5 text-sm font-semibold text-paper-card shadow-nb"
+              className={buttonClass({ size: "sm", className: "min-h-11" })}
             >
               Link student
             </Link>

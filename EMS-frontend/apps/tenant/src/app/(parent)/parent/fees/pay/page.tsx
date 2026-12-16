@@ -143,7 +143,7 @@ function PayForm() {
     return (
       <div className="space-y-3">
         <SectionError compact what="this invoice" error={loadError} onRetry={() => void refetch()} />
-        <Link href="/parent/fees" className="block text-center text-sm font-medium text-ink/70 underline">
+        <Link href="/parent/fees" className="flex min-h-11 items-center justify-center text-sm font-medium text-ink/70 underline">
           Back to fees
         </Link>
       </div>
@@ -287,7 +287,7 @@ function PayForm() {
         </Button>
         <Link
           href="/parent/fees"
-          className="block text-center text-sm font-medium text-ink/70 underline"
+          className="flex min-h-11 items-center justify-center text-sm font-medium text-ink/70 underline"
         >
           Cancel
         </Link>

@@ -235,7 +235,7 @@ export default function ParentResultsPage() {
                         hasBreakdown ? (
                           <button
                             type="button"
-                            className={`text-sm font-medium underline underline-offset-2 ${className}`}
+                            className={`inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-2 sm:min-h-0 ${className}`}
                             aria-expanded={expanded}
                             onClick={() => setOpen(expanded ? null : key)}
                           >

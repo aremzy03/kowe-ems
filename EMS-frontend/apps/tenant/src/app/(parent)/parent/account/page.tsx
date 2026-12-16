@@ -167,18 +167,20 @@ export default function ParentAccountPage() {
 
               <fieldset className="space-y-2">
                 <legend className="text-sm font-medium">Send me fee, result and school messages by</legend>
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm has-[:disabled]:cursor-wait">
                   <input
                     type="checkbox"
+                    className="size-5 accent-accent-1"
                     checked={data.notify_email}
                     disabled={saveContact.isPending}
                     onChange={(e) => saveContact.mutate({ notify_email: e.target.checked })}
                   />
                   Email ({profile?.email})
                 </label>
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm has-[:disabled]:cursor-wait">
                   <input
                     type="checkbox"
+                    className="size-5 accent-accent-1"
                     checked={data.notify_whatsapp}
                     disabled={saveContact.isPending}
                     onChange={(e) => saveContact.mutate({ notify_whatsapp: e.target.checked })}

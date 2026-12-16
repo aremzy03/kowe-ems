@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Card, CardBody, CardHeader, CardTitle, PageHeader } from "@/components/ui";
+import { Button, Card, CardBody, CardHeader, CardTitle, PageHeader, SectionError } from "@/components/ui";
 import { schoolApi } from "@/lib/api/school";
 import { useAppSession } from "@/lib/auth/use-app-session";
 import { useParentChildren } from "@/lib/parent/children";
@@ -30,7 +30,10 @@ export default function ParentMorePage() {
     <div className="mx-auto w-full max-w-5xl space-y-4">
       <PageHeader title="More" description="Account, school contacts and links" />
 
-      {/* School contacts (item 12h) */}
+      {/* School contacts (item 12h). A failed load says so rather than hiding the card. */}
+      {school.isError && !s ? (
+        <SectionError what="the school's contact details" error={school.error} onRetry={() => void school.refetch()} />
+      ) : null}
       {s && (s.phone || s.email || s.address || teachers.length) ? (
         <Card>
           <CardHeader>
