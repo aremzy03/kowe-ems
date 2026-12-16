@@ -60,11 +60,11 @@ export function Slip({ schoolName, slug, sections, state, owner, stage, classNam
       className={`relative overflow-hidden rounded-nb-lg border-[3px] border-ink bg-paper-field shadow-nb-lg ${className}`}
     >
       <div className="border-b-2 border-ink bg-kraft py-4 pl-5 pr-28">
-        <p className={`font-heading text-2xl font-bold leading-tight text-balance ${schoolName ? "" : "text-ink/45"}`}>
+        <p className={`font-heading text-2xl font-bold leading-tight text-balance ${schoolName ? "" : "text-ink/70"}`}>
           {schoolName || "Your school"}
         </p>
         <p className="mt-2 font-mono text-[15px] [overflow-wrap:anywhere]">
-          <span className={slug ? "font-bold" : "text-ink/45"}>{slug || "your-school"}</span>
+          <span className={slug ? "font-bold" : "text-ink/70"}>{slug || "your-school"}</span>
           <span className="text-ink/70">.{SCHOOL_DOMAIN}</span>
         </p>
       </div>
@@ -72,7 +72,7 @@ export function Slip({ schoolName, slug, sections, state, owner, stage, classNam
         {rows.map(([label, value, empty]) => (
           <div key={label} className="grid grid-cols-[6.5rem_1fr] items-baseline gap-3 py-3">
             <dt className="stamp text-ink/70">{label}</dt>
-            <dd className={`text-[15px] ${empty ? "text-ink/45" : "font-medium"}`}>{value}</dd>
+            <dd className={`text-[15px] ${empty ? "text-ink/70" : "font-medium"}`}>{value}</dd>
           </div>
         ))}
       </dl>

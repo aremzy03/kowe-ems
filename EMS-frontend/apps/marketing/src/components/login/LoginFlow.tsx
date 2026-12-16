@@ -197,7 +197,7 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
           aria-invalid={error ? true : undefined}
           aria-describedby={`${id}-hint${error ? ` ${errorId}` : ""}`}
           size={1}
-          className="w-full min-w-0 flex-1 bg-transparent px-3 py-2.5 font-mono text-[16px] text-ink outline-none placeholder:text-ink/50"
+          className="w-full min-w-0 flex-1 bg-transparent px-3 py-2.5 font-mono text-[16px] text-ink outline-none placeholder:text-ink/65"
         />
         <span className="flex shrink-0 items-center border-l-2 border-ink bg-kraft px-3 font-mono text-[15px] text-ink/80">
           .{SCHOOL_DOMAIN}
@@ -206,7 +206,9 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
       <p id={`${id}-hint`} className="mt-1.5 text-sm text-ink/75">
         Or paste the link your school sent you.
       </p>
-      <FieldError id={errorId}>{error}</FieldError>
+      <FieldError id={errorId} announce>
+        {error}
+      </FieldError>
       <div className="mt-6">
         <PrimaryButton busy={busy !== null} busyLabel={busy ?? ""}>
           Continue

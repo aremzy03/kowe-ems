@@ -13,7 +13,16 @@ import {
   type Section,
 } from "@/lib/signup-api";
 import { CONTACT_EMAIL, PRIVACY_URL, SCHOOL_DOMAIN, TERMS_URL, TURNSTILE_SITE_KEY, whatsappHref } from "@/lib/site";
-import { FieldError, FormAlert, PrimaryButton, SelectField, TextField, fieldClass, linkClass } from "@/components/form/controls";
+import {
+  FieldError,
+  FormAlert,
+  PrimaryButton,
+  SelectField,
+  TextField,
+  fieldClass,
+  focusFirstInvalid,
+  linkClass,
+} from "@/components/form/controls";
 import { SECTION_LABELS, Slip, type SlipStage } from "./Slip";
 import { Turnstile } from "./Turnstile";
 
@@ -224,7 +233,7 @@ function Stepper({ current }: { current: Step }) {
             />
             <span
               className={`mt-2 block font-mono text-[12px] font-bold uppercase tracking-[0.04em] ${
-                state === "todo" ? "text-ink/55" : "text-ink"
+                state === "todo" ? "text-ink/70" : "text-ink"
               }`}
             >
               <span className="sr-only">{state === "done" ? "Done: " : state === "current" ? "Now: " : ""}</span>
@@ -287,9 +296,10 @@ function AboutYou({
     if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) local.email = "Enter an email address you can open now.";
     if (form.phone.replace(/\D/g, "").length < 10) local.phone = "Enter a Nigerian phone number, e.g. 0803 123 4567.";
     if (TURNSTILE_SITE_KEY && !turnstileToken) local.turnstile = "Complete the check that you are human.";
+    const aboutForm = e.currentTarget as HTMLFormElement;
     setErrors(local);
     setAlert(null);
-    if (Object.keys(local).length) return;
+    if (Object.keys(local).length) return focusFirstInvalid(aboutForm);
 
     setBusy(true);
     try {
@@ -312,6 +322,7 @@ function AboutYou({
         phone: f.phone,
         turnstile: f.turnstile_token,
       } as Record<string, string>);
+      focusFirstInvalid(aboutForm);
       setAlert(Object.keys(f).length ? null : e.message);
       if (f.turnstile_token || TURNSTILE_SITE_KEY) {
         setTurnstileToken("");
@@ -417,9 +428,10 @@ function CheckEmail({
   async function submit(e: FormEvent) {
     e.preventDefault();
     const digits = code.replace(/\D/g, "");
+    const form = e.currentTarget as HTMLFormElement;
     if (digits.length !== 6) {
       setError("Enter the 6 digits from the email.");
-      return;
+      return focusFirstInvalid(form);
     }
     setBusy(true);
     setError(null);
@@ -432,6 +444,7 @@ function CheckEmail({
       const left = typeof e.data.attempts_left === "number" ? e.data.attempts_left : null;
       const base = e.fields.code ?? e.message;
       setError(left !== null ? `${base} ${left} ${left === 1 ? "try" : "tries"} left.` : base);
+      focusFirstInvalid(form);
     } finally {
       setBusy(false);
     }
@@ -592,9 +605,10 @@ function YourSchool({
     if (!password) local.password = data.existing ? "Enter your Kowe password." : "Choose a password.";
     else if (!data.existing && password.length < 8) local.password = "Use at least 8 characters.";
     if (!terms) local.terms_accepted = "Agree to the Terms and Privacy Policy to continue.";
+    const form = e.currentTarget as HTMLFormElement;
     setErrors(local);
     setAlert(null);
-    if (Object.keys(local).length) return;
+    if (Object.keys(local).length) return focusFirstInvalid(form);
 
     setBusy(true);
     try {
@@ -618,6 +632,7 @@ function YourSchool({
       setErrors(e.fields);
       setAlert(e.fields.detail ?? (Object.keys(e.fields).length ? null : e.message));
       if (e.fields.password) setPassword("");
+      focusFirstInvalid(form);
       track("signup_failed", { stage: "create" });
     } finally {
       setBusy(false);
@@ -693,7 +708,7 @@ function YourSchool({
               aria-invalid={errors.slug || address.kind === "taken" ? true : undefined}
               aria-describedby={addressDescribedBy}
               size={1}
-              className="w-full min-w-0 flex-1 bg-transparent px-3 py-2.5 font-mono text-[16px] outline-none placeholder:text-ink/45"
+              className="w-full min-w-0 flex-1 bg-transparent px-3 py-2.5 font-mono text-[16px] outline-none placeholder:text-ink/65"
             />
             <span className="flex shrink-0 items-center border-l-2 border-ink bg-kraft px-3 font-mono text-[15px] text-ink/80">
               .{SCHOOL_DOMAIN}
@@ -723,7 +738,14 @@ function YourSchool({
                     on ? "bg-accent-2 shadow-nb-sm" : "bg-paper-field hover:bg-paper-tint"
                   }`}
                 >
-                  <input type="checkbox" checked={on} onChange={() => toggleSection(section)} className="sr-only" />
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    onChange={() => toggleSection(section)}
+                    aria-invalid={errors.sections ? true : undefined}
+                    aria-describedby={errors.sections ? "sections-error" : undefined}
+                    className="sr-only"
+                  />
                   <span
                     aria-hidden="true"
                     className={`grid h-5 w-5 shrink-0 place-items-center rounded-nb-sm border-2 border-ink ${on ? "bg-ink" : "bg-paper-field"}`}

@@ -4,12 +4,28 @@ import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react
 
 /** Shared look for the /start and /login fields: paper field, 2px ink edge, indigo focus. */
 export const fieldClass =
-  "block w-full rounded-nb border-2 border-ink bg-paper-field px-3 py-2.5 text-[16px] text-ink placeholder:text-ink/50 outline-none transition-shadow focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent-1 aria-[invalid=true]:border-accent-2-ink aria-[invalid=true]:shadow-[inset_0_0_0_1px_var(--color-accent-2-ink)]";
+  "block w-full rounded-nb border-2 border-ink bg-paper-field px-3 py-2.5 text-[16px] text-ink placeholder:text-ink/65 outline-none transition-shadow focus-visible:outline-solid focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent-1 aria-[invalid=true]:border-accent-2-ink aria-[invalid=true]:shadow-[inset_0_0_0_1px_var(--color-accent-2-ink)]";
 
-export function FieldError({ id, children }: { id: string; children?: ReactNode }) {
+/**
+ * After a failed submit, move focus to the first field marked invalid, so
+ * keyboard and screen-reader users land on the problem (its error is read
+ * through aria-describedby). Waits a frame for React to mark the fields.
+ */
+export function focusFirstInvalid(form: HTMLFormElement | null) {
+  requestAnimationFrame(() => {
+    form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  });
+}
+
+/**
+ * A field's error. `announce` makes it a live alert, for errors that arrive
+ * while focus is already on the field (an async lookup), where moving focus
+ * would announce nothing.
+ */
+export function FieldError({ id, announce, children }: { id: string; announce?: boolean; children?: ReactNode }) {
   if (!children) return null;
   return (
-    <p id={id} className="mt-1.5 flex items-start gap-1.5 text-sm font-medium text-accent-2-ink">
+    <p id={id} role={announce ? "alert" : undefined} className="mt-1.5 flex items-start gap-1.5 text-sm font-medium text-accent-2-ink">
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="mt-0.5 shrink-0">
         <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
         <path d="M8 4.6v4.2M8 11.2v.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
