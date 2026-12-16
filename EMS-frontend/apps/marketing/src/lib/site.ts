@@ -11,6 +11,12 @@ export const TALLY_FORM_URL = process.env.NEXT_PUBLIC_TALLY_FORM_URL?.trim() || 
 export const WHATSAPP_NUMBER =
   process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.replace(/\D/g, "") || "";
 
+/**
+ * School logins are open. Until then the page shows no login link or school
+ * finder at all: a greyed-out control reads as broken, not as "coming".
+ */
+export const SCHOOLS_LIVE = process.env.NEXT_PUBLIC_SCHOOLS_LIVE?.trim() === "true";
+
 export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "";
 
 export const WHATSAPP_MESSAGE =

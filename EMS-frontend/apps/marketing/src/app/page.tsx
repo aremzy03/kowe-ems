@@ -4,7 +4,7 @@ import { RoleTabs } from "@/components/RoleTabs";
 import { WaitlistForm, WhatsAppButton } from "@/components/WaitlistForm";
 import { SchoolFinder } from "@/components/SchoolFinder";
 import { ScrollReveal } from "@/components/ScrollReveal";
-import { CONTACT_EMAIL, TALLY_FORM_URL, WHATSAPP_NUMBER, whatsappHref } from "@/lib/site";
+import { CONTACT_EMAIL, SCHOOLS_LIVE, TALLY_FORM_URL, WHATSAPP_NUMBER, whatsappHref } from "@/lib/site";
 
 const NAV = [
   { href: "#what-changes", label: "What changes" },
@@ -57,19 +57,11 @@ function SiteNav() {
           ))}
         </ul>
         <div className="flex items-center gap-3 sm:gap-4">
-          {/* Kept in place but switched off until schools are live. */}
-          <span
-            aria-disabled="true"
-            title="School logins open when Kowe launches"
-            className="inline-flex cursor-not-allowed select-none items-center gap-2 text-[15px] font-medium text-ink/45"
-          >
-            <span>
+          {SCHOOLS_LIVE && (
+            <a href="#school-login" className="text-[15px] font-medium decoration-accent-1 hover:underline">
               Log in<span className="hidden sm:inline"> to your school</span>
-            </span>
-            <span className="hidden rounded-nb-sm border border-ink/30 px-1.5 py-px font-mono text-[11px] uppercase tracking-wide text-ink/60 sm:inline">
-              Soon
-            </span>
-          </span>
+            </a>
+          )}
           <a
             href="#waitlist"
             data-ph-event="waitlist_cta_clicked"
@@ -87,22 +79,26 @@ function SiteNav() {
 function SiteFooter() {
   return (
     <footer className="bg-ink text-paper">
-      <div className="mx-auto grid max-w-[88rem] gap-12 px-5 py-14 sm:px-8 md:grid-cols-[1.2fr_1fr] md:py-20">
-        <div id="school-login" className="scroll-mt-24">
-          <SchoolFinder />
-        </div>
-        <div className="md:justify-self-end md:text-right">
+      <div
+        className={`mx-auto grid max-w-[88rem] gap-12 px-5 py-14 sm:px-8 md:py-20 ${SCHOOLS_LIVE ? "md:grid-cols-[1.2fr_1fr]" : ""}`}
+      >
+        {SCHOOLS_LIVE && (
+          <div id="school-login" className="scroll-mt-24">
+            <SchoolFinder live />
+          </div>
+        )}
+        <div className={SCHOOLS_LIVE ? "md:justify-self-end md:text-right" : ""}>
           <img
             src="/brand/kowe-horizontal-reversed.svg"
             alt="Kowe"
             width={135}
             height={40}
-            className="h-10 w-auto md:ml-auto"
+            className={`h-10 w-auto ${SCHOOLS_LIVE ? "md:ml-auto" : ""}`}
           />
-          <p className="mt-4 max-w-sm text-paper/85 md:ml-auto">
+          <p className={`mt-4 max-w-sm text-paper/85 ${SCHOOLS_LIVE ? "md:ml-auto" : ""}`}>
             Kowe takes its name from the Yoruba <span lang="yo">kọ́ wé</span>: to write, to record.
           </p>
-          <ContactLinks dark />
+          <ContactLinks dark alignEnd={SCHOOLS_LIVE} />
           <p className="mt-8 text-pretty font-mono text-xs text-paper/70">© 2026 Kowe · Built in Nigeria for Nigerian schools</p>
         </div>
       </div>
@@ -110,12 +106,12 @@ function SiteFooter() {
   );
 }
 
-function ContactLinks({ dark = false }: { dark?: boolean }) {
+function ContactLinks({ dark = false, alignEnd = false }: { dark?: boolean; alignEnd?: boolean }) {
   const wa = whatsappHref();
   if (!wa && !CONTACT_EMAIL) return null;
   const link = dark ? "text-paper decoration-accent-2" : "text-ink decoration-accent-1";
   return (
-    <ul className={`mt-4 flex flex-col gap-1.5 ${dark ? "md:items-end" : ""}`}>
+    <ul className={`mt-4 flex flex-col gap-1.5 ${alignEnd ? "md:items-end" : ""}`}>
       {wa && (
         <li>
           <a
@@ -360,6 +356,18 @@ function Fees() {
               </li>
             ))}
           </ul>
+          {/* The page's high point, and the longest way from either other button. */}
+          <a
+            href="#waitlist"
+            data-ph-event="waitlist_cta_clicked"
+            data-ph-location="fees"
+            className="nb-interactive mt-8 inline-flex items-center gap-2 rounded-nb border-2 border-ink bg-paper-field px-5 py-3 font-heading font-bold text-ink shadow-nb hover:shadow-nb-lg"
+          >
+            Join the waitlist
+            <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M3 9h11M10 4.5 14.5 9 10 13.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </a>
         </div>
 
         <figure
