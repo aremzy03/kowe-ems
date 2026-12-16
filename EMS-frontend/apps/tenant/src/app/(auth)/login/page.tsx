@@ -13,7 +13,9 @@ import {
   applyAuthSuccess,
   applyPreAuthChallenge,
   login,
+  me,
   navigateAfterAuth,
+  refresh,
 } from "@/lib/api/auth";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
@@ -22,6 +24,7 @@ import { MARKETING_URL } from "@/lib/api/config";
 import { lookupSchoolName } from "@/lib/api/school";
 import { getTenantSlug } from "@/lib/api/tenant";
 import { useAuth } from "@/lib/auth/auth-provider";
+import { clearSchoolSession, hasSessionHint, setAccessToken } from "@/lib/auth/token-store";
 import { parseCodes, savePendingCodes } from "@/lib/parent/linking-codes";
 import {
   LOGIN_ROLE_OPTIONS,
@@ -47,11 +50,58 @@ const useMocks = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { setSession } = useAuth();
+  const { accessToken, role, ready, setSession } = useAuth();
+  // True while asking the API whether this browser is still signed in.
+  const [checking, setChecking] = useState(false);
   // Linking codes from a parent invite link; the parent home links them.
   const codes = parseCodes(searchParams.get("codes"));
   const [formError, setFormError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+
+  // Already signed in: go to your dashboard (or ?next=) instead of signing in again.
+  // The auth provider never restores a session on sign-in pages, so ask here,
+  // but only in a browser that has signed in before (the session hint).
+  useEffect(() => {
+    if (!ready || useMocks) return;
+    const next = searchParams.get("next");
+    const go = (signedInRole: NonNullable<typeof role>) => {
+      if (signedInRole === "parent") savePendingCodes(codes);
+      navigateAfterAuth(signedInRole, router, next);
+    };
+    if (accessToken && role) {
+      go(role);
+      return;
+    }
+    if (!hasSessionHint()) return;
+    let live = true;
+    setChecking(true);
+    (async () => {
+      const refreshed = await refresh();
+      if (!live) return;
+      if (refreshed?.access) {
+        setAccessToken(refreshed.access);
+        try {
+          const profile = await me();
+          if (!live) return;
+          if (profile.role) {
+            setSession(refreshed.access, profile.role, profile);
+            go(profile.role);
+            return;
+          }
+        } catch {
+          /* fall through to the form */
+        }
+      }
+      // No live session: forget the hint so later visits don't ask again.
+      clearSchoolSession();
+      if (live) setChecking(false);
+    })();
+    return () => {
+      live = false;
+    };
+    // Once, when the provider has finished restoring.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
   // This school's name, from its address; the heading reads generic until it arrives.
   const [schoolName, setSchoolName] = useState<string | null>(null);
   useEffect(() => {
@@ -146,58 +196,64 @@ function LoginForm() {
             Sign in and we&apos;ll link {codes.length > 1 ? "your children" : "your child"} to your account.
           </p>
         ) : null}
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div>
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              autoComplete="username"
-              {...register("email")}
-            />
-            {errors.email ? (
-              <p className="mt-1 text-sm text-danger-ink">{errors.email.message}</p>
-            ) : null}
-          </div>
-          <div>
-            <div className="flex items-baseline justify-between gap-2">
-              <Label htmlFor="password">Password</Label>
-              <Link href="/forgot-password" className="text-sm font-semibold text-accent-1-ink underline">
-                Forgot password?
-              </Link>
-            </div>
-            <div className="relative">
+        {checking ? (
+          <p role="status" className="py-6 text-center font-medium text-ink/80">
+            Checking whether you&apos;re already signed in…
+          </p>
+        ) : (
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <div>
+              <Label htmlFor="email">Email</Label>
               <Input
-                id="password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="current-password"
-                className="pr-[4.5rem]"
-                {...register("password")}
+                id="email"
+                type="email"
+                autoComplete="username"
+                {...register("email")}
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-pressed={showPassword}
-                aria-controls="password"
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-[var(--radius-nb-sm)] px-2.5 py-1 text-sm font-semibold text-accent-1-ink underline underline-offset-2 hover:bg-paper-tint focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-1 focus-visible:outline-accent-1-ink"
-              >
-                {showPassword ? "Hide" : "Show"}
-              </button>
+              {errors.email ? (
+                <p className="mt-1 text-sm text-danger-ink">{errors.email.message}</p>
+              ) : null}
             </div>
-            {errors.password ? (
-              <p className="mt-1 text-sm text-danger-ink">{errors.password.message}</p>
+            <div>
+              <div className="flex items-baseline justify-between gap-2">
+                <Label htmlFor="password">Password</Label>
+                <Link href="/forgot-password" className="text-sm font-semibold text-accent-1-ink underline">
+                  Forgot password?
+                </Link>
+              </div>
+              <div className="relative">
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  className="pr-[4.5rem]"
+                  {...register("password")}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-pressed={showPassword}
+                  aria-controls="password"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-[var(--radius-nb-sm)] px-2.5 py-1 text-sm font-semibold text-accent-1-ink underline underline-offset-2 hover:bg-paper-tint focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-1 focus-visible:outline-accent-1-ink"
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+              {errors.password ? (
+                <p className="mt-1 text-sm text-danger-ink">{errors.password.message}</p>
+              ) : null}
+            </div>
+            {formError ? (
+              <p role="alert" className="rounded-[var(--radius-nb-sm)] border-[1.5px] border-danger bg-danger/10 px-3 py-2 text-sm font-medium text-ink">
+                {formError}
+              </p>
             ) : null}
-          </div>
-          {formError ? (
-            <p role="alert" className="rounded-[var(--radius-nb-sm)] border-[1.5px] border-danger bg-danger/10 px-3 py-2 text-sm font-medium text-ink">
-              {formError}
-            </p>
-          ) : null}
-          <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
-            {isSubmitting ? "Signing in…" : "Sign in"}
-          </Button>
-        </form>
+            <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
+              {isSubmitting ? "Signing in…" : "Sign in"}
+            </Button>
+          </form>
+        )}
 
         {useMocks ? (
           <div className="mt-6 border-t-[2.5px] border-ink pt-5">
