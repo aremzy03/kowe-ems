@@ -102,6 +102,89 @@ class ProvisionValidationTests(_Base):
         self.assertIn(response.status_code, (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN))
 
 
+class CreatedViaTests(_Base):
+    """Self-serve signup playbook, Prompt 1: shared create_school core."""
+
+    @override_settings(TENANT_ROOT_DOMAIN='schools.example')
+    def test_platform_provision_records_platform_source(self):
+        from platform_admin.models import PlatformAuditLog, Tenant
+
+        with mock.patch.object(Tenant, 'auto_create_schema', False), mock.patch(
+            'platform_admin.services._send_admin_invite', return_value=(None, True),
+        ):
+            response = self.public.post(
+                TENANTS_URL,
+                {'school_name': 'Plat School', 'slug': 'plat-school', 'admin_email': 'h@plat.example'},
+                format='json',
+            )
+        connection.set_tenant(self.tenant)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.data['created_via'], 'platform')
+        entry = PlatformAuditLog.objects.get(action='provisioned', schema_name='plat_school')
+        self.assertEqual(entry.details['source'], 'platform')
+        self.assertEqual(entry.details['admin_email'], 'h@plat.example')
+
+    @override_settings(TENANT_ROOT_DOMAIN='schools.example')
+    def test_create_school_self_serve_stores_source_and_audits_it(self):
+        from platform_admin.models import Domain, PlatformAuditLog, Tenant
+        from platform_admin.services import create_school
+
+        with mock.patch.object(Tenant, 'auto_create_schema', False), mock.patch(
+            'platform_admin.services._send_admin_invite',
+        ) as invite, mock.patch(
+            'platform_admin.services.analytics.capture_actor_on_commit',
+        ) as capture:
+            connection.set_schema_to_public()
+            tenant = create_school(
+                school_name='  Owner School ', slug='Owner-School', actor=self.admin,
+                created_via=Tenant.CreatedVia.SELF_SERVE,
+            )
+        connection.set_tenant(self.tenant)
+        invite.assert_not_called()
+        tenant.refresh_from_db()
+        self.assertEqual(tenant.school_name, 'Owner School')
+        self.assertEqual(tenant.schema_name, 'owner_school')
+        self.assertEqual(tenant.created_via, 'self_serve')
+        self.assertTrue(Domain.objects.filter(domain='owner-school.schools.example', is_primary=True).exists())
+        entry = PlatformAuditLog.objects.get(action='provisioned', tenant=tenant)
+        self.assertEqual(entry.details['source'], 'self_serve')
+        self.assertEqual(entry.actor_email, 'admin-tm@example.com')
+        self.assertEqual(capture.call_args.kwargs['properties'], {'slug': 'owner-school', 'source': 'self_serve'})
+
+    def test_create_school_rejects_unknown_source(self):
+        from platform_admin.services import create_school
+
+        with self.assertRaises(ValueError):
+            create_school(school_name='X School', slug='x-school', actor=None, created_via='magic')
+
+    def test_list_filters_by_created_via(self):
+        from platform_admin.models import Tenant
+
+        self.assertEqual(self.tenant.created_via, 'platform')
+        connection.set_schema_to_public()
+        with mock.patch.object(Tenant, 'auto_create_schema', False):
+            Tenant.objects.create(
+                schema_name='selfserve_one', school_name='Self One',
+                created_via=Tenant.CreatedVia.SELF_SERVE,
+            )
+        connection.set_tenant(self.tenant)
+
+        def names(query):
+            response = self.public.get(f'{TENANTS_URL}{query}')
+            connection.set_tenant(self.tenant)
+            self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+            return {row['school_name']: row['created_via'] for row in response.data['results']}
+
+        self.assertEqual(names('?created_via=self_serve'), {'Self One': 'self_serve'})
+        platform = names('?created_via=platform')
+        self.assertIn('Managed School', platform)
+        self.assertNotIn('Self One', platform)
+        self.assertEqual(len(names('')), len(platform) + 1)
+        bad = self.public.get(f'{TENANTS_URL}?created_via=nope')
+        connection.set_tenant(self.tenant)
+        self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+
+
 class TenantDetailTests(_Base):
     def test_detail_shows_members_admins_and_account(self):
         response = self.public.get(self._url())

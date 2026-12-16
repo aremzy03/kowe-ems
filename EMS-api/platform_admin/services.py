@@ -276,28 +276,35 @@ def _send_admin_invite(tenant, *, email, invited_by):
     return invite, sent
 
 
-def provision_tenant(*, school_name, slug, admin_email, invited_by):
-    """
-    Create a school: schema (with tenant migrations), primary domain, and an
-    emailed invite for its first admin.
-
-    The operator never sets a school user's password; the admin accepts the
-    invite and chooses their own. Returns ``(tenant, invite_sent)``.
-    """
-    from django.contrib.auth import get_user_model
-
-    from platform_admin.models import Domain, Tenant
-
+def _clean_school_name(school_name) -> str:
     school_name = (school_name or '').strip()
     if not school_name:
         raise ValidationError({'school_name': 'Enter the school name.'})
+    return school_name
+
+
+def create_school(*, school_name, slug, actor, created_via, audit_details=None):
+    """
+    Create a school: schema (with tenant migrations) and primary domain
+    ``{slug}.{TENANT_ROOT_DOMAIN}``. Audited and sent to analytics with
+    ``source = created_via`` (plus ``audit_details``). Returns the tenant.
+
+    Shared by the platform path (``provision_tenant``, which then invites the
+    first admin) and self-serve signup (which makes the owner admin itself).
+    On failure the partial tenant is dropped and the error re-raised.
+    """
+    from platform_admin.models import Domain, Tenant
+
+    if created_via not in Tenant.CreatedVia.values:
+        raise ValueError(f'Unknown created_via: {created_via!r}')
+    created_via = Tenant.CreatedVia(created_via).value
+    school_name = _clean_school_name(school_name)
     slug = normalize_slug(slug)
     schema_name = validate_new_slug(slug)
-    admin_email = get_user_model().objects.normalize_email((admin_email or '').strip())
-    if not admin_email:
-        raise ValidationError({'admin_email': 'Enter the first admin\'s email.'})
 
-    tenant = Tenant(schema_name=schema_name, school_name=school_name, is_active=True)
+    tenant = Tenant(
+        schema_name=schema_name, school_name=school_name, is_active=True, created_via=created_via,
+    )
     try:
         # auto_create_schema: creates the schema and runs tenant migrations.
         tenant.save()
@@ -310,16 +317,46 @@ def provision_tenant(*, school_name, slug, admin_email, invited_by):
             tenant.delete(force_drop=True)
         raise
 
-    _invite, sent = _send_admin_invite(tenant, email=admin_email, invited_by=invited_by)
-    _audit('PROVISIONED', tenant, invited_by, address=_primary_domain(tenant), admin_email=admin_email)
+    _audit(
+        'PROVISIONED', tenant, actor,
+        address=_primary_domain(tenant), source=created_via, **(audit_details or {}),
+    )
     # Runs on the public schema: name the new school's group explicitly.
     analytics.group_identify_school(tenant)
     analytics.capture_actor_on_commit(
         'school_provisioned',
-        actor=invited_by,
-        properties={'slug': slug},
+        actor=actor,
+        properties={'slug': slug, 'source': created_via},
         groups={analytics.SCHOOL_GROUP: slug},
     )
+    return tenant
+
+
+def provision_tenant(*, school_name, slug, admin_email, invited_by):
+    """
+    Platform path: create a school (``create_school``) and email an invite to
+    its first admin.
+
+    The operator never sets a school user's password; the admin accepts the
+    invite and chooses their own. Returns ``(tenant, invite_sent)``.
+    """
+    from django.contrib.auth import get_user_model
+
+    from platform_admin.models import Tenant
+
+    # Check every field before creating anything, as before the split.
+    school_name = _clean_school_name(school_name)
+    slug = normalize_slug(slug)
+    validate_new_slug(slug)
+    admin_email = get_user_model().objects.normalize_email((admin_email or '').strip())
+    if not admin_email:
+        raise ValidationError({'admin_email': 'Enter the first admin\'s email.'})
+
+    tenant = create_school(
+        school_name=school_name, slug=slug, actor=invited_by,
+        created_via=Tenant.CreatedVia.PLATFORM, audit_details={'admin_email': admin_email},
+    )
+    _invite, sent = _send_admin_invite(tenant, email=admin_email, invited_by=invited_by)
     return tenant, sent
 
 

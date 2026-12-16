@@ -11,9 +11,18 @@ class Tenant(TenantMixin):
     TenantMixin is abstract and does not define a primary key, so we use a UUID PK.
     """
 
+    class CreatedVia(models.TextChoices):
+        PLATFORM = 'platform', 'Platform'
+        SELF_SERVE = 'self_serve', 'Self-serve'
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     school_name = models.CharField(max_length=255)
     is_active = models.BooleanField(default=True)
+    # Who created the school: a platform admin, or its owner from kowe.app/start
+    # (EMS-Self-Serve-Signup-Playbook.md, D6).
+    created_via = models.CharField(
+        max_length=16, choices=CreatedVia.choices, default=CreatedVia.PLATFORM, db_index=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

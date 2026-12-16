@@ -117,6 +117,7 @@ def _tenant_row(tenant):
         'slug': _tenant_slug(tenant, primary_domain),
         'primary_domain': primary_domain,
         'is_active': tenant.is_active,
+        'created_via': tenant.created_via,
         'created_at': tenant.created_at,
     }
 
@@ -168,7 +169,8 @@ def _school_or_404(pk):
 class PlatformTenantListView(APIView):
     """
     GET  /api/platform/tenants/ — schools (public tenant omitted), paged,
-         ``?search=`` on school name, slug or schema. The body carries
+         ``?search=`` on school name, slug or schema; ``?created_via=``
+         ``platform`` or ``self_serve``. The body carries
          ``root_domain`` beside the page fields.
     POST /api/platform/tenants/ {school_name, slug, admin_email} — provision
          a school: schema + tenant migrations, primary domain
@@ -193,6 +195,14 @@ class PlatformTenantListView(APIView):
                 | Q(schema_name__icontains=search)
                 | Q(domains__domain__icontains=search)
             ).distinct()
+        created_via = (request.query_params.get('created_via') or '').strip()
+        if created_via:
+            if created_via not in Tenant.CreatedVia.values:
+                return Response(
+                    {'created_via': f'Choose one of: {", ".join(Tenant.CreatedVia.values)}.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            tenants = tenants.filter(created_via=created_via)
         paginator = StandardPagination()
         page = paginator.paginate_queryset(tenants, request, view=self)
         response = paginator.get_paginated_response([_tenant_row(t) for t in page])
