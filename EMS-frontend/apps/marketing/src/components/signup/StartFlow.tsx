@@ -139,9 +139,26 @@ export function StartFlow() {
     [update],
   );
 
+  // Start again (an expired sign-up, or an address taken while building):
+  // a new email code is needed, but the owner's answers are kept, never the
+  // token or password.
   const restart = useCallback(() => {
-    clear();
-    setData(EMPTY);
+    setData((prev) => {
+      const next: Saved = {
+        ...EMPTY,
+        firstName: prev.firstName,
+        lastName: prev.lastName,
+        email: prev.email,
+        phone: prev.phone,
+        schoolName: prev.schoolName,
+        slug: prev.slug,
+        slugTouched: prev.slugTouched,
+        sections: prev.sections,
+        state: prev.state,
+      };
+      save(next);
+      return next;
+    });
     setStage("draft");
     requestAnimationFrame(() => heading.current?.focus());
   }, []);
@@ -821,7 +838,7 @@ function SchoolSetup({
       <div>
         <ScreenHeading heading={heading}>This sign-up has expired</ScreenHeading>
         <p className="mb-6 mt-2 text-ink/80">
-          For your security, a confirmed email only holds for an hour. Start again and we&apos;ll send a new code.
+          For your security, a confirmed email only holds for an hour. Start again and we&apos;ll send a new code. Your answers are kept.
         </p>
         <button
           type="button"
@@ -1025,7 +1042,17 @@ function AddressStatus({
 
 /* ── 5. Building ──────────────────────────────────────────────────── */
 
+/** Past this, the wait says so and shows the time. */
+const LONGER_MS = 30_000;
+/** Past this, help appears: refreshing is safe, and how to reach Kowe. */
 const GIVE_UP_MS = 90_000;
+/** How long "Your school is ready" stays before opening the school. */
+const READY_HOLD_MS = 2500;
+
+function elapsedLabel(ms: number) {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
 
 function Building({
   data,
@@ -1042,11 +1069,13 @@ function Building({
   const lines = [`Creating ${school}…`, "Setting up classes…", "Getting your admin account ready…"];
   const [line, setLine] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
-  const [slow, setSlow] = useState(false);
-  const [ready, setReady] = useState(false);
+  // The address was taken while building: only a fresh start can pick another.
+  const [addressTaken, setAddressTaken] = useState(false);
+  const [ready, setReady] = useState<{ target: string } | null>(null);
   const [expired, setExpired] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
     if (failed || ready) return;
@@ -1054,11 +1083,19 @@ function Building({
     return () => window.clearInterval(t);
   }, [failed, ready, lines.length]);
 
-  // Poll every 2 s until ready or failed; say so if it runs past 90 s.
+  // A visible clock once it runs long, so a slow build never looks frozen.
+  useEffect(() => {
+    if (failed || ready) return;
+    const started = Date.now();
+    setElapsed(0);
+    const t = window.setInterval(() => setElapsed(Date.now() - started), 1000);
+    return () => window.clearInterval(t);
+  }, [failed, ready, attempt]);
+
+  // Poll every 2 s until ready or failed.
   useEffect(() => {
     if (failed || ready) return;
     onStage("building");
-    const started = Date.now();
     let stop = false;
     let timer = 0;
 
@@ -1067,9 +1104,12 @@ function Building({
         const status = await signupApi.status(data.token);
         if (stop) return;
         if (status.status === "ready") {
-          setReady(true);
+          // The hand-off, else the school's login, else find it from kowe.app.
+          const target =
+            status.welcome_url ??
+            (status.school_url ? `${status.school_url}/login` : `/login?school=${encodeURIComponent(status.slug)}`);
+          setReady({ target });
           onStage("ready");
-          const target = status.welcome_url ?? (status.school_url ? `${status.school_url}/login` : null);
           // Next time on kowe.app/login: "Continue to {school}" (login playbook D5).
           if (status.school_url) {
             rememberSchool({
@@ -1079,12 +1119,11 @@ function Building({
             });
           }
           clear();
-          if (target) window.setTimeout(() => window.location.assign(target), 900);
           return;
         }
         if (status.status === "failed") {
+          // The stamp stays at BUILDING: the school isn't lost, it's paused.
           setFailed(status.error ?? "We couldn't finish creating your school. Try again.");
-          onStage("draft");
           track("signup_failed", { stage: "provisioning" });
           return;
         }
@@ -1096,7 +1135,6 @@ function Building({
         }
         /* a dropped connection: keep polling */
       }
-      if (Date.now() - started > GIVE_UP_MS) setSlow(true);
       timer = window.setTimeout(poll, 2000);
     }
     poll();
@@ -1106,37 +1144,50 @@ function Building({
     };
   }, [data.token, data.schoolName, attempt, failed, ready, onStage]);
 
+  // Ready: hold the moment, then open the school. The button is there at once.
+  useEffect(() => {
+    if (!ready) return;
+    const t = window.setTimeout(() => window.location.assign(ready.target), READY_HOLD_MS);
+    return () => window.clearTimeout(t);
+  }, [ready]);
+
   async function retry() {
     setRetrying(true);
     try {
       await signupApi.retry(data.token);
       setFailed(null);
-      setSlow(false);
       setLine(0);
       setAttempt((n) => n + 1);
     } catch (err) {
       const e = err as SignupError;
-      setFailed(e.fields.slug ? `${e.fields.slug} Start again to choose another address.` : e.message);
+      if (e.fields.slug) {
+        setAddressTaken(true);
+        setFailed(`${e.fields.slug} Start again to choose another address. Your answers are kept.`);
+      } else {
+        setFailed(e.message);
+      }
     } finally {
       setRetrying(false);
     }
   }
 
+  const primary =
+    "nb-interactive mt-6 inline-flex w-full items-center justify-center gap-2 rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg disabled:cursor-wait disabled:opacity-80";
+
   if (expired) {
     return (
       <div>
         <ScreenHeading heading={heading}>This sign-up has expired</ScreenHeading>
-        <p className="mb-6 mt-2 text-ink/80">Start again and we&apos;ll send a new code.</p>
-        <button
-          type="button"
-          onClick={onExpired}
-          className="nb-interactive inline-flex w-full items-center justify-center rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg"
-        >
+        <p className="mb-6 mt-2 text-ink/80">Start again and we&apos;ll send a new code. Your answers are kept.</p>
+        <button type="button" onClick={onExpired} className={primary}>
           Start again
         </button>
       </div>
     );
   }
+
+  const longer = !failed && !ready && elapsed >= LONGER_MS;
+  const slow = !failed && !ready && elapsed >= GIVE_UP_MS;
 
   return (
     <div>
@@ -1144,20 +1195,42 @@ function Building({
         {failed ? "We hit a snag" : ready ? "Your school is ready" : "Building your school"}
       </ScreenHeading>
       <p role="status" aria-live="polite" className="mt-2 text-lg">
-        {failed ?? (ready ? "Opening it now…" : lines[line])}
+        {failed ?? (ready ? `Opening ${school}…` : lines[line])}
       </p>
       {!failed && !ready ? (
-        <p className="mt-4 text-ink/75">Keep this page open. It usually takes under a minute.</p>
+        <p className="mt-4 text-ink/75">
+          {longer ? (
+            <>
+              Taking longer than usual{" "}
+              <span className="font-mono tabular-nums" aria-hidden="true">
+                ({elapsedLabel(elapsed)})
+              </span>
+              . Keep this page open.
+            </>
+          ) : (
+            "Keep this page open. It usually takes under a minute."
+          )}
+        </p>
       ) : null}
-      {failed ? (
-        <button
-          type="button"
-          onClick={retry}
-          disabled={retrying}
-          className="nb-interactive mt-6 inline-flex w-full items-center justify-center rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg disabled:cursor-wait disabled:opacity-80"
-        >
+      {ready ? (
+        <a href={ready.target} className={primary}>
+          Open {school}
+          <span aria-hidden="true">→</span>
+        </a>
+      ) : null}
+      {failed && addressTaken ? (
+        <button type="button" onClick={onExpired} className={primary}>
+          Start again
+        </button>
+      ) : failed ? (
+        <button type="button" onClick={retry} disabled={retrying} className={primary}>
           {retrying ? "Trying again…" : "Try again"}
         </button>
+      ) : null}
+      {slow ? (
+        <p className="mt-5 text-[15px]">
+          Refreshing this page is safe: it picks up where it left off.
+        </p>
       ) : null}
       {slow || failed ? <ContactLine /> : null}
     </div>

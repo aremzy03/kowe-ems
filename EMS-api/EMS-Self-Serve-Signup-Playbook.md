@@ -42,7 +42,7 @@
 | 2 | Check your email | 6-digit code; "Send a new code" after 60 s; "Wrong email?" goes back | `POST /api/signup/verify/` → `{signup_token, existing_account}` |
 | 3 | Your school | school name; state (36 states + FCT); address (suggested from the name, checked as you type; shown large as staff and parents will see it); Continue | `GET /api/signup/address-check/?slug=` → `{slug, available, reason}` (no school is created yet) |
 | 4 | Set up {school} | sections (Nursery / Primary / JSS / SS, at least one); password (new account) **or** current password (existing account); Terms checkbox; "Change the name or address" goes back to 3. If creating fails on the name, address or state, the owner is sent back to 3 with the error there | `POST /api/signup/create/` → 202 |
-| 5 | Building your school | progress copy, then redirect; on failure a "Try again" button | `GET /api/signup/status/` (polls every 2 s, gives up after 90 s with a contact link) |
+| 5 | Building your school | progress copy; after 30 s "Taking longer than usual (m:ss)"; after 90 s "Refreshing this page is safe" plus the contact line. Failure keeps the stamp at BUILDING with "Try again"; if the retry finds the address taken, "Start again". Ready: "Open {school}" at once, and the school opens after 2.5 s (the hand-off, else its login, else `/login?school=`). "Start again" anywhere keeps the owner's answers, never the token | `GET /api/signup/status/` (polls every 2 s) |
 
 **D4 — Nothing is created until the email is proved.** Pending signups live in a new public-schema model, `SchoolSignup` (`platform_admin` app):
 
@@ -92,7 +92,7 @@ The provisioning task then creates the owner's `SchoolMembership` with role `adm
 - Screen 1 heading: "Create your school on Kowe". Sub: "Takes about three minutes. You'll set up classes, staff and fees after."
 - Screen 2: "We sent a 6-digit code to {email}". Wrong code: "That code isn't right. {n} tries left."
 - Screen 3 address helper: "Free. Pick carefully: changing it later means asking Kowe.", with "Staff and parents will sign in at {slug}.kowe.app" in a large preview below.
-- Screen 5 lines, rotating while waiting: "Creating {school}…", "Setting up classes…", "Getting your admin account ready…".
+- Screen 5 lines, rotating while waiting (they settle on the last; the 30 s clock shows it is still working): "Creating {school}…", "Setting up classes…", "Getting your admin account ready…".
 - Welcome page (tenant app): "Welcome to {school}. First, protect your admin account with an authenticator app."
 
 **D15 — Analytics funnel** (PostHog, marketing `posthog-js` + API events): `signup_started` (screen 1 sent), `signup_email_verified`, `signup_school_submitted`, `school_provisioned` (`source: self_serve`), `signup_failed` (with `stage`), `signup_handoff_completed`. Never send the email, phone or school name as properties; slug and sections are fine. `group_identify_school` after `ready`.
