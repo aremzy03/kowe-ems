@@ -118,7 +118,10 @@ export function RoleTabs() {
   const [inView, setInView] = useState(false);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setAuto(false);
+    // No tour on touch screens or phones: nothing pauses it while a thumb
+    // rests on the text, and a phone reader needs longer than one dwell.
+    const tourFits = window.matchMedia("(hover: hover) and (min-width: 768px)").matches;
+    if (!tourFits || window.matchMedia("(prefers-reduced-motion: reduce)").matches) setAuto(false);
     const el = box.current;
     if (!el) return;
     const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0.4 });

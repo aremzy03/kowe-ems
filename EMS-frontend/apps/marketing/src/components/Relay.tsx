@@ -18,10 +18,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 const FINAL = 8;
 
 /*
- * Steps are grouped by the desk they happen on. A desk's steps only start
- * once that desk is on screen, so on a phone (desks stacked) the parent's
- * message and the bursar's ledger play when the visitor reaches them.
- * Delays are milliseconds after the desk's segment starts.
+ * Steps are grouped by the desk they happen on. A desk's steps start once
+ * the visitor has reached it (its top is in the upper 70% of the screen),
+ * so on a phone, where the desks stack, each desk plays as it scrolls up.
+ * A desk already scrolled past finishes at once instead of holding the
+ * rest of the story. Delays are milliseconds after the desk's segment starts.
  */
 const SEGMENTS: { desk: number; steps: [number, number][] }[] = [
   { desk: 0, steps: [[700, 1], [950, 2], [1600, 3]] },
@@ -30,8 +31,8 @@ const SEGMENTS: { desk: number; steps: [number, number][] }[] = [
   { desk: 3, steps: [[1300, 8]] },
 ];
 
-/** How long the finished relay rests before it runs again. */
-const HOLD = 4200;
+/** A desk counts as reached when its top is above this share of the viewport. */
+const REACHED = 0.7;
 
 const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 
@@ -51,79 +52,104 @@ function prefersReducedMotion() {
 }
 
 export function Relay() {
+  // The finished state renders on the server, so without JavaScript (and
+  // under reduced motion) the visitor still sees the whole story.
   const [step, setStep] = useState(FINAL);
+  // "playing" while the sequence runs; "done" once it has played through,
+  // which is when the Replay stamp appears.
+  const [phase, setPhase] = useState<"idle" | "playing" | "done">("idle");
   const run = useRef(0);
   const root = useRef<HTMLElement>(null);
   const desks = useRef<(HTMLElement | null)[]>([]);
-  const visible = useRef<boolean[]>([false, false, false, false]);
-  const waiters = useRef<(() => void)[][]>([[], [], [], []]);
   const cell = useRef<HTMLSpanElement>(null);
   const publish = useRef<HTMLDivElement>(null);
   const phone = useRef<HTMLDivElement>(null);
   const [chip, setChip] = useState<{ x: number; y: number; show: boolean }>({ x: 0, y: 0, show: false });
 
-  const waitVisible = (desk: number) =>
-    visible.current[desk]
-      ? Promise.resolve()
-      : new Promise<void>((resolve) => waiters.current[desk].push(resolve));
+  /** Resolves once the desk is reached; "passed" if it is already above the screen. */
+  const reach = (desk: number, id: number) =>
+    new Promise<"here" | "passed" | "cancelled">((resolve) => {
+      const check = () => {
+        if (id !== run.current) return finish("cancelled");
+        const el = desks.current[desk];
+        if (!el) return finish("here");
+        const r = el.getBoundingClientRect();
+        if (r.bottom <= 0) return finish("passed");
+        if (r.top < window.innerHeight * REACHED) return finish("here");
+      };
+      const finish = (v: "here" | "passed" | "cancelled") => {
+        window.removeEventListener("scroll", check);
+        window.removeEventListener("resize", check);
+        window.clearInterval(poll);
+        resolve(v);
+      };
+      window.addEventListener("scroll", check, { passive: true });
+      window.addEventListener("resize", check);
+      // Catches a cancelled run and layout settling without a scroll event.
+      const poll = window.setInterval(check, 400);
+      check();
+    });
 
+  // Plays once. A replay (or unmount) bumps run, which stops the old pass.
   const play = useCallback(async () => {
     const id = ++run.current;
     if (prefersReducedMotion()) {
       setStep(FINAL);
+      setPhase("idle");
       return;
     }
-    // Loops for as long as it is watched: each pass rewinds only once the
-    // teacher's desk is back on screen, so an off-screen relay sits still.
-    for (;;) {
-      await waitVisible(0);
-      if (id !== run.current) return;
-      setStep(0);
-      for (const seg of SEGMENTS) {
-        await waitVisible(seg.desk);
-        let last = 0;
-        for (const [at, s] of seg.steps) {
-          await sleep(at - last);
-          last = at;
-          if (id !== run.current) return;
-          setStep(s);
-        }
+    setStep(0);
+    setPhase("playing");
+    for (const seg of SEGMENTS) {
+      const where = await reach(seg.desk, id);
+      if (where === "cancelled" || id !== run.current) return;
+      if (where === "passed") {
+        setStep(seg.steps[seg.steps.length - 1][1]);
+        continue;
       }
-      await sleep(HOLD);
-      if (id !== run.current) return;
+      let last = 0;
+      for (const [at, s] of seg.steps) {
+        await sleep(at - last);
+        last = at;
+        if (id !== run.current) return;
+        setStep(s);
+      }
     }
+    setPhase("done");
+    // reach() only reads refs; play stays stable across renders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The finished state renders on the server; on the client the relay
-  // rewinds and plays desk by desk as each desk comes into view.
+  // Rewind before the first paint after hydration, so the relay never
+  // blanks out later, mid-scroll, in front of the visitor.
+  useLayoutEffect(() => {
+    if (!prefersReducedMotion()) setStep(0);
+  }, []);
+
   useEffect(() => {
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          const i = desks.current.indexOf(e.target as HTMLElement);
-          if (i < 0) continue;
-          visible.current[i] = e.isIntersecting;
-          if (e.isIntersecting) {
-            waiters.current[i].forEach((r) => r());
-            waiters.current[i] = [];
-          }
-        }
-      },
-      { threshold: 0.6 },
-    );
-    desks.current.forEach((d) => d && io.observe(d));
     play();
     return () => {
-      io.disconnect();
       // Cancels the playing sequence; run is a counter, not a DOM node.
       // eslint-disable-next-line react-hooks/exhaustive-deps
       run.current++;
     };
   }, [play]);
 
+  const replay = () => {
+    const top = desks.current[0]?.getBoundingClientRect().top ?? 0;
+    // The sticky header covers the top of the page by scroll-padding-top.
+    const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    // On a phone the teacher's desk is far above the caption: bring it back
+    // into view first, so the replay starts where the visitor is looking.
+    if (top < header || top > window.innerHeight * REACHED) {
+      root.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    play();
+  };
+
   // The 52/60 chip flies from the teacher's cell to the Publish button to
   // the parent's phone, then lands as "Mathematics 82" on the report card.
-  const target = step === 3 ? cell : step === 4 || step === 5 ? publish : step === 6 ? phone : null;
+  const target = step === 3 ? cell : step === 4 ? publish : step === 6 ? phone : null;
   const place = useCallback(() => {
     const el = target?.current;
     const box = root.current?.getBoundingClientRect();
@@ -132,7 +158,14 @@ export function Relay() {
       return;
     }
     const r = el.getBoundingClientRect();
-    setChip({ x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2, show: true });
+    // On the Publish button the chip sits on its top-right corner like a
+    // sticker, clear of the "Highest total" row above it.
+    const onButton = target === publish;
+    setChip({
+      x: (onButton ? r.right - 6 : r.left + r.width / 2) - box.left,
+      y: (onButton ? r.top + 14 : r.top + r.height / 2) - box.top,
+      show: true,
+    });
   }, [target]);
   useLayoutEffect(() => {
     place();
@@ -152,7 +185,7 @@ export function Relay() {
         aria-hidden="true"
         className="pointer-events-none absolute left-0 top-0 z-10 rounded-nb-sm border-2 border-ink bg-accent-1 px-2.5 py-1 font-mono text-[15px] font-bold text-white shadow-nb transition-[transform,opacity] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]"
         style={{
-          transform: `translate(${chip.x}px, ${chip.y}px) translate(-50%, -150%) rotate(${step === 4 || step === 5 ? -3 : 2}deg)`,
+          transform: `translate(${chip.x}px, ${chip.y}px) translate(-50%, -150%) rotate(${step === 4 ? -4 : 2}deg)`,
           opacity: chip.show ? 1 : 0,
         }}
       >
@@ -207,7 +240,8 @@ export function Relay() {
             <Row label="Report cards ready" value={saved ? "34" : "0"} />
             <Row label="Highest total" value="90" />
           </dl>
-          <div ref={publish} className="mt-4 h-[52px]">
+          <div className="mt-4 h-[52px]">
+            <div ref={publish} className="inline-block">
             {published ? (
               <p className="relay-pop inline-flex items-center gap-2 rounded-nb-sm border-2 border-ink bg-wash-success px-3 py-2 shadow-nb-sm">
                 <Tick />
@@ -223,6 +257,7 @@ export function Relay() {
                 Publish results
               </span>
             )}
+            </div>
           </div>
         </Desk>
 
@@ -230,28 +265,23 @@ export function Relay() {
         <Desk ref={(el) => { desks.current[2] = el; }} role="Parent" task="WhatsApp" active={step >= 6}>
           <div ref={phone} className="mx-auto -mb-5 flex min-h-[236px] max-w-[260px] flex-col gap-2 rounded-t-[18px] border-2 border-b-0 border-ink bg-paper-field px-3 pb-6 pt-3">
             <p className="stamp border-b border-rule pb-2 text-center text-ink/70">Kowe Academy</p>
-            {step >= 6 && (
-              <p className="relay-in rounded-[8px_8px_8px_2px] border-[1.5px] border-ink bg-paper-card px-3 py-2 text-sm leading-snug">
-                Tobi&apos;s first term results are out.
-                <span className="relay-pop mt-1.5 block w-fit rounded-nb-sm border-2 border-ink bg-accent-2 px-2 py-0.5 font-mono text-[13px] font-bold shadow-nb-sm [animation-delay:350ms]">
-                  3rd of 34
-                </span>
-              </p>
-            )}
-            {step >= 7 && (
-              <p className="relay-in flex items-center gap-2 rounded-[8px_8px_8px_2px] border-[1.5px] border-ink bg-paper-card px-3 py-2 text-sm">
-                <PdfIcon />
-                <span className="leading-tight">
-                  Report card.pdf
-                  <span className="block font-mono text-xs text-ink/70">Mathematics 82 · English 75</span>
-                </span>
-              </p>
-            )}
-            {paid && (
-              <p className="relay-in self-end rounded-[8px_8px_2px_8px] border-[1.5px] border-ink bg-accent-1 px-3 py-2 text-sm text-white">
-                Paid the balance. Thank you!
-              </p>
-            )}
+            {/* Messages hold their space before they land, so the phone never grows. */}
+            <p aria-hidden={step < 6} className={`${arrive(step >= 6)} rounded-[8px_8px_8px_2px] border-[1.5px] border-ink bg-paper-card px-3 py-2 text-sm leading-snug`}>
+              Tobi&apos;s first term results are out.
+              <span className={`${step >= 6 ? "relay-pop" : ""} mt-1.5 block w-fit rounded-nb-sm border-2 border-ink bg-accent-2 px-2 py-0.5 font-mono text-[13px] font-bold shadow-nb-sm [animation-delay:350ms]`}>
+                3rd of 34
+              </span>
+            </p>
+            <p aria-hidden={step < 7} className={`${arrive(step >= 7)} flex items-center gap-2 rounded-[8px_8px_8px_2px] border-[1.5px] border-ink bg-paper-card px-3 py-2 text-sm`}>
+              <PdfIcon />
+              <span className="leading-tight">
+                Report card.pdf
+                <span className="block font-mono text-xs text-ink/70">Mathematics 82 · English 75</span>
+              </span>
+            </p>
+            <p aria-hidden={!paid} className={`${arrive(paid)} self-end rounded-[8px_8px_2px_8px] border-[1.5px] border-ink bg-accent-1 px-3 py-2 text-sm text-white`}>
+              Paid the balance. Thank you!
+            </p>
           </div>
         </Desk>
 
@@ -277,9 +307,9 @@ export function Relay() {
             >
               {paid ? "Paid" : "Part paid"}
             </span>
-            {paid && (
-              <span className="relay-in font-mono text-xs text-ink/75">Paid online · RCT-2025-0142</span>
-            )}
+            <span aria-hidden={!paid} className={`${arrive(paid)} font-mono text-xs text-ink/75`}>
+              Paid online · RCT-2025-0142
+            </span>
           </div>
         </Desk>
       </div>
@@ -291,7 +321,22 @@ export function Relay() {
         <span className="font-accent text-lg leading-snug">
           Entered once by the teacher. Nobody copies it onto a broadsheet again.
         </span>
-        <span className="font-mono text-xs text-ink/70">Demo school. Names and figures are examples.</span>
+        <span className="flex items-center gap-4">
+          <span className="font-mono text-xs text-ink/70">Demo school. Names and figures are examples.</span>
+          {/* Space is always held, so the caption never moves when it appears. */}
+          <button
+            type="button"
+            onClick={replay}
+            tabIndex={phase === "done" ? 0 : -1}
+            aria-hidden={phase !== "done"}
+            className={`nb-interactive stamp inline-flex shrink-0 items-center gap-1.5 rounded-nb-sm border-2 border-ink bg-paper-field px-2.5 py-1.5 shadow-nb-sm transition-opacity duration-300 ${
+              phase === "done" ? "opacity-100" : "pointer-events-none opacity-0"
+            }`}
+          >
+            <ReplayIcon />
+            Replay
+          </button>
+        </span>
       </figcaption>
     </figure>
   );
@@ -360,13 +405,15 @@ function Row({
   );
 }
 
+/** Fades in over space that is always held, so nothing below it moves. */
 function Reveal({ show, children }: { show: boolean; children: React.ReactNode }) {
   return (
     <div
-      className="grid transition-[grid-template-rows,opacity] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
-      style={{ gridTemplateRows: show ? "1fr" : "0fr", opacity: show ? 1 : 0 }}
+      aria-hidden={!show}
+      className="transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+      style={{ opacity: show ? 1 : 0, transform: show ? "none" : "translateY(6px)" }}
     >
-      <div className="overflow-hidden">{children}</div>
+      {children}
     </div>
   );
 }
@@ -375,6 +422,20 @@ function Tick() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Landed: plays the arrival. Not yet: invisible, but holding its space. */
+function arrive(landed: boolean) {
+  return landed ? "relay-in" : "invisible";
+}
+
+function ReplayIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M3.5 8a4.5 4.5 0 1 0 1.3-3.2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <path d="M3 2.5v3h3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
