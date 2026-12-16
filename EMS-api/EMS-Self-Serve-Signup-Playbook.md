@@ -34,14 +34,15 @@
 
 **D2 — The form lives at `kowe.app/start`**, a page of the static marketing site that calls the API from the browser (CORS, no cookies). When the school is ready the browser goes to `{slug}.kowe.app/welcome?ticket=…` and the tenant app takes over.
 
-**D3 — Four screens, one page.** The page keeps its place in `sessionStorage` so a refresh doesn't lose it.
+**D3 — Five screens, one page.** The page keeps its place in `sessionStorage` so a refresh doesn't lose it. The stepper shows four labels (About you, Email, School, Building); screens 3 and 4 are both "School". (Corrected 2026-12-16 after the /impeccable critique: screen 3 used to hold all seven school decisions at once, with the permanent address among routine fields. It is now split so the address gets its own screen.)
 
 | # | Screen | Fields | API |
 |---|---|---|---|
 | 1 | About you | first name, last name, email, phone (WhatsApp, Nigerian format), Turnstile | `POST /api/signup/start/` → 202 `{signup_id}`, emails the code |
 | 2 | Check your email | 6-digit code; "Send a new code" after 60 s; "Wrong email?" goes back | `POST /api/signup/verify/` → `{signup_token, existing_account}` |
-| 3 | Your school | school name; address (suggested from the name, checked as you type); sections (Nursery / Primary / JSS / SS, at least one); state (36 states + FCT); password (new account) **or** current password (existing account); Terms checkbox | `GET /api/signup/address-check/?slug=` → `{slug, available, reason}`; `POST /api/signup/create/` → 202 |
-| 4 | Building your school | progress copy, then redirect; on failure a "Try again" button | `GET /api/signup/status/` (polls every 2 s, gives up after 90 s with a contact link) |
+| 3 | Your school | school name; state (36 states + FCT); address (suggested from the name, checked as you type; shown large as staff and parents will see it); Continue | `GET /api/signup/address-check/?slug=` → `{slug, available, reason}` (no school is created yet) |
+| 4 | Set up {school} | sections (Nursery / Primary / JSS / SS, at least one); password (new account) **or** current password (existing account); Terms checkbox; "Change the name or address" goes back to 3. If creating fails on the name, address or state, the owner is sent back to 3 with the error there | `POST /api/signup/create/` → 202 |
+| 5 | Building your school | progress copy, then redirect; on failure a "Try again" button | `GET /api/signup/status/` (polls every 2 s, gives up after 90 s with a contact link) |
 
 **D4 — Nothing is created until the email is proved.** Pending signups live in a new public-schema model, `SchoolSignup` (`platform_admin` app):
 
@@ -77,7 +78,7 @@ The provisioning task then creates the owner's `SchoolMembership` with role `adm
 
 **D11 — The platform team hears about every new school.** After `ready`, email `PLATFORM_SIGNUP_NOTIFY_EMAIL` (comma-separated; empty = off): school, address, owner name/email/phone, state, sections. The platform school list (`GET /api/platform/tenants/`) gains `created_via` in each row and a `?created_via=` filter, and the platform app shows it as a column ("Self-serve" / "Platform").
 
-**D12 — Terms.** Screen 3 has a required checkbox: "I agree to the Terms and the Privacy Policy" (links to `kowe.app/terms` and `kowe.app/privacy`). `terms_accepted_at` is stored. **Open item:** those two pages don't exist yet. The links come from `NEXT_PUBLIC_TERMS_URL` and `NEXT_PUBLIC_PRIVACY_URL` (a kowe.app path or an `https://` link; they open in a new tab so the form stays). Unset, the words show without links. `next.config.ts` fails a production build with sign-up open unless both are set, so sign-up can't go live agreeing to pages that don't exist. (Corrected 2026-12-16 after the /impeccable critique: the links used to be `href="#"`.)
+**D12 — Terms.** Screen 4 has a required checkbox: "I agree to the Terms and the Privacy Policy" (links to `kowe.app/terms` and `kowe.app/privacy`). `terms_accepted_at` is stored. **Open item:** those two pages don't exist yet. The links come from `NEXT_PUBLIC_TERMS_URL` and `NEXT_PUBLIC_PRIVACY_URL` (a kowe.app path or an `https://` link; they open in a new tab so the form stays). Unset, the words show without links. `next.config.ts` fails a production build with sign-up open unless both are set, so sign-up can't go live agreeing to pages that don't exist. (Corrected 2026-12-16 after the /impeccable critique: the links used to be `href="#"`.)
 
 **D12a — The school address is permanent for now.** Nothing can rename a school's address yet (only its name). Screen 3's "address is free" line says so: "Pick carefully: changing it later means asking Kowe." (It used to say "You can change it later", which wasn't true.) **Open item:** an address rename, run by the platform team on request, is planned as its own playbook: it changes the schema and subdomain and breaks links already sent to staff and parents. Until it exists, a request means a manual move.
 
@@ -90,8 +91,8 @@ The provisioning task then creates the owner's `SchoolMembership` with role `adm
 **D14 — Look and words.** Paper Brutalism at **high intensity** (onboarding/marketing per `DESIGN.md`): thick ink borders, offset shadows, a numbered stepper (1 About you · 2 Email · 3 School · 4 Building). Mobile first: most owners will do this on a phone. Codes and the address in JetBrains Mono. One column, ≤ 480 px wide, big tap targets, `inputmode="numeric"` and `autocomplete="one-time-code"` on the code field. Copy:
 - Screen 1 heading: "Create your school on Kowe". Sub: "Takes about three minutes. You'll set up classes, staff and fees after."
 - Screen 2: "We sent a 6-digit code to {email}". Wrong code: "That code isn't right. {n} tries left."
-- Screen 3 address helper: "Staff and parents will sign in at {slug}.kowe.app. You can change it later."
-- Screen 4 lines, rotating while waiting: "Creating {school}…", "Setting up classes…", "Getting your admin account ready…".
+- Screen 3 address helper: "Free. Pick carefully: changing it later means asking Kowe.", with "Staff and parents will sign in at {slug}.kowe.app" in a large preview below.
+- Screen 5 lines, rotating while waiting: "Creating {school}…", "Setting up classes…", "Getting your admin account ready…".
 - Welcome page (tenant app): "Welcome to {school}. First, protect your admin account with an authenticator app."
 
 **D15 — Analytics funnel** (PostHog, marketing `posthog-js` + API events): `signup_started` (screen 1 sent), `signup_email_verified`, `signup_school_submitted`, `school_provisioned` (`source: self_serve`), `signup_failed` (with `stage`), `signup_handoff_completed`. Never send the email, phone or school name as properties; slug and sections are fine. `group_identify_school` after `ready`.
@@ -187,7 +188,7 @@ Rules:
 ## Prompt 6 — Marketing `/start`
 
 1. `src/lib/site.ts`: `API_URL` (`NEXT_PUBLIC_API_URL`), `SIGNUP_OPEN`, `TURNSTILE_SITE_KEY`. A small `src/lib/signup-api.ts` with typed calls for D3, `fetch` with no credentials, and field errors mapped from DRF 400s.
-2. `src/app/start/page.tsx` + `src/components/signup/*`: the four screens from D3 with the D14 design and copy, `sessionStorage` state (`kowe.signup`: step, signup_id, signup_token, form values; never the password), a back link on screens 2–3, Turnstile via its script tag (no npm package), the Nigerian states list in `src/lib/ng-states.ts`, and the address field with a debounced (400 ms) check plus suggestion per D8. On `ready`, `window.location.assign(welcome_url)` and clear the stored state.
+2. `src/app/start/page.tsx` + `src/components/signup/*`: the screens from D3 with the D14 design and copy, `sessionStorage` state (`kowe.signup`: step, signup_id, signup_token, form values; never the password), a back link on screens 2–3, Turnstile via its script tag (no npm package), the Nigerian states list in `src/lib/ng-states.ts`, and the address field with a debounced (400 ms) check plus suggestion per D8. On `ready`, `window.location.assign(welcome_url)` and clear the stored state.
 3. `SIGNUP_OPEN` off → the page renders only the "not open yet" note from D13.
 4. PostHog events from D15 (client side ones).
 5. `<title>` "Create your school — Kowe", and `noindex` while `SIGNUP_OPEN` is off.

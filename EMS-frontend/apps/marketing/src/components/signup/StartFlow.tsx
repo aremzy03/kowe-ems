@@ -28,7 +28,7 @@ import { Turnstile } from "./Turnstile";
 
 /* ── State kept for this tab (never the password) ─────────────────── */
 
-type Step = 1 | 2 | 3 | 4;
+type Step = 1 | 2 | 3 | 4 | 5;
 
 type Saved = {
   step: Step;
@@ -91,11 +91,12 @@ function clear() {
   }
 }
 
-const STEPS: { n: Step; label: string }[] = [
-  { n: 1, label: "About you" },
-  { n: 2, label: "Email" },
-  { n: 3, label: "School" },
-  { n: 4, label: "Building" },
+/** The stepper's four labels; screens 3 and 4 are both "School". */
+const STEPS: { label: string; screens: Step[] }[] = [
+  { label: "About you", screens: [1] },
+  { label: "Email", screens: [2] },
+  { label: "School", screens: [3, 4] },
+  { label: "Building", screens: [5] },
 ];
 
 const RESEND_AFTER_MS = 60_000;
@@ -112,6 +113,8 @@ export function StartFlow() {
   const [data, setData] = useState<Saved>(EMPTY);
   const [hydrated, setHydrated] = useState(false);
   const [stage, setStage] = useState<SlipStage>("draft");
+  // Errors from creating the school that send the owner back to screen 3.
+  const [schoolErrors, setSchoolErrors] = useState<Record<string, string>>({});
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -174,15 +177,32 @@ export function StartFlow() {
                 />
               )}
               {data.step === 3 && (
-                <YourSchool
+                <SchoolName
                   data={data}
                   heading={heading}
                   update={update}
-                  onExpired={restart}
-                  onDone={() => goTo(4)}
+                  initialErrors={schoolErrors}
+                  onDone={() => {
+                    setSchoolErrors({});
+                    goTo(4);
+                  }}
                 />
               )}
               {data.step === 4 && (
+                <SchoolSetup
+                  data={data}
+                  heading={heading}
+                  update={update}
+                  onBack={() => goTo(3)}
+                  onSchoolErrors={(errors) => {
+                    setSchoolErrors(errors);
+                    goTo(3);
+                  }}
+                  onExpired={restart}
+                  onDone={() => goTo(5)}
+                />
+              )}
+              {data.step === 5 && (
                 <Building data={data} heading={heading} onStage={setStage} onExpired={restart} />
               )}
             </>
@@ -200,7 +220,7 @@ export function StartFlow() {
         ) : null}
       </div>
 
-      <aside className={data.step === 4 ? "" : "hidden lg:block"}>
+      <aside className={data.step === 5 ? "" : "hidden lg:block"}>
         <div className="lg:sticky lg:top-28 lg:mt-24">
           <Slip
             schoolName={data.schoolName}
@@ -208,7 +228,7 @@ export function StartFlow() {
             sections={data.sections}
             state={data.state}
             owner={owner}
-            stage={data.step === 4 ? stage : "draft"}
+            stage={data.step === 5 ? stage : "draft"}
           />
           <p className="mt-4 text-sm text-ink/75">
             This becomes your school&apos;s record. Staff and parents only see it once you invite them.
@@ -222,10 +242,10 @@ export function StartFlow() {
 function Stepper({ current }: { current: Step }) {
   return (
     <ol className="mt-8 grid grid-cols-4 gap-1.5" aria-label="Sign-up steps">
-      {STEPS.map(({ n, label }) => {
-        const state = n < current ? "done" : n === current ? "current" : "todo";
+      {STEPS.map(({ label, screens }) => {
+        const state = screens.includes(current) ? "current" : Math.max(...screens) < current ? "done" : "todo";
         return (
-          <li key={n} aria-current={state === "current" ? "step" : undefined}>
+          <li key={label} aria-current={state === "current" ? "step" : undefined}>
             <span
               className={`block h-2 rounded-full border-[1.5px] border-ink ${
                 state === "todo" ? "bg-paper-field" : state === "current" ? "bg-accent-1" : "bg-ink"
@@ -514,7 +534,7 @@ function CheckEmail({
   );
 }
 
-/* ── 3. Your school ───────────────────────────────────────────────── */
+/* ── 3–4. Your school, then setting it up ─────────────────────────── */
 
 type AddressState =
   | { kind: "idle" }
@@ -526,31 +546,45 @@ function slugifyState(state: string) {
   return state.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
 }
 
-function YourSchool({
+/** Field errors from creating the school that belong on screen 3 (name, address, state). */
+const SCHOOL_FIELDS = ["school_name", "slug", "state"] as const;
+
+/*
+ * Screen 3 is the one permanent choice: the school's name and its address,
+ * with the address shown large, as staff and parents will see it. State sits
+ * here because a taken address is offered a state-based alternative.
+ * Screen 4 is the rest: sections, the password and the terms.
+ */
+function SchoolName({
   data,
   heading,
   update,
-  onExpired,
+  initialErrors,
   onDone,
 }: {
   data: Saved;
   heading: HeadingRef;
   update: (patch: Partial<Saved>) => void;
-  onExpired: () => void;
+  initialErrors: Record<string, string>;
   onDone: () => void;
 }) {
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [terms, setTerms] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [alert, setAlert] = useState<string | null>(null);
-  const [expired, setExpired] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>(initialErrors);
   const [address, setAddress] = useState<AddressState>({ kind: "idle" });
 
   const clearError = (key: string) => {
     if (errors[key]) setErrors((prev) => without(prev, key));
   };
+
+  // Errors handed back from screen 4: put focus on the first one.
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (Object.keys(initialErrors).length) focusFirstInvalid(form.current);
+  }, [initialErrors]);
+
+  // The state only shapes the suggestion for a taken address, so choosing
+  // one must not re-run the check (Continue would then say "still checking").
+  const stateRef = useRef(data.state);
+  stateRef.current = data.state;
 
   // Check the address 400 ms after typing stops.
   useEffect(() => {
@@ -571,7 +605,7 @@ function YourSchool({
         }
         let suggestion: string | null = null;
         if (result.reason.startsWith("A school already uses")) {
-          const region = slugifyState(data.state);
+          const region = slugifyState(stateRef.current);
           const withState = region ? `${slug}-${region}` : "";
           suggestion = withState && withState.length <= 40 && withState !== slug ? withState : `${slug.slice(0, 38)}-2`;
         }
@@ -584,89 +618,30 @@ function YourSchool({
       stale = true;
       window.clearTimeout(t);
     };
-  }, [data.slug, data.state]);
+  }, [data.slug]);
 
-  function toggleSection(section: Section) {
-    const has = data.sections.includes(section);
-    const order: Section[] = ["nursery", "primary", "jss", "ss"];
-    const next = has ? data.sections.filter((s) => s !== section) : [...data.sections, section];
-    update({ sections: order.filter((s) => next.includes(s)) });
-    clearError("sections");
-  }
-
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
     const local: Record<string, string> = {};
     if (!data.schoolName.trim()) local.school_name = "Enter your school's name.";
+    if (!data.state) local.state = "Choose your state.";
     if (data.slug.length < 3) local.slug = "Choose an address of at least 3 characters.";
     else if (address.kind === "taken") local.slug = address.reason;
-    if (!data.sections.length) local.sections = "Choose at least one: Nursery, Primary, JSS or SS.";
-    if (!data.state) local.state = "Choose your state.";
-    if (!password) local.password = data.existing ? "Enter your Kowe password." : "Choose a password.";
-    else if (!data.existing && password.length < 8) local.password = "Use at least 8 characters.";
-    if (!terms) local.terms_accepted = "Agree to the Terms and Privacy Policy to continue.";
-    const form = e.currentTarget as HTMLFormElement;
+    else if (address.kind === "checking") local.slug = "Still checking that address. Try again in a moment.";
     setErrors(local);
-    setAlert(null);
-    if (Object.keys(local).length) return focusFirstInvalid(form);
-
-    setBusy(true);
-    try {
-      await signupApi.create({
-        signup_token: data.token,
-        school_name: data.schoolName.trim(),
-        slug: data.slug,
-        sections: data.sections,
-        state: data.state,
-        password,
-        terms_accepted: true,
-      });
-      track("signup_school_submitted", { sections: data.sections });
-      onDone();
-    } catch (err) {
-      const e = err as SignupError;
-      if (e.fields.signup_token) {
-        setExpired(true);
-        return;
-      }
-      setErrors(e.fields);
-      setAlert(e.fields.detail ?? (Object.keys(e.fields).length ? null : e.message));
-      if (e.fields.password) setPassword("");
-      focusFirstInvalid(form);
-      track("signup_failed", { stage: "create" });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (expired) {
-    return (
-      <div>
-        <ScreenHeading heading={heading}>This sign-up has expired</ScreenHeading>
-        <p className="mb-6 mt-2 text-ink/80">
-          For your security, a confirmed email only holds for an hour. Start again and we&apos;ll send a new code.
-        </p>
-        <button
-          type="button"
-          onClick={onExpired}
-          className="nb-interactive inline-flex w-full items-center justify-center rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg"
-        >
-          Start again
-        </button>
-      </div>
-    );
+    if (Object.keys(local).length) return focusFirstInvalid(e.currentTarget as HTMLFormElement);
+    onDone();
   }
 
   const addressId = "address";
   const addressDescribedBy = [`${addressId}-status`, errors.slug ? `${addressId}-error` : ""].filter(Boolean).join(" ");
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form ref={form} onSubmit={submit} noValidate>
       <ScreenHeading heading={heading}>Your school</ScreenHeading>
       <p className="mb-6 mt-2 text-ink/80">
-        Email confirmed{data.firstName ? `, ${data.firstName}` : ""}. Now tell us about the school.
+        Email confirmed{data.firstName ? `, ${data.firstName}` : ""}. First, the school&apos;s name and its web address.
       </p>
-      <FormAlert>{alert}</FormAlert>
       <div className="space-y-5">
         <TextField
           id="school-name"
@@ -682,6 +657,26 @@ function YourSchool({
           }}
           error={errors.school_name}
         />
+
+        <SelectField
+          id="state"
+          label="State"
+          value={data.state}
+          onChange={(e) => {
+            update({ state: e.target.value });
+            clearError("state");
+          }}
+          error={errors.state}
+        >
+          <option value="" disabled>
+            Choose a state
+          </option>
+          {NG_STATES.map((s) => (
+            <option key={s} value={s}>
+              {s === "FCT" ? "FCT (Abuja)" : s}
+            </option>
+          ))}
+        </SelectField>
 
         <div>
           <label htmlFor={addressId} className="mb-1.5 block font-heading text-[15px] font-bold">
@@ -724,8 +719,133 @@ function YourSchool({
             }}
           />
           <FieldError id={`${addressId}-error`}>{errors.slug}</FieldError>
+          {address.kind === "free" ? <AddressPreview slug={data.slug} /> : null}
         </div>
 
+        <PrimaryButton busy={false} busyLabel="">
+          Continue
+        </PrimaryButton>
+      </div>
+    </form>
+  );
+}
+
+function SchoolSetup({
+  data,
+  heading,
+  update,
+  onBack,
+  onSchoolErrors,
+  onExpired,
+  onDone,
+}: {
+  data: Saved;
+  heading: HeadingRef;
+  update: (patch: Partial<Saved>) => void;
+  onBack: () => void;
+  /** Creating failed on the name, address or state: back to screen 3 with these. */
+  onSchoolErrors: (errors: Record<string, string>) => void;
+  onExpired: () => void;
+  onDone: () => void;
+}) {
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [terms, setTerms] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [alert, setAlert] = useState<string | null>(null);
+  const [expired, setExpired] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const clearError = (key: string) => {
+    if (errors[key]) setErrors((prev) => without(prev, key));
+  };
+
+  function toggleSection(section: Section) {
+    const has = data.sections.includes(section);
+    const order: Section[] = ["nursery", "primary", "jss", "ss"];
+    const next = has ? data.sections.filter((s) => s !== section) : [...data.sections, section];
+    update({ sections: order.filter((s) => next.includes(s)) });
+    clearError("sections");
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const local: Record<string, string> = {};
+    if (!data.sections.length) local.sections = "Choose at least one: Nursery, Primary, JSS or SS.";
+    if (!password) local.password = data.existing ? "Enter your Kowe password." : "Choose a password.";
+    else if (!data.existing && password.length < 8) local.password = "Use at least 8 characters.";
+    if (!terms) local.terms_accepted = "Agree to the Terms and Privacy Policy to continue.";
+    const form = e.currentTarget as HTMLFormElement;
+    setErrors(local);
+    setAlert(null);
+    if (Object.keys(local).length) return focusFirstInvalid(form);
+
+    setBusy(true);
+    try {
+      await signupApi.create({
+        signup_token: data.token,
+        school_name: data.schoolName.trim(),
+        slug: data.slug,
+        sections: data.sections,
+        state: data.state,
+        password,
+        terms_accepted: true,
+      });
+      track("signup_school_submitted", { sections: data.sections });
+      onDone();
+    } catch (err) {
+      const e = err as SignupError;
+      track("signup_failed", { stage: "create" });
+      if (e.fields.signup_token) {
+        setExpired(true);
+        return;
+      }
+      const schoolErrors = Object.fromEntries(
+        SCHOOL_FIELDS.filter((key) => e.fields[key]).map((key) => [key, e.fields[key]]),
+      );
+      if (Object.keys(schoolErrors).length) {
+        onSchoolErrors(schoolErrors);
+        return;
+      }
+      setErrors(e.fields);
+      setAlert(e.fields.detail ?? (Object.keys(e.fields).length ? null : e.message));
+      if (e.fields.password) setPassword("");
+      focusFirstInvalid(form);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (expired) {
+    return (
+      <div>
+        <ScreenHeading heading={heading}>This sign-up has expired</ScreenHeading>
+        <p className="mb-6 mt-2 text-ink/80">
+          For your security, a confirmed email only holds for an hour. Start again and we&apos;ll send a new code.
+        </p>
+        <button
+          type="button"
+          onClick={onExpired}
+          className="nb-interactive inline-flex w-full items-center justify-center rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg"
+        >
+          Start again
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <ScreenHeading heading={heading}>Set up {data.schoolName.trim() || "your school"}</ScreenHeading>
+      <p className="mb-6 mt-2 text-ink/80">
+        Last step. We&apos;ll build <span className="font-mono [overflow-wrap:anywhere]">{data.slug}.{SCHOOL_DOMAIN}</span> when you
+        press Create.{" "}
+        <button type="button" onClick={onBack} className={linkClass}>
+          Change the name or address
+        </button>
+      </p>
+      <FormAlert>{alert}</FormAlert>
+      <div className="space-y-5">
         <fieldset aria-describedby={errors.sections ? "sections-error" : undefined}>
           <legend className="mb-1.5 font-heading text-[15px] font-bold">Sections you run</legend>
           <div className="flex flex-wrap gap-2.5">
@@ -764,26 +884,6 @@ function YourSchool({
           <p className="mt-1.5 text-sm text-ink/75">We&apos;ll add their classes, each with arm A. You can change them later.</p>
           <FieldError id="sections-error">{errors.sections}</FieldError>
         </fieldset>
-
-        <SelectField
-          id="state"
-          label="State"
-          value={data.state}
-          onChange={(e) => {
-            update({ state: e.target.value });
-            clearError("state");
-          }}
-          error={errors.state}
-        >
-          <option value="" disabled>
-            Choose a state
-          </option>
-          {NG_STATES.map((s) => (
-            <option key={s} value={s}>
-              {s === "FCT" ? "FCT (Abuja)" : s}
-            </option>
-          ))}
-        </SelectField>
 
         <div>
           <label htmlFor="password" className="mb-1.5 block font-heading text-[15px] font-bold">
@@ -849,6 +949,18 @@ function YourSchool({
   );
 }
 
+/** The address at full size, as staff and parents will type it. */
+function AddressPreview({ slug }: { slug: string }) {
+  return (
+    <div className="mt-3 rounded-nb border-2 border-ink bg-kraft px-4 py-3">
+      <p className="text-sm font-medium text-ink/80">Staff and parents will sign in at</p>
+      <p className="mt-1 font-mono text-lg font-bold leading-snug [overflow-wrap:anywhere] sm:text-2xl">
+        {slug}
+        <span className="font-medium text-ink/75">.{SCHOOL_DOMAIN}</span>
+      </p>
+    </div>
+  );
+}
 /**
  * A policy the owner agrees to. It opens in a new tab so the half-filled form
  * stays put. Without a URL (local, preview) the words stay plain text rather
@@ -884,10 +996,7 @@ function AddressStatus({
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="mt-0.5 shrink-0">
           <path d="M3 8.4 6.4 11.5 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        <span>
-          Free. Staff and parents will sign in at <span className="font-mono [overflow-wrap:anywhere]">{slug}.{SCHOOL_DOMAIN}</span>. Pick
-          carefully: changing it later means asking Kowe.
-        </span>
+        <span>Free. Pick carefully: changing it later means asking Kowe.</span>
       </span>
     );
   } else if (state.kind === "taken") {
@@ -914,7 +1023,7 @@ function AddressStatus({
   );
 }
 
-/* ── 4. Building ──────────────────────────────────────────────────── */
+/* ── 5. Building ──────────────────────────────────────────────────── */
 
 const GIVE_UP_MS = 90_000;
 
