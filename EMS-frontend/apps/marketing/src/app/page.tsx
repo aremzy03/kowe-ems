@@ -66,7 +66,7 @@ function SiteNav() {
             href="#waitlist"
             data-ph-event="waitlist_cta_clicked"
             data-ph-location="nav"
-            className="nb-interactive rounded-nb border-2 border-ink bg-accent-1 px-3.5 py-2 font-heading text-[15px] font-bold text-white shadow-nb hover:shadow-nb-lg sm:px-4"
+            className="nb-interactive shrink-0 whitespace-nowrap rounded-nb border-2 border-ink bg-accent-1 px-3 py-2 font-heading text-[15px] font-bold text-white shadow-nb hover:shadow-nb-lg min-[360px]:px-3.5 sm:px-4"
           >
             Join the waitlist
           </a>
@@ -208,7 +208,7 @@ function Hero() {
   return (
     <Section className="pb-12 pt-10 sm:pt-14 lg:pb-16">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-end lg:gap-16">
-        <h1 className="text-balance font-heading text-[3.1rem] font-bold leading-[0.95] tracking-[-0.035em] sm:text-7xl xl:text-[6rem]">
+        <h1 className="text-balance font-heading text-[2.6rem] font-bold min-[360px]:text-[3.1rem] leading-[0.95] tracking-[-0.035em] sm:text-7xl xl:text-[6rem]">
           One mark. Four desks.{" "}
           <span className="mt-2 inline-block whitespace-nowrap rounded-nb border-2 border-ink bg-accent-2 px-2 pb-1 leading-[1.02] sm:mt-3 sm:px-3">
             No re-typing.
@@ -291,15 +291,15 @@ function WhatChanges() {
               <tr key={c.area} className="block border-b border-rule last:border-b-0 md:table-row">
                 <th
                   scope="row"
-                  className="block pb-1 pl-14 pr-5 pt-6 align-top font-heading text-xl font-bold sm:pl-20 md:table-cell md:py-6 md:pl-16 md:text-2xl"
+                  className="block pb-1 pl-11 pr-5 pt-6 align-top font-heading text-xl font-bold sm:pl-20 md:table-cell md:py-6 md:pl-16 md:text-2xl"
                 >
                   {c.area}
                 </th>
-                <td className="block pb-2 pl-14 pr-5 align-top text-ink/80 sm:pl-20 md:table-cell md:px-6 md:py-6">
+                <td className="block pb-2 pl-11 pr-5 align-top text-ink/80 sm:pl-20 md:table-cell md:px-6 md:py-6">
                   <span className="stamp mb-1 block text-ink/70 md:hidden">Today</span>
                   {c.today}
                 </td>
-                <td className="block pb-6 pl-14 pr-5 align-top font-medium sm:pl-20 md:table-cell md:px-6 md:py-6">
+                <td className="block pb-6 pl-11 pr-5 align-top font-medium sm:pl-20 md:table-cell md:px-6 md:py-6">
                   <span className="stamp mb-1 block text-accent-1 md:hidden">With Kowe</span>
                   {c.kowe}
                 </td>
