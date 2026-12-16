@@ -1,0 +1,1031 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { track } from "@/lib/analytics";
+import { NG_STATES } from "@/lib/ng-states";
+import {
+  SignupError,
+  cleanSlugInput,
+  signupApi,
+  suggestSlug,
+  type Section,
+} from "@/lib/signup-api";
+import { CONTACT_EMAIL, SCHOOL_DOMAIN, TURNSTILE_SITE_KEY, whatsappHref } from "@/lib/site";
+import { FieldError, FormAlert, PrimaryButton, SelectField, TextField, fieldClass, linkClass } from "./controls";
+import { SECTION_LABELS, Slip, type SlipStage } from "./Slip";
+import { Turnstile } from "./Turnstile";
+
+/* ── State kept for this tab (never the password) ─────────────────── */
+
+type Step = 1 | 2 | 3 | 4;
+
+type Saved = {
+  step: Step;
+  signupId: string;
+  token: string;
+  existing: boolean;
+  codeSentAt: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  schoolName: string;
+  slug: string;
+  slugTouched: boolean;
+  sections: Section[];
+  state: string;
+};
+
+const STORE_KEY = "kowe.signup";
+
+const EMPTY: Saved = {
+  step: 1,
+  signupId: "",
+  token: "",
+  existing: false,
+  codeSentAt: 0,
+  firstName: "",
+  lastName: "",
+  email: "",
+  phone: "",
+  schoolName: "",
+  slug: "",
+  slugTouched: false,
+  sections: [],
+  state: "",
+};
+
+function load(): Saved {
+  try {
+    const raw = sessionStorage.getItem(STORE_KEY);
+    return raw ? { ...EMPTY, ...(JSON.parse(raw) as Partial<Saved>) } : EMPTY;
+  } catch {
+    return EMPTY;
+  }
+}
+
+function save(value: Saved) {
+  try {
+    sessionStorage.setItem(STORE_KEY, JSON.stringify(value));
+  } catch {
+    /* private mode: the flow still works, it just won't survive a refresh */
+  }
+}
+
+function clear() {
+  try {
+    sessionStorage.removeItem(STORE_KEY);
+  } catch {
+    /* nothing stored */
+  }
+}
+
+const STEPS: { n: Step; label: string }[] = [
+  { n: 1, label: "About you" },
+  { n: 2, label: "Email" },
+  { n: 3, label: "School" },
+  { n: 4, label: "Building" },
+];
+
+const RESEND_AFTER_MS = 60_000;
+
+function without(errors: Record<string, string>, key: string): Record<string, string> {
+  const next = { ...errors };
+  delete next[key];
+  return next;
+}
+
+/* ── The flow ─────────────────────────────────────────────────────── */
+
+export function StartFlow() {
+  const [data, setData] = useState<Saved>(EMPTY);
+  const [hydrated, setHydrated] = useState(false);
+  const [stage, setStage] = useState<SlipStage>("draft");
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    setData(load());
+    setHydrated(true);
+  }, []);
+
+  const update = useCallback((patch: Partial<Saved>) => {
+    setData((prev) => {
+      const next = { ...prev, ...patch };
+      save(next);
+      return next;
+    });
+  }, []);
+
+  const goTo = useCallback(
+    (step: Step, patch: Partial<Saved> = {}) => {
+      update({ ...patch, step });
+      // Move focus to the new screen's heading for keyboard and screen readers.
+      requestAnimationFrame(() => heading.current?.focus());
+    },
+    [update],
+  );
+
+  const restart = useCallback(() => {
+    clear();
+    setData(EMPTY);
+    setStage("draft");
+    requestAnimationFrame(() => heading.current?.focus());
+  }, []);
+
+  const owner = [data.firstName, data.lastName].filter(Boolean).join(" ");
+
+  return (
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,32rem)_minmax(0,26rem)] lg:justify-between lg:gap-16">
+      <div>
+        <h1 className="text-balance font-heading text-[2.4rem] font-bold leading-[1] tracking-[-0.03em] sm:text-[3.25rem]">
+          Create your school on Kowe
+        </h1>
+        <p className="mt-4 max-w-[34rem] text-pretty text-lg leading-relaxed">
+          Takes about three minutes. You&apos;ll set up classes, staff and fees after.
+        </p>
+
+        <Stepper current={data.step} />
+
+        <div className="mt-6 rounded-nb-lg border-[3px] border-ink bg-paper-card p-5 shadow-nb-lg sm:p-7">
+          <noscript>
+            <p className="font-medium">Creating a school needs JavaScript. Turn it on and reload this page.</p>
+          </noscript>
+          {hydrated ? (
+            <>
+              {data.step === 1 && <AboutYou data={data} heading={heading} onDone={(patch) => goTo(2, patch)} />}
+              {data.step === 2 && (
+                <CheckEmail
+                  data={data}
+                  heading={heading}
+                  onBack={() => goTo(1)}
+                  onResent={(codeSentAt) => update({ codeSentAt })}
+                  onDone={(patch) => goTo(3, patch)}
+                />
+              )}
+              {data.step === 3 && (
+                <YourSchool
+                  data={data}
+                  heading={heading}
+                  update={update}
+                  onExpired={restart}
+                  onDone={() => goTo(4)}
+                />
+              )}
+              {data.step === 4 && (
+                <Building data={data} heading={heading} onStage={setStage} onExpired={restart} />
+              )}
+            </>
+          ) : (
+            <div className="min-h-[22rem]" aria-hidden="true" />
+          )}
+        </div>
+      </div>
+
+      <aside className={data.step === 4 ? "" : "hidden lg:block"}>
+        <div className="lg:sticky lg:top-28 lg:mt-24">
+          <Slip
+            schoolName={data.schoolName}
+            slug={data.slug}
+            sections={data.sections}
+            state={data.state}
+            owner={owner}
+            stage={data.step === 4 ? stage : "draft"}
+          />
+          <p className="mt-4 text-sm text-ink/75">
+            This becomes your school&apos;s record. Staff and parents only see it once you invite them.
+          </p>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function Stepper({ current }: { current: Step }) {
+  return (
+    <ol className="mt-8 grid grid-cols-4 gap-1.5" aria-label="Sign-up steps">
+      {STEPS.map(({ n, label }) => {
+        const state = n < current ? "done" : n === current ? "current" : "todo";
+        return (
+          <li key={n} aria-current={state === "current" ? "step" : undefined}>
+            <span
+              className={`block h-2 rounded-full border-[1.5px] border-ink ${
+                state === "todo" ? "bg-paper-field" : state === "current" ? "bg-accent-1" : "bg-ink"
+              }`}
+            />
+            <span
+              className={`mt-2 block font-mono text-[12px] font-bold uppercase tracking-[0.04em] ${
+                state === "todo" ? "text-ink/55" : "text-ink"
+              }`}
+            >
+              <span className="sr-only">{state === "done" ? "Done: " : state === "current" ? "Now: " : ""}</span>
+              {label}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+type HeadingRef = React.RefObject<HTMLHeadingElement | null>;
+
+function ScreenHeading({ heading, children }: { heading: HeadingRef; children: React.ReactNode }) {
+  return (
+    <h2
+      ref={heading}
+      tabIndex={-1}
+      className="text-balance font-heading text-2xl font-bold leading-tight caret-transparent outline-none sm:text-[1.75rem]"
+    >
+      {children}
+    </h2>
+  );
+}
+
+/* ── 1. About you ─────────────────────────────────────────────────── */
+
+function AboutYou({
+  data,
+  heading,
+  onDone,
+}: {
+  data: Saved;
+  heading: HeadingRef;
+  onDone: (patch: Partial<Saved>) => void;
+}) {
+  const [form, setForm] = useState({
+    firstName: data.firstName,
+    lastName: data.lastName,
+    email: data.email,
+    phone: data.phone,
+  });
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileKey, setTurnstileKey] = useState(0);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [alert, setAlert] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setForm((f) => ({ ...f, [key]: e.target.value }));
+    if (errors[key]) setErrors((prev) => without(prev, key));
+  };
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const local: Record<string, string> = {};
+    if (!form.firstName.trim()) local.firstName = "Enter your first name.";
+    if (!form.lastName.trim()) local.lastName = "Enter your last name.";
+    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) local.email = "Enter an email address you can open now.";
+    if (form.phone.replace(/\D/g, "").length < 10) local.phone = "Enter a Nigerian phone number, e.g. 0803 123 4567.";
+    if (TURNSTILE_SITE_KEY && !turnstileToken) local.turnstile = "Complete the check that you are human.";
+    setErrors(local);
+    setAlert(null);
+    if (Object.keys(local).length) return;
+
+    setBusy(true);
+    try {
+      const { signup_id } = await signupApi.start({
+        first_name: form.firstName.trim(),
+        last_name: form.lastName.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+        turnstile_token: turnstileToken,
+      });
+      track("signup_started");
+      onDone({ ...form, email: form.email.trim(), signupId: signup_id, codeSentAt: Date.now() });
+    } catch (err) {
+      const e = err as SignupError;
+      const f = e.fields ?? {};
+      setErrors({
+        firstName: f.first_name,
+        lastName: f.last_name,
+        email: f.email,
+        phone: f.phone,
+        turnstile: f.turnstile_token,
+      } as Record<string, string>);
+      setAlert(Object.keys(f).length ? null : e.message);
+      if (f.turnstile_token || TURNSTILE_SITE_KEY) {
+        setTurnstileToken("");
+        setTurnstileKey((k) => k + 1);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <ScreenHeading heading={heading}>About you</ScreenHeading>
+      <p className="mb-6 mt-2 text-ink/80">
+        You&apos;ll be the school&apos;s first admin. We&apos;ll email you a code to confirm it&apos;s you.
+      </p>
+      <FormAlert>{alert}</FormAlert>
+      <div className="space-y-5">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <TextField
+            id="first-name"
+            label="First name"
+            autoComplete="given-name"
+            value={form.firstName}
+            onChange={set("firstName")}
+            error={errors.firstName}
+          />
+          <TextField
+            id="last-name"
+            label="Last name"
+            autoComplete="family-name"
+            value={form.lastName}
+            onChange={set("lastName")}
+            error={errors.lastName}
+          />
+        </div>
+        <TextField
+          id="email"
+          label="Email"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={form.email}
+          onChange={set("email")}
+          error={errors.email}
+        />
+        <TextField
+          id="phone"
+          label="Phone (WhatsApp)"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel-national"
+          placeholder="0803 123 4567"
+          hint="Nigerian number. We'll only use it about your school's account."
+          value={form.phone}
+          onChange={set("phone")}
+          error={errors.phone}
+        />
+        {TURNSTILE_SITE_KEY ? (
+          <div>
+            <Turnstile key={turnstileKey} siteKey={TURNSTILE_SITE_KEY} onToken={setTurnstileToken} />
+            <FieldError id="turnstile-error">{errors.turnstile}</FieldError>
+          </div>
+        ) : null}
+        <PrimaryButton busy={busy} busyLabel="Sending your code…">
+          Send my code
+        </PrimaryButton>
+      </div>
+    </form>
+  );
+}
+
+/* ── 2. Check your email ──────────────────────────────────────────── */
+
+function CheckEmail({
+  data,
+  heading,
+  onBack,
+  onResent,
+  onDone,
+}: {
+  data: Saved;
+  heading: HeadingRef;
+  onBack: () => void;
+  onResent: (at: number) => void;
+  onDone: (patch: Partial<Saved>) => void;
+}) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const wait = Math.max(0, Math.ceil((data.codeSentAt + RESEND_AFTER_MS - now) / 1000));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const digits = code.replace(/\D/g, "");
+    if (digits.length !== 6) {
+      setError("Enter the 6 digits from the email.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await signupApi.verify(data.signupId, digits);
+      track("signup_email_verified");
+      onDone({ token: result.signup_token, existing: result.existing_account });
+    } catch (err) {
+      const e = err as SignupError;
+      const left = typeof e.data.attempts_left === "number" ? e.data.attempts_left : null;
+      const base = e.fields.code ?? e.message;
+      setError(left !== null ? `${base} ${left} ${left === 1 ? "try" : "tries"} left.` : base);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resend() {
+    setNotice(null);
+    setError(null);
+    try {
+      await signupApi.resend(data.signupId);
+      onResent(Date.now());
+      setNow(Date.now());
+      setCode("");
+      setNotice(`A new code is on its way to ${data.email}.`);
+    } catch (err) {
+      setError((err as SignupError).message);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <ScreenHeading heading={heading}>Check your email</ScreenHeading>
+      <p className="mb-6 mt-2 text-ink/80">
+        We sent a 6-digit code to <strong className="font-semibold text-ink [overflow-wrap:anywhere]">{data.email}</strong>. It
+        works for 15 minutes.
+      </p>
+      <div className="space-y-5">
+        <div>
+          <label htmlFor="code" className="mb-1.5 block font-heading text-[15px] font-bold">
+            Code
+          </label>
+          <input
+            id="code"
+            value={code}
+            onChange={(e) => {
+              setCode(e.target.value.replace(/[^\d\s]/g, "").slice(0, 7));
+              if (error) setError(null);
+            }}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9 ]*"
+            placeholder="000000"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "code-error" : undefined}
+            className={`${fieldClass} max-w-[14rem] py-3 text-center font-mono text-[1.75rem] font-bold tracking-[0.35em] placeholder:tracking-[0.35em]`}
+          />
+          <FieldError id="code-error">{error}</FieldError>
+          {notice ? (
+            <p role="status" className="mt-1.5 text-sm font-medium text-success-ink">
+              {notice}
+            </p>
+          ) : null}
+        </div>
+        <PrimaryButton busy={busy} busyLabel="Checking…">
+          Confirm my email
+        </PrimaryButton>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[15px]">
+          <button type="button" onClick={resend} disabled={wait > 0} className={linkClass}>
+            {wait > 0 ? `Send a new code in ${wait}s` : "Send a new code"}
+          </button>
+          <button type="button" onClick={onBack} className={linkClass}>
+            Wrong email? Change it
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+/* ── 3. Your school ───────────────────────────────────────────────── */
+
+type AddressState =
+  | { kind: "idle" }
+  | { kind: "checking" }
+  | { kind: "free" }
+  | { kind: "taken"; reason: string; suggestion: string | null };
+
+function slugifyState(state: string) {
+  return state.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+}
+
+function YourSchool({
+  data,
+  heading,
+  update,
+  onExpired,
+  onDone,
+}: {
+  data: Saved;
+  heading: HeadingRef;
+  update: (patch: Partial<Saved>) => void;
+  onExpired: () => void;
+  onDone: () => void;
+}) {
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [terms, setTerms] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [alert, setAlert] = useState<string | null>(null);
+  const [expired, setExpired] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [address, setAddress] = useState<AddressState>({ kind: "idle" });
+
+  const clearError = (key: string) => {
+    if (errors[key]) setErrors((prev) => without(prev, key));
+  };
+
+  // Check the address 400 ms after typing stops.
+  useEffect(() => {
+    const slug = data.slug;
+    if (slug.length < 3) {
+      setAddress({ kind: "idle" });
+      return;
+    }
+    setAddress({ kind: "checking" });
+    let stale = false;
+    const t = window.setTimeout(async () => {
+      try {
+        const result = await signupApi.checkAddress(slug);
+        if (stale) return;
+        if (result.available) {
+          setAddress({ kind: "free" });
+          return;
+        }
+        let suggestion: string | null = null;
+        if (result.reason.startsWith("A school already uses")) {
+          const region = slugifyState(data.state);
+          const withState = region ? `${slug}-${region}` : "";
+          suggestion = withState && withState.length <= 40 && withState !== slug ? withState : `${slug.slice(0, 38)}-2`;
+        }
+        setAddress({ kind: "taken", reason: result.reason, suggestion });
+      } catch {
+        if (!stale) setAddress({ kind: "idle" });
+      }
+    }, 400);
+    return () => {
+      stale = true;
+      window.clearTimeout(t);
+    };
+  }, [data.slug, data.state]);
+
+  function toggleSection(section: Section) {
+    const has = data.sections.includes(section);
+    const order: Section[] = ["nursery", "primary", "jss", "ss"];
+    const next = has ? data.sections.filter((s) => s !== section) : [...data.sections, section];
+    update({ sections: order.filter((s) => next.includes(s)) });
+    clearError("sections");
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const local: Record<string, string> = {};
+    if (!data.schoolName.trim()) local.school_name = "Enter your school's name.";
+    if (data.slug.length < 3) local.slug = "Choose an address of at least 3 characters.";
+    else if (address.kind === "taken") local.slug = address.reason;
+    if (!data.sections.length) local.sections = "Choose at least one: Nursery, Primary, JSS or SS.";
+    if (!data.state) local.state = "Choose your state.";
+    if (!password) local.password = data.existing ? "Enter your Kowe password." : "Choose a password.";
+    else if (!data.existing && password.length < 8) local.password = "Use at least 8 characters.";
+    if (!terms) local.terms_accepted = "Agree to the Terms and Privacy Policy to continue.";
+    setErrors(local);
+    setAlert(null);
+    if (Object.keys(local).length) return;
+
+    setBusy(true);
+    try {
+      await signupApi.create({
+        signup_token: data.token,
+        school_name: data.schoolName.trim(),
+        slug: data.slug,
+        sections: data.sections,
+        state: data.state,
+        password,
+        terms_accepted: true,
+      });
+      track("signup_school_submitted", { sections: data.sections });
+      onDone();
+    } catch (err) {
+      const e = err as SignupError;
+      if (e.fields.signup_token) {
+        setExpired(true);
+        return;
+      }
+      setErrors(e.fields);
+      setAlert(e.fields.detail ?? (Object.keys(e.fields).length ? null : e.message));
+      if (e.fields.password) setPassword("");
+      track("signup_failed", { stage: "create" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (expired) {
+    return (
+      <div>
+        <ScreenHeading heading={heading}>This sign-up has expired</ScreenHeading>
+        <p className="mb-6 mt-2 text-ink/80">
+          For your security, a confirmed email only holds for an hour. Start again and we&apos;ll send a new code.
+        </p>
+        <button
+          type="button"
+          onClick={onExpired}
+          className="nb-interactive inline-flex w-full items-center justify-center rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg"
+        >
+          Start again
+        </button>
+      </div>
+    );
+  }
+
+  const addressId = "address";
+  const addressDescribedBy = [`${addressId}-status`, errors.slug ? `${addressId}-error` : ""].filter(Boolean).join(" ");
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <ScreenHeading heading={heading}>Your school</ScreenHeading>
+      <p className="mb-6 mt-2 text-ink/80">
+        Email confirmed{data.firstName ? `, ${data.firstName}` : ""}. Now tell us about the school.
+      </p>
+      <FormAlert>{alert}</FormAlert>
+      <div className="space-y-5">
+        <TextField
+          id="school-name"
+          label="School name"
+          autoComplete="organization"
+          placeholder="Bright Stars Academy"
+          value={data.schoolName}
+          onChange={(e) => {
+            const schoolName = e.target.value;
+            update(data.slugTouched ? { schoolName } : { schoolName, slug: suggestSlug(schoolName) });
+            clearError("school_name");
+            if (!data.slugTouched) clearError("slug");
+          }}
+          error={errors.school_name}
+        />
+
+        <div>
+          <label htmlFor={addressId} className="mb-1.5 block font-heading text-[15px] font-bold">
+            Web address
+          </label>
+          <div
+            className={`flex items-stretch overflow-hidden rounded-nb border-2 bg-paper-field focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-accent-1 ${
+              errors.slug || address.kind === "taken" ? "border-accent-2-ink" : "border-ink"
+            }`}
+          >
+            <input
+              id={addressId}
+              value={data.slug}
+              onChange={(e) => {
+                update({ slug: cleanSlugInput(e.target.value), slugTouched: true });
+                clearError("slug");
+              }}
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="bright-stars"
+              aria-invalid={errors.slug || address.kind === "taken" ? true : undefined}
+              aria-describedby={addressDescribedBy}
+              size={1}
+              className="w-full min-w-0 flex-1 bg-transparent px-3 py-2.5 font-mono text-[16px] outline-none placeholder:text-ink/45"
+            />
+            <span className="flex shrink-0 items-center border-l-2 border-ink bg-kraft px-3 font-mono text-[15px] text-ink/80">
+              .{SCHOOL_DOMAIN}
+            </span>
+          </div>
+          <AddressStatus
+            id={`${addressId}-status`}
+            slug={data.slug}
+            state={address}
+            onUse={(slug) => {
+              update({ slug, slugTouched: true });
+              clearError("slug");
+            }}
+          />
+          <FieldError id={`${addressId}-error`}>{errors.slug}</FieldError>
+        </div>
+
+        <fieldset aria-describedby={errors.sections ? "sections-error" : undefined}>
+          <legend className="mb-1.5 font-heading text-[15px] font-bold">Sections you run</legend>
+          <div className="flex flex-wrap gap-2.5">
+            {(Object.keys(SECTION_LABELS) as Section[]).map((section) => {
+              const on = data.sections.includes(section);
+              return (
+                <label
+                  key={section}
+                  className={`flex cursor-pointer items-center gap-2 rounded-nb border-2 border-ink py-2.5 pl-3 pr-4 font-heading font-bold transition-[background-color,box-shadow] has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-1 ${
+                    on ? "bg-accent-2 shadow-nb-sm" : "bg-paper-field hover:bg-paper-tint"
+                  }`}
+                >
+                  <input type="checkbox" checked={on} onChange={() => toggleSection(section)} className="sr-only" />
+                  <span
+                    aria-hidden="true"
+                    className={`grid h-5 w-5 shrink-0 place-items-center rounded-nb-sm border-2 border-ink ${on ? "bg-ink" : "bg-paper-field"}`}
+                  >
+                    {on && (
+                      <svg width="12" height="12" viewBox="0 0 12 12">
+                        <path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="var(--color-paper)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                  </span>
+                  {SECTION_LABELS[section]}
+                </label>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-sm text-ink/75">We&apos;ll add their classes, each with arm A. You can change them later.</p>
+          <FieldError id="sections-error">{errors.sections}</FieldError>
+        </fieldset>
+
+        <SelectField
+          id="state"
+          label="State"
+          value={data.state}
+          onChange={(e) => {
+            update({ state: e.target.value });
+            clearError("state");
+          }}
+          error={errors.state}
+        >
+          <option value="" disabled>
+            Choose a state
+          </option>
+          {NG_STATES.map((s) => (
+            <option key={s} value={s}>
+              {s === "FCT" ? "FCT (Abuja)" : s}
+            </option>
+          ))}
+        </SelectField>
+
+        <div>
+          <label htmlFor="password" className="mb-1.5 block font-heading text-[15px] font-bold">
+            {data.existing ? "Your Kowe password" : "Choose a password"}
+          </label>
+          <div className="relative">
+            <input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                clearError("password");
+              }}
+              autoComplete={data.existing ? "current-password" : "new-password"}
+              aria-invalid={errors.password ? true : undefined}
+              aria-describedby={`password-hint${errors.password ? " password-error" : ""}`}
+              className={`${fieldClass} pr-20`}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-pressed={showPassword}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-nb-sm px-2.5 py-1.5 text-sm font-semibold underline decoration-accent-1 decoration-2 underline-offset-[3px] hover:bg-paper-tint"
+            >
+              {showPassword ? "Hide" : "Show"}
+            </button>
+          </div>
+          <p id="password-hint" className="mt-1.5 text-sm text-ink/75">
+            {data.existing
+              ? "This email already has a Kowe account, for example at another school. Enter its current password."
+              : "At least 8 characters. You'll use it to sign in to your school."}
+          </p>
+          <FieldError id="password-error">{errors.password}</FieldError>
+        </div>
+
+        <div>
+          <label className="flex cursor-pointer items-start gap-3 text-[15px]">
+            <input
+              type="checkbox"
+              checked={terms}
+              onChange={(e) => {
+                setTerms(e.target.checked);
+                clearError("terms_accepted");
+              }}
+              aria-invalid={errors.terms_accepted ? true : undefined}
+              aria-describedby={errors.terms_accepted ? "terms-error" : undefined}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-accent-1)]"
+            />
+            <span>
+              I agree to the{" "}
+              {/* TODO(terms): kowe.app/terms and /privacy don't exist yet (playbook D12). */}
+              <a href="#" className={linkClass}>
+                Terms
+              </a>{" "}
+              and the{" "}
+              <a href="#" className={linkClass}>
+                Privacy Policy
+              </a>
+              .
+            </span>
+          </label>
+          <FieldError id="terms-error">{errors.terms_accepted}</FieldError>
+        </div>
+
+        <PrimaryButton busy={busy} busyLabel="Creating your school…">
+          Create my school
+        </PrimaryButton>
+      </div>
+    </form>
+  );
+}
+
+function AddressStatus({
+  id,
+  slug,
+  state,
+  onUse,
+}: {
+  id: string;
+  slug: string;
+  state: AddressState;
+  onUse: (slug: string) => void;
+}) {
+  let body: React.ReactNode;
+  if (state.kind === "checking") {
+    body = <span className="text-ink/70">Checking {slug}.{SCHOOL_DOMAIN}…</span>;
+  } else if (state.kind === "free") {
+    body = (
+      <span className="flex items-start gap-1.5 font-medium text-success-ink">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="mt-0.5 shrink-0">
+          <path d="M3 8.4 6.4 11.5 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span>
+          Free. Staff and parents will sign in at <span className="font-mono [overflow-wrap:anywhere]">{slug}.{SCHOOL_DOMAIN}</span>. You
+          can change it later.
+        </span>
+      </span>
+    );
+  } else if (state.kind === "taken") {
+    body = (
+      <span className="block text-accent-2-ink">
+        <span className="font-medium">{state.reason}</span>
+        {state.suggestion ? (
+          <>
+            {" "}
+            <button type="button" onClick={() => onUse(state.suggestion!)} className={`${linkClass} text-ink`}>
+              Use <span className="font-mono">{state.suggestion}</span>
+            </button>
+          </>
+        ) : null}
+      </span>
+    );
+  } else {
+    body = <span className="text-ink/75">Lowercase letters, numbers and hyphens.</span>;
+  }
+  return (
+    <p id={id} aria-live="polite" className="mt-1.5 min-h-[1.25rem] text-sm">
+      {body}
+    </p>
+  );
+}
+
+/* ── 4. Building ──────────────────────────────────────────────────── */
+
+const GIVE_UP_MS = 90_000;
+
+function Building({
+  data,
+  heading,
+  onStage,
+  onExpired,
+}: {
+  data: Saved;
+  heading: HeadingRef;
+  onStage: (stage: SlipStage) => void;
+  onExpired: () => void;
+}) {
+  const school = data.schoolName || "your school";
+  const lines = [`Creating ${school}…`, "Setting up classes…", "Getting your admin account ready…"];
+  const [line, setLine] = useState(0);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+
+  useEffect(() => {
+    if (failed || ready) return;
+    const t = window.setInterval(() => setLine((n) => Math.min(n + 1, lines.length - 1)), 2400);
+    return () => window.clearInterval(t);
+  }, [failed, ready, lines.length]);
+
+  // Poll every 2 s until ready or failed; say so if it runs past 90 s.
+  useEffect(() => {
+    if (failed || ready) return;
+    onStage("building");
+    const started = Date.now();
+    let stop = false;
+    let timer = 0;
+
+    async function poll() {
+      try {
+        const status = await signupApi.status(data.token);
+        if (stop) return;
+        if (status.status === "ready") {
+          setReady(true);
+          onStage("ready");
+          const target = status.welcome_url ?? (status.school_url ? `${status.school_url}/login` : null);
+          clear();
+          if (target) window.setTimeout(() => window.location.assign(target), 900);
+          return;
+        }
+        if (status.status === "failed") {
+          setFailed(status.error ?? "We couldn't finish creating your school. Try again.");
+          onStage("draft");
+          track("signup_failed", { stage: "provisioning" });
+          return;
+        }
+      } catch (err) {
+        if (stop) return;
+        if ((err as SignupError).status === 404) {
+          setExpired(true);
+          return;
+        }
+        /* a dropped connection: keep polling */
+      }
+      if (Date.now() - started > GIVE_UP_MS) setSlow(true);
+      timer = window.setTimeout(poll, 2000);
+    }
+    poll();
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+    };
+  }, [data.token, attempt, failed, ready, onStage]);
+
+  async function retry() {
+    setRetrying(true);
+    try {
+      await signupApi.retry(data.token);
+      setFailed(null);
+      setSlow(false);
+      setLine(0);
+      setAttempt((n) => n + 1);
+    } catch (err) {
+      const e = err as SignupError;
+      setFailed(e.fields.slug ? `${e.fields.slug} Start again to choose another address.` : e.message);
+    } finally {
+      setRetrying(false);
+    }
+  }
+
+  if (expired) {
+    return (
+      <div>
+        <ScreenHeading heading={heading}>This sign-up has expired</ScreenHeading>
+        <p className="mb-6 mt-2 text-ink/80">Start again and we&apos;ll send a new code.</p>
+        <button
+          type="button"
+          onClick={onExpired}
+          className="nb-interactive inline-flex w-full items-center justify-center rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg"
+        >
+          Start again
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <ScreenHeading heading={heading}>
+        {failed ? "We hit a snag" : ready ? "Your school is ready" : "Building your school"}
+      </ScreenHeading>
+      <p role="status" aria-live="polite" className="mt-2 text-lg">
+        {failed ?? (ready ? "Opening it now…" : lines[line])}
+      </p>
+      {!failed && !ready ? (
+        <p className="mt-4 text-ink/75">Keep this page open. It usually takes under a minute.</p>
+      ) : null}
+      {failed ? (
+        <button
+          type="button"
+          onClick={retry}
+          disabled={retrying}
+          className="nb-interactive mt-6 inline-flex w-full items-center justify-center rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg disabled:cursor-wait disabled:opacity-80"
+        >
+          {retrying ? "Trying again…" : "Try again"}
+        </button>
+      ) : null}
+      {slow || failed ? <ContactLine /> : null}
+    </div>
+  );
+}
+
+function ContactLine() {
+  const wa = whatsappHref();
+  if (!wa && !CONTACT_EMAIL) return null;
+  return (
+    <p className="mt-5 text-[15px]">
+      Still stuck?{" "}
+      {wa ? (
+        <a href={wa} target="_blank" rel="noopener" className={linkClass}>
+          Message us on WhatsApp
+        </a>
+      ) : null}
+      {wa && CONTACT_EMAIL ? " or " : null}
+      {CONTACT_EMAIL ? (
+        <a href={`mailto:${CONTACT_EMAIL}`} className={linkClass}>
+          email {CONTACT_EMAIL}
+        </a>
+      ) : null}
+      .
+    </p>
+  );
+}

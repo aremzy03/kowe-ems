@@ -19,6 +19,19 @@ export const SCHOOLS_LIVE = process.env.NEXT_PUBLIC_SCHOOLS_LIVE?.trim() === "tr
 
 export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "";
 
+/**
+ * Self-serve school signup at /start is open. Off: the site is the waitlist
+ * site and /start only says sign-up isn't open yet
+ * (EMS-Self-Serve-Signup-Playbook.md, D13).
+ */
+export const SIGNUP_OPEN = process.env.NEXT_PUBLIC_SIGNUP_OPEN?.trim() === "true";
+
+/** The Kowe API, e.g. https://api.kowe.app. /start calls it from the browser. */
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:8000").replace(/\/$/, "");
+
+/** Cloudflare Turnstile site key for /start. Empty skips the check (local, CI). */
+export const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || "";
+
 export const WHATSAPP_MESSAGE =
   "Hello Kowe, I run a school and I'd like to join the waitlist.";
 
