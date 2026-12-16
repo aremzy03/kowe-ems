@@ -358,12 +358,14 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => pick(i)}
             onMouseMove={() => setActive(i)}
-            className={`flex min-h-12 cursor-pointer flex-col justify-center border-l-4 px-3 py-2 ${
-              i > 0 ? "border-t border-t-ink/20" : ""
-            } ${i === active ? "border-l-accent-1 bg-wash-info" : "border-l-transparent"}`}
+            className={`flex min-h-12 cursor-pointer flex-col justify-center px-3 py-2 ${
+              i > 0 ? "border-t border-ink/20" : ""
+            } ${i === active ? "bg-accent-1 text-white" : ""}`}
           >
             <span className="font-heading text-[16px] font-bold leading-snug">{school.school_name}</span>
-            <span className="font-mono text-[13px] text-ink/75 [overflow-wrap:anywhere]">
+            <span
+              className={`font-mono text-[13px] [overflow-wrap:anywhere] ${i === active ? "text-white/90" : "text-ink/75"}`}
+            >
               {school.state ? `${school.state} · ` : ""}
               {hostOf(school)}
             </span>

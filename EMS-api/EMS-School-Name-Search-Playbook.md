@@ -114,7 +114,7 @@
 
 **D9. Look.** Paper Brutalism at the login page's medium intensity:
 - The listbox is part of the card: a 2px ink border joined to the field's bottom edge, `bg-paper-field`, no shadow of its own.
-- The highlighted option uses the indigo wash (`bg-accent-1/10` with an ink left rule), never coral (coral means fee-due in DESIGN.md).
+- The highlighted option is filled indigo (`bg-accent-1`) with white text, never coral (coral means fee-due in DESIGN.md). No one-sided border: the /impeccable detector flags that as a "side-tab" (corrected 2026-12-16 during Prompt 4).
 - No eyebrow labels, no emoji. Contrast ≥ 4.5:1 for every line, and focus is always visible.
 - Reduced motion: the list appears without animation either way.
 
