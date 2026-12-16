@@ -10,10 +10,35 @@ export type FoundSchool = {
   school_name: string;
   /** The school's own frontend /login, from the API (right in every environment). */
   login_url: string;
+  /** Nigerian state, or "" (only from search; EMS-School-Name-Search-Playbook.md, D3). */
+  state?: string;
 };
 
 export function lookupSchool(slug: string) {
   return kowe<FoundSchool>(`schools/lookup/?slug=${encodeURIComponent(slug)}`, { method: "GET" });
+}
+
+const searches = new Map<string, FoundSchool[]>();
+
+/** The query as the cache keys it: case and spacing don't make a new search. */
+export function searchKey(query: string) {
+  return query.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Up to three schools whose name holds every typed word
+ * (EMS-School-Name-Search-Playbook.md, D3). Answers are kept for the page's life.
+ */
+export async function searchSchools(query: string, signal?: AbortSignal): Promise<FoundSchool[]> {
+  const key = searchKey(query);
+  const cached = searches.get(key);
+  if (cached) return cached;
+  const { results } = await kowe<{ results: FoundSchool[] }>(`schools/search/?q=${encodeURIComponent(key)}`, {
+    method: "GET",
+    signal,
+  });
+  searches.set(key, results);
+  return results;
 }
 
 export type RememberedSchool = {

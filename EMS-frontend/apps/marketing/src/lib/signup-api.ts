@@ -33,7 +33,7 @@ function firstMessage(value: unknown): string | null {
   return null;
 }
 
-type CallInit = { method?: string; body?: unknown; headers?: Record<string, string> };
+type CallInit = { method?: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal };
 
 /**
  * One call from kowe.app to the Kowe API (`path` under /api/). Plain fetch, no
@@ -47,8 +47,11 @@ export async function kowe<T>(path: string, init: CallInit = {}): Promise<T> {
       headers: { "Content-Type": "application/json", ...init.headers },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       credentials: "omit",
+      signal: init.signal,
     });
-  } catch {
+  } catch (err) {
+    // A cancelled request (a newer search replaced it) is not a connection problem.
+    if (init.signal?.aborted) throw err;
     throw new SignupError("We can't reach Kowe right now. Check your connection and try again.", 0);
   }
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
