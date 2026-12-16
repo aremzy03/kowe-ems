@@ -27,6 +27,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from platform_admin.models import SchoolSignup
+from platform_admin.states import NG_STATES  # noqa: F401  (re-exported for older imports)
 
 logger = logging.getLogger(__name__)
 
@@ -291,13 +292,6 @@ def purge_stale_signups(now=None) -> int:
 
 # --- create, provision, status, retry (Prompt 3) ------------------------------
 
-NG_STATES = (
-    'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno',
-    'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT', 'Gombe', 'Imo',
-    'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa',
-    'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba',
-    'Yobe', 'Zamfara',
-)
 
 # A row still ``provisioning`` after this long lost its worker; it is failed
 # on the next status read, which frees its address for a retry.
@@ -518,6 +512,7 @@ def provision(signup_id) -> None:
                 slug=signup.slug,
                 actor=signup.user,
                 created_via=Tenant.CreatedVia.SELF_SERVE,
+                state=signup.state,
                 audit_details={'owner_email': signup.email},
                 signup=signup,
             )

@@ -24,12 +24,28 @@ class Tenant(TenantMixin):
         max_length=16, choices=CreatedVia.choices, default=CreatedVia.PLATFORM, db_index=True,
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    # Finding a school by name on kowe.app/login
+    # (EMS-School-Name-Search-Playbook.md, D1): its state (one of
+    # platform_admin.states.NG_STATES, or empty), whether its admin lets it be
+    # found by name, and the name normalised for search (set in save()).
+    state = models.CharField(max_length=40, blank=True)
+    listed_by_name = models.BooleanField(default=True)
+    search_name = models.CharField(max_length=255, blank=True, editable=False)
 
     class Meta:
         ordering = ['school_name']
 
     def __str__(self):
         return self.school_name
+
+    def save(self, *args, **kwargs):
+        from platform_admin.search import normalise_for_search
+
+        self.search_name = normalise_for_search(self.school_name)
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None and 'school_name' in update_fields:
+            kwargs['update_fields'] = {*update_fields, 'search_name'}
+        super().save(*args, **kwargs)
 
 
 class Domain(DomainMixin):

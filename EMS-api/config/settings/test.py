@@ -83,6 +83,7 @@ REST_FRAMEWORK = {
         'signup_check': '60/min',
         'signup_create': '5/day',
         'school_lookup': '60/min',
+        'school_search': '40/min',
     },
 }
 

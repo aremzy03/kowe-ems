@@ -270,6 +270,8 @@ REST_FRAMEWORK = {
         'signup_check': env('SIGNUP_CHECK_THROTTLE_RATE', default='60/min'),
         'signup_create': env('SIGNUP_CREATE_THROTTLE_RATE', default='5/day'),
         'school_lookup': env('SCHOOL_LOOKUP_THROTTLE_RATE', default='60/min'),
+        # Finding a school by name, as you type (EMS-School-Name-Search-Playbook.md, D3).
+        'school_search': env('SCHOOL_SEARCH_THROTTLE_RATE', default='40/min'),
     },
     'NUM_PROXIES': NUM_PROXIES,
     # Reports handled 5xx to PostHog (DRF turns exceptions into responses

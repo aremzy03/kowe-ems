@@ -288,6 +288,16 @@ def _send_admin_invite(tenant, *, email, invited_by):
     return invite, sent
 
 
+def clean_state(state) -> str:
+    """A state from NG_STATES, or '' for none (EMS-School-Name-Search-Playbook.md, D1)."""
+    from platform_admin.states import NG_STATES
+
+    state = (state or '').strip()
+    if state and state not in NG_STATES:
+        raise ValidationError({'state': 'Choose a state.'})
+    return state
+
+
 def _clean_school_name(school_name) -> str:
     school_name = (school_name or '').strip()
     if not school_name:
@@ -295,7 +305,9 @@ def _clean_school_name(school_name) -> str:
     return school_name
 
 
-def create_school(*, school_name, slug, actor, created_via, audit_details=None, signup=None):
+def create_school(
+    *, school_name, slug, actor, created_via, state='', audit_details=None, signup=None,
+):
     """
     Create a school: schema (with tenant migrations) and primary domain
     ``{slug}.{TENANT_ROOT_DOMAIN}``. Audited and sent to analytics with
@@ -312,11 +324,13 @@ def create_school(*, school_name, slug, actor, created_via, audit_details=None, 
         raise ValueError(f'Unknown created_via: {created_via!r}')
     created_via = Tenant.CreatedVia(created_via).value
     school_name = _clean_school_name(school_name)
+    state = clean_state(state)
     slug = normalize_slug(slug)
     schema_name = validate_new_slug(slug, held_by=signup)
 
     tenant = Tenant(
         schema_name=schema_name, school_name=school_name, is_active=True, created_via=created_via,
+        state=state,
     )
     try:
         # auto_create_schema: creates the schema and runs tenant migrations.

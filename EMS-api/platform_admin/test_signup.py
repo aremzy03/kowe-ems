@@ -376,6 +376,9 @@ class CreateTests(_CreateBase):
         self.assertEqual(self.queued, 1)
         kwargs = create.call_args.kwargs
         self.assertEqual((kwargs['slug'], kwargs['created_via']), ('bright-stars', 'self_serve'))
+        # The school keeps its state, for name search (EMS-School-Name-Search-Playbook.md, D1).
+        self.assertEqual(kwargs['state'], self._row().state)
+        self.assertTrue(kwargs['state'])
 
         row = self._row()
         self.assertEqual(row.status, 'ready')
