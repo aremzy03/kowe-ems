@@ -24,6 +24,10 @@ if (process.env.WORKERS_CI_BRANCH === PRODUCTION_BRANCH) {
     if (!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()) {
       throw new Error(`NEXT_PUBLIC_TURNSTILE_SITE_KEY must be set for a production build of kowe.app with sign-up open. ${where}`);
     }
+    // A failed or timed-out build must always offer a person to contact.
+    if (!process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() ?? "")) {
+      throw new Error(`Set NEXT_PUBLIC_CONTACT_EMAIL (or NEXT_PUBLIC_WHATSAPP_NUMBER) for a production build of kowe.app with sign-up open: failed sign-ups show it. ${where}`);
+    }
     for (const name of ["NEXT_PUBLIC_TERMS_URL", "NEXT_PUBLIC_PRIVACY_URL"]) {
       const url = process.env[name]?.trim() ?? "";
       if (!/^(https:\/\/|\/[a-z])/.test(url)) {

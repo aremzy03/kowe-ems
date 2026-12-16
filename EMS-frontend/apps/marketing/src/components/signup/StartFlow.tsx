@@ -1195,14 +1195,34 @@ function Building({
   const primary =
     "nb-interactive mt-6 inline-flex w-full items-center justify-center gap-2 rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg disabled:cursor-wait disabled:opacity-80";
 
+  // A new outcome takes focus, so keyboard and screen-reader users land on it.
+  useEffect(() => {
+    if (failed || expired) requestAnimationFrame(() => heading.current?.focus());
+  }, [failed, expired, heading]);
+
   if (expired) {
+    // The sign-up link timed out (it lasts an hour), but the build may have
+    // finished: send the owner to their school's sign-in before a fresh start.
     return (
       <div>
-        <ScreenHeading heading={heading}>This sign-up has expired</ScreenHeading>
-        <p className="mb-6 mt-2 text-ink/80">Start again and we&apos;ll send a new code. Your answers are kept.</p>
-        <button type="button" onClick={onExpired} className={primary}>
-          Start again
-        </button>
+        <ScreenHeading heading={heading}>This page has timed out</ScreenHeading>
+        <p className="mt-2 text-ink/80">
+          {data.schoolName || "Your school"} may already be built. Try signing in to it first, with your email and the password you chose.
+        </p>
+        <a href={`/login?school=${encodeURIComponent(data.slug)}`} className={primary}>
+          <span className="text-balance text-center">
+            Sign in to {school}
+            <span aria-hidden="true">&nbsp;→</span>
+          </span>
+        </a>
+        <p className="mt-4 text-[15px] text-ink/80">
+          Not built yet?{" "}
+          <button type="button" onClick={onExpired} className={linkClass}>
+            Start again
+          </button>
+          . Your answers are kept.
+        </p>
+        <ContactLine />
       </div>
     );
   }
@@ -1234,6 +1254,9 @@ function Building({
         </p>
       ) : null}
       {ready ? <ReadyPanel school={school} shareUrl={ready.shareUrl} onOpen={openSchool} primary={primary} /> : null}
+      {failed && !addressTaken ? (
+        <p className="mt-3 text-ink/80">Your answers and email are saved. Nothing is lost by trying again.</p>
+      ) : null}
       {failed && addressTaken ? (
         <button type="button" onClick={onExpired} className={primary}>
           Start again

@@ -148,7 +148,7 @@ does not read GitHub Environments, so these are set here, not in GitHub:
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Turnstile site key for `/start`. **Required on `main` when sign-up is open**; unset skips the check |
 | `NEXT_PUBLIC_TERMS_URL`, `NEXT_PUBLIC_PRIVACY_URL` | The Terms and Privacy Policy that `/start`'s required "I agree" box links to (opened in a new tab): a path on kowe.app such as `/terms`, or an `https://` link. **Required on `main` when sign-up is open**; unset shows the words without links |
 | `NEXT_PUBLIC_WHATSAPP_NUMBER` | `234…` (no `+`). Adds a prefilled WhatsApp link to the hero and the closing section ("join the waitlist", or "a question before I sign up" when sign-up is open) |
-| `NEXT_PUBLIC_CONTACT_EMAIL` | contact address |
+| `NEXT_PUBLIC_CONTACT_EMAIL` | contact address. `/start` shows it (with the WhatsApp link) when a build is slow, fails or times out. **On `main` with sign-up open, set this or `NEXT_PUBLIC_WHATSAPP_NUMBER`**, or the build stops |
 | `NEXT_PUBLIC_SCHOOLS_LIVE` | `true` once schools can log in: shows the nav "Log in" link, the footer's "Find your school" block and the `/login` page. `NEXT_PUBLIC_SIGNUP_OPEN=true` turns all three on as well, so set this only to open logins while sign-up stays closed. With both unset, `/login` only says logins open at launch |
 | `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project token `phc_...` (web analytics; empty = off) |
 
