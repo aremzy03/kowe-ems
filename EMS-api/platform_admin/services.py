@@ -359,7 +359,7 @@ def create_school(
     return tenant
 
 
-def provision_tenant(*, school_name, slug, admin_email, invited_by):
+def provision_tenant(*, school_name, slug, admin_email, invited_by, state=''):
     """
     Platform path: create a school (``create_school``) and email an invite to
     its first admin.
@@ -373,6 +373,7 @@ def provision_tenant(*, school_name, slug, admin_email, invited_by):
 
     # Check every field before creating anything, as before the split.
     school_name = _clean_school_name(school_name)
+    state = clean_state(state)
     slug = normalize_slug(slug)
     validate_new_slug(slug)
     admin_email = get_user_model().objects.normalize_email((admin_email or '').strip())
@@ -380,7 +381,7 @@ def provision_tenant(*, school_name, slug, admin_email, invited_by):
         raise ValidationError({'admin_email': 'Enter the first admin\'s email.'})
 
     tenant = create_school(
-        school_name=school_name, slug=slug, actor=invited_by,
+        school_name=school_name, slug=slug, actor=invited_by, state=state,
         created_via=Tenant.CreatedVia.PLATFORM, audit_details={'admin_email': admin_email},
     )
     _invite, sent = _send_admin_invite(tenant, email=admin_email, invited_by=invited_by)
@@ -398,7 +399,7 @@ def invite_tenant_admin(tenant, *, email, invited_by):
     return result
 
 
-def update_tenant(tenant, *, school_name=None, is_active=None, actor=None):
+def update_tenant(tenant, *, school_name=None, is_active=None, state=None, actor=None):
     fields = []
     events = []
     if school_name is not None:
@@ -409,6 +410,10 @@ def update_tenant(tenant, *, school_name=None, is_active=None, actor=None):
             events.append(('RENAMED', {'from': tenant.school_name, 'to': school_name}))
         tenant.school_name = school_name
         fields.append('school_name')
+    if state is not None:
+        # For finding the school by name (EMS-School-Name-Search-Playbook.md, D5).
+        tenant.state = clean_state(state)
+        fields.append('state')
     if is_active is not None and bool(is_active) != tenant.is_active:
         tenant.is_active = bool(is_active)
         fields.append('is_active')

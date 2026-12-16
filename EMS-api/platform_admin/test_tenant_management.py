@@ -390,3 +390,56 @@ class DeleteTenantTests(_DangerBase):
         entry = PlatformAuditLog.objects.get(action='deleted')
         self.assertEqual(entry.schema_name, self.tenant.schema_name)
         self.assertEqual(entry.actor_email, 'ops-tm@example.com')
+
+
+class StateTests(_Base):
+    """EMS-School-Name-Search-Playbook.md, Prompt 2 (D5): the platform sets a school's state."""
+
+    @override_settings(TENANT_ROOT_DOMAIN='schools.example')
+    def test_create_stores_an_optional_state(self):
+        from platform_admin.models import Tenant
+
+        with mock.patch.object(Tenant, 'auto_create_schema', False), mock.patch(
+            'platform_admin.services._send_admin_invite', return_value=(None, True),
+        ):
+            bad = self.public.post(
+                TENANTS_URL,
+                {'school_name': 'Bad State', 'slug': 'bad-state', 'admin_email': 'h@b.example', 'state': 'Wakanda'},
+                format='json',
+            )
+            good = self.public.post(
+                TENANTS_URL,
+                {'school_name': 'Kano School', 'slug': 'kano-school', 'admin_email': 'h@k.example', 'state': 'Kano'},
+                format='json',
+            )
+            none = self.public.post(
+                TENANTS_URL,
+                {'school_name': 'No State', 'slug': 'no-state', 'admin_email': 'h@n.example'},
+                format='json',
+            )
+        connection.set_tenant(self.tenant)
+        self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('state', bad.data)
+        self.assertFalse(Tenant.objects.filter(schema_name='bad_state').exists())
+        self.assertEqual(good.status_code, status.HTTP_201_CREATED, good.data)
+        self.assertEqual(good.data['state'], 'Kano')
+        self.assertEqual(Tenant.objects.get(schema_name='kano_school').state, 'Kano')
+        self.assertEqual(none.status_code, status.HTTP_201_CREATED, none.data)
+        self.assertEqual(none.data['state'], '')
+
+    def test_patch_sets_and_clears_the_state(self):
+        response = self.public.patch(self._url(), {'state': 'Rivers'}, format='json')
+        connection.set_tenant(self.tenant)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(response.data['state'], 'Rivers')
+        self.tenant.refresh_from_db()
+        self.assertEqual(self.tenant.state, 'Rivers')
+
+        response = self.public.patch(self._url(), {'state': 'Atlantis'}, format='json')
+        connection.set_tenant(self.tenant)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('state', response.data)
+
+        response = self.public.patch(self._url(), {'state': ''}, format='json')
+        connection.set_tenant(self.tenant)
+        self.assertEqual(response.data['state'], '')

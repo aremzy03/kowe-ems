@@ -219,3 +219,53 @@ class SchoolImageStorageTests(FinanceInvoicingTestCase):
                 self.api.patch(URL, {'principal_name': 'Mrs A. Bello'}, format='json')  # unchanged
                 self.api.delete(f'{URL}signature/')  # nothing to remove
         regenerate.assert_not_called()
+
+
+class SchoolFindingTests(FinanceInvoicingTestCase):
+    """EMS-School-Name-Search-Playbook.md, Prompt 2 (D5): state and the opt-out live on the Tenant."""
+
+    def _search(self, q):
+        from django.db import connection
+        from rest_framework.test import APIClient
+
+        response = APIClient().get('/api/schools/search/', {'q': q})
+        connection.set_tenant(self.tenant)
+        return [row['school_name'] for row in response.data['results']]
+
+    def setUp(self):
+        super().setUp()
+        self.tenant.school_name = 'Findable Harbour Academy'
+        self.tenant.save(update_fields=['school_name'])
+
+    def test_admin_sets_state_and_opts_out_and_search_follows(self):
+        from platform_admin.models import Tenant
+
+        self.api.force_authenticate(user=self.admin)
+        read = self.api.get(URL)
+        self.assertEqual((read.data['state'], read.data['listed_by_name']), ('', True))
+
+        target = 'academics.school_profile.regenerate_current_term_report_cards'
+        with mock.patch(target) as regenerate, self.captureOnCommitCallbacks(execute=True):
+            saved = self.api.patch(URL, {'state': 'Lagos', 'listed_by_name': False}, format='json')
+        regenerate.assert_not_called()  # not printed on report cards
+        self.assertEqual(saved.status_code, status.HTTP_200_OK, saved.data)
+        self.assertEqual((saved.data['state'], saved.data['listed_by_name']), ('Lagos', False))
+        stored = Tenant.objects.get(pk=self.tenant.pk)
+        self.assertEqual((stored.state, stored.listed_by_name), ('Lagos', False))
+        self.assertEqual(stored.school_name, 'Findable Harbour Academy')  # nothing else touched
+        self.assertEqual(self._search('findable harbour'), [])
+
+        self.api.patch(URL, {'listed_by_name': True}, format='json')
+        self.assertEqual(self._search('findable harbour'), ['Findable Harbour Academy'])
+        self.assertEqual(self.api.get(URL).data['state'], 'Lagos')
+
+    def test_only_admins_change_them_and_state_is_checked(self):
+        self.api.force_authenticate(user=self.bursar)
+        self.assertEqual(
+            self.api.patch(URL, {'listed_by_name': False}, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.api.force_authenticate(user=self.admin)
+        bad = self.api.patch(URL, {'state': 'Wakanda'}, format='json')
+        self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('state', bad.data)

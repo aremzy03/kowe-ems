@@ -119,6 +119,7 @@ def _tenant_row(tenant):
         'is_active': tenant.is_active,
         'created_via': tenant.created_via,
         'created_at': tenant.created_at,
+        'state': tenant.state,
     }
 
 
@@ -131,10 +132,13 @@ class TenantProvisionSerializer(serializers.Serializer):
     school_name = serializers.CharField(max_length=255)
     slug = serializers.CharField(max_length=40)
     admin_email = serializers.EmailField()
+    # Optional; one of NG_STATES (checked in create_school).
+    state = serializers.CharField(max_length=40, required=False, allow_blank=True)
 
 
 class TenantUpdateSerializer(serializers.Serializer):
     school_name = serializers.CharField(max_length=255, required=False)
+    state = serializers.CharField(max_length=40, required=False, allow_blank=True)
     is_active = serializers.BooleanField(required=False)
 
 
@@ -229,7 +233,7 @@ class PlatformTenantDetailView(APIView):
     """
     GET   /api/platform/tenants/{id}/ — school row plus members, admins,
           pending admin invites, settlement account, revenue, last webhook.
-    PATCH /api/platform/tenants/{id}/ {school_name?, is_active?}. Turning a
+    PATCH /api/platform/tenants/{id}/ {school_name?, state?, is_active?}. Turning a
           school inactive locks every user out and stops webhook routing to it.
     """
 
