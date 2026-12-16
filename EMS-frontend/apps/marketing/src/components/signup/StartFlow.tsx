@@ -175,7 +175,7 @@ export function StartFlow() {
           Takes about three minutes. You&apos;ll set up classes, staff and fees after.
         </p>
 
-        <Stepper current={data.step} />
+        <Stepper current={data.step === 5 && stage === "ready" ? 6 : data.step} />
 
         {hydrated && data.step >= 3 ? (
           <div className="mt-5 lg:hidden">
@@ -262,11 +262,12 @@ export function StartFlow() {
   );
 }
 
-function Stepper({ current }: { current: Step }) {
+/** `current` past the last screen (6) marks every step done: the school is ready. */
+function Stepper({ current }: { current: number }) {
   return (
     <ol className="mt-8 grid grid-cols-4 gap-1.5" aria-label="Sign-up steps">
       {STEPS.map(({ label, screens }) => {
-        const state = screens.includes(current) ? "current" : Math.max(...screens) < current ? "done" : "todo";
+        const state = (screens as number[]).includes(current) ? "current" : Math.max(...screens) < current ? "done" : "todo";
         return (
           <li key={label} aria-current={state === "current" ? "step" : undefined}>
             <span
@@ -1052,8 +1053,10 @@ function AddressStatus({
 const LONGER_MS = 30_000;
 /** Past this, help appears: refreshing is safe, and how to reach Kowe. */
 const GIVE_UP_MS = 90_000;
-/** How long "Your school is ready" stays before opening the school. */
-const READY_HOLD_MS = 2500;
+/** Seconds "Your school is ready" counts down before opening the school. */
+const READY_COUNTDOWN_S = 8;
+/** The welcome hand-off link lasts 2 minutes; past this, Open fetches a fresh one. */
+const HANDOFF_FRESH_MS = 90_000;
 
 function elapsedLabel(ms: number) {
   const s = Math.floor(ms / 1000);
@@ -1077,7 +1080,7 @@ function Building({
   const [failed, setFailed] = useState<string | null>(null);
   // The address was taken while building: only a fresh start can pick another.
   const [addressTaken, setAddressTaken] = useState(false);
-  const [ready, setReady] = useState<{ target: string } | null>(null);
+  const [ready, setReady] = useState<{ target: string; shareUrl: string; at: number } | null>(null);
   const [expired, setExpired] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
@@ -1114,7 +1117,10 @@ function Building({
           const target =
             status.welcome_url ??
             (status.school_url ? `${status.school_url}/login` : `/login?school=${encodeURIComponent(status.slug)}`);
-          setReady({ target });
+          // The link staff and parents will use: the school's own address.
+          const shareUrl = status.school_url ?? `https://${status.slug}.${SCHOOL_DOMAIN}`;
+          setReady({ target, shareUrl, at: Date.now() });
+          requestAnimationFrame(() => heading.current?.focus());
           onStage("ready");
           // Next time on kowe.app/login: "Continue to {school}" (login playbook D5).
           if (status.school_url) {
@@ -1148,14 +1154,23 @@ function Building({
       stop = true;
       window.clearTimeout(timer);
     };
-  }, [data.token, data.schoolName, attempt, failed, ready, onStage]);
+  }, [data.token, data.schoolName, attempt, failed, ready, onStage, heading]);
 
-  // Ready: hold the moment, then open the school. The button is there at once.
-  useEffect(() => {
+  // Open the school. The hand-off link only lasts 2 minutes, so an owner who
+  // stayed to share gets a fresh one (the status call mints it).
+  const openSchool = useCallback(async () => {
     if (!ready) return;
-    const t = window.setTimeout(() => window.location.assign(ready.target), READY_HOLD_MS);
-    return () => window.clearTimeout(t);
-  }, [ready]);
+    let target = ready.target;
+    if (Date.now() - ready.at > HANDOFF_FRESH_MS) {
+      try {
+        const status = await signupApi.status(data.token);
+        if (status.welcome_url) target = status.welcome_url;
+      } catch {
+        /* the old link still lands on the school's sign-in */
+      }
+    }
+    window.location.assign(target);
+  }, [ready, data.token]);
 
   async function retry() {
     setRetrying(true);
@@ -1201,7 +1216,7 @@ function Building({
         {failed ? "We hit a snag" : ready ? "Your school is ready" : "Building your school"}
       </ScreenHeading>
       <p role="status" aria-live="polite" className="mt-2 text-lg">
-        {failed ?? (ready ? `Opening ${school}…` : lines[line])}
+        {failed ?? (ready ? `${school} is live.` : lines[line])}
       </p>
       {!failed && !ready ? (
         <p className="mt-4 text-ink/75">
@@ -1218,15 +1233,7 @@ function Building({
           )}
         </p>
       ) : null}
-      {ready ? (
-        <a href={ready.target} className={primary}>
-          {/* One text run, so the arrow wraps with the last word on a phone. */}
-          <span className="text-balance">
-            Open {school}
-            <span aria-hidden="true">&nbsp;→</span>
-          </span>
-        </a>
-      ) : null}
+      {ready ? <ReadyPanel school={school} shareUrl={ready.shareUrl} onOpen={openSchool} primary={primary} /> : null}
       {failed && addressTaken ? (
         <button type="button" onClick={onExpired} className={primary}>
           Start again
@@ -1242,6 +1249,116 @@ function Building({
         </p>
       ) : null}
       {slow || failed ? <ContactLine /> : null}
+    </div>
+  );
+}
+
+/**
+ * The end of sign-up: the school's link, large, to copy or send to staff on
+ * WhatsApp, then Open. It opens by itself after a short countdown unless the
+ * owner copies, shares or asks to stay.
+ */
+function ReadyPanel({
+  school,
+  shareUrl,
+  onOpen,
+  primary,
+}: {
+  school: string;
+  shareUrl: string;
+  onOpen: () => void;
+  primary: string;
+}) {
+  const [left, setLeft] = useState(READY_COUNTDOWN_S);
+  const [staying, setStaying] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const host = shareUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  const [sub, ...rest] = host.split(".");
+  const message = `${school} is now on Kowe: ${shareUrl}. You'll get an invite to sign in.`;
+
+  useEffect(() => {
+    if (staying) return;
+    if (left <= 0) {
+      onOpen();
+      return;
+    }
+    const t = window.setTimeout(() => setLeft((n) => n - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [left, staying, onOpen]);
+
+  async function copy() {
+    setStaying(true);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied("Link copied.");
+    } catch {
+      setCopied(`Copy this link: ${shareUrl}`);
+    }
+    track("signup_link_copied");
+  }
+
+  const secondary =
+    "nb-interactive inline-flex flex-1 items-center justify-center gap-2 rounded-nb border-2 border-ink bg-paper-field px-4 py-2.5 font-heading text-[15px] font-bold shadow-nb-sm hover:bg-paper-tint";
+
+  return (
+    <div>
+      <div className="mt-5 rounded-nb border-2 border-ink bg-kraft px-4 py-3">
+        <p className="text-sm font-medium text-ink/80">Staff and parents will sign in at</p>
+        <p className="mt-1 font-mono text-lg font-bold leading-snug [overflow-wrap:anywhere] sm:text-2xl">
+          {/* Short addresses never split at their hyphen; long ones may wrap. */}
+          <span className={sub.length <= 22 ? "whitespace-nowrap" : undefined}>{sub}</span>
+          <wbr />
+          <span className="whitespace-nowrap font-medium text-ink/75">.{rest.join(".")}</span>
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2.5">
+          <button type="button" onClick={copy} className={secondary}>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="5" y="5" width="8.5" height="8.5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              <path d="M10.5 3.2V3a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v6.5a1 1 0 0 0 1 1h.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+            </svg>
+            Copy link
+          </button>
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(message)}`}
+            target="_blank"
+            rel="noopener"
+            onClick={() => {
+              setStaying(true);
+              track("signup_link_shared", { via: "whatsapp" });
+            }}
+            className={secondary}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 13.2 3.8 10.6A5.6 5.6 0 1 1 6 12.6Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+            </svg>
+            Share on WhatsApp
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </div>
+        <p aria-live="polite" className="mt-2 min-h-[1.25rem] text-sm font-medium text-success-ink [overflow-wrap:anywhere]">
+          {copied}
+        </p>
+      </div>
+
+      <button type="button" onClick={onOpen} className={primary}>
+        {/* One text run, so the arrow wraps with the last word on a phone. */}
+        <span className="text-balance text-center">
+          Open {school}
+          <span aria-hidden="true">&nbsp;→</span>
+        </span>
+      </button>
+      <p className="mt-3 min-h-[1.5rem] text-center text-[15px] text-ink/80">
+        {staying ? (
+          "Open it when you're ready."
+        ) : (
+          <>
+            Opening in <span className="font-mono tabular-nums">{left}</span> s.{" "}
+            <button type="button" onClick={() => setStaying(true)} className={linkClass}>
+              Stay on this page
+            </button>
+          </>
+        )}
+      </p>
     </div>
   );
 }
