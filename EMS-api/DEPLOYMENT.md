@@ -71,6 +71,7 @@ required reviewers to `production` as a second gate. Every name below is set in
 | `DOKPLOY_APP_PDF_WORKER` | deploy | " | " |
 | `DOKPLOY_APP_TENANT` | deploy | " | " |
 | `DOKPLOY_APP_PLATFORM` | deploy | " | " |
+| `NEXT_PUBLIC_MARKETING_URL` | tenant build (optional): the login page's "Not your school? Find yours" link → `{url}/login` | leave unset (no staging marketing site) | `https://kowe.app` |
 | `NEXT_PUBLIC_POSTHOG_KEY` | tenant and platform builds (optional; empty = PostHog off) | the project token `phc_...` | same token |
 | `POSTHOG_PROJECT_ID` | tenant and platform builds: source-map upload (optional) | `388270` | `388270` |
 
@@ -147,7 +148,7 @@ does not read GitHub Environments, so these are set here, not in GitHub:
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Turnstile site key for `/start`. **Required on `main` when sign-up is open**; unset skips the check |
 | `NEXT_PUBLIC_WHATSAPP_NUMBER` | `234…` (no `+`). Adds a prefilled WhatsApp link to the hero and the closing section ("join the waitlist", or "a question before I sign up" when sign-up is open) |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | contact address |
-| `NEXT_PUBLIC_SCHOOLS_LIVE` | `true` once schools can log in: shows the nav login link and the footer school finder. Unset hides both |
+| `NEXT_PUBLIC_SCHOOLS_LIVE` | `true` once schools can log in: shows the nav "Log in" link, the footer's "Find your school" block and the `/login` page. `NEXT_PUBLIC_SIGNUP_OPEN=true` turns all three on as well, so set this only to open logins while sign-up stays closed. With both unset, `/login` only says logins open at launch |
 | `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project token `phc_...` (web analytics; empty = off) |
 
 They apply to every branch, so preview builds of other branches also point at
@@ -190,6 +191,7 @@ leave it empty in production.
 | `SIGNUP_MAX_SCHOOLS_PER_OWNER` | default `3` |
 | `SIGNUP_CODE_TTL_MINUTES`, `SIGNUP_CODE_MAX_ATTEMPTS`, `SIGNUP_RESEND_COOLDOWN_SECONDS`, `SIGNUP_TOKEN_MAX_AGE_SECONDS` | defaults `15`, `5`, `60`, `3600` |
 | `SIGNUP_CHECK_THROTTLE_RATE`, `SIGNUP_CREATE_THROTTLE_RATE` | defaults `60/min`, `5/day` per IP |
+| `SCHOOL_LOOKUP_THROTTLE_RATE` | default `60/min` per IP: the public `/api/schools/lookup/` that kowe.app/login uses to find a school by its address |
 
 Schools are built by the `default`-queue `worker`, so it must be running; the
 `purge-stale-signups` beat task clears abandoned sign-ups after 24 hours.

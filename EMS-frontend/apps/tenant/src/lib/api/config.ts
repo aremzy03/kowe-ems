@@ -22,4 +22,11 @@ export const PLATFORM_ORIGIN =
   process.env.NEXT_PUBLIC_PLATFORM_ORIGIN ??
   `http://${PLATFORM_HOST}:3001`;
 
+/**
+ * The marketing site (https://kowe.app), for "Not your school? Find yours" on
+ * the login page (EMS-Marketing-Login-Playbook.md, D8). Empty hides the link:
+ * staging has no marketing site of its own.
+ */
+export const MARKETING_URL = (process.env.NEXT_PUBLIC_MARKETING_URL ?? "").trim().replace(/\/$/, "");
+
 export const EMS_TENANT_SLUG_HEADER = "x-ems-tenant-slug";

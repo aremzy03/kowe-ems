@@ -84,6 +84,9 @@ jobs:
           ROOT_DOMAIN: ${{ vars.NEXT_PUBLIC_ROOT_DOMAIN }}
           PLATFORM_HOST: ${{ vars.NEXT_PUBLIC_PLATFORM_HOST }}
           PLATFORM_ORIGIN: ${{ vars.NEXT_PUBLIC_PLATFORM_ORIGIN }}
+          # Optional (login playbook D8): set on production only; staging has
+          # no marketing site, so its login page shows no "Not your school?".
+          MARKETING_URL: ${{ vars.NEXT_PUBLIC_MARKETING_URL }}
           # PostHog (playbook Prompt 6). All optional: an empty key builds
           # with PostHog off, and source maps need the project id plus the
           # POSTHOG_PERSONAL_API_KEY secret (passed below as a BuildKit secret).
@@ -103,6 +106,7 @@ jobs:
                 echo "NEXT_PUBLIC_PLATFORM_HOST=$PLATFORM_HOST"
                 echo "NEXT_PUBLIC_PLATFORM_ORIGIN=$PLATFORM_ORIGIN"
                 echo "NEXT_PUBLIC_USE_MOCKS=false"
+                echo "NEXT_PUBLIC_MARKETING_URL=$MARKETING_URL"
                 ;;
               platform)
                 echo "NEXT_PUBLIC_PLATFORM_API_URL=$PLATFORM_API_URL"

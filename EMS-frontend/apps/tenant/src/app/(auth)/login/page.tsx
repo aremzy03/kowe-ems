@@ -18,7 +18,7 @@ import {
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
 import { track } from "@/lib/analytics";
-import { PLATFORM_ORIGIN } from "@/lib/api/config";
+import { MARKETING_URL, PLATFORM_ORIGIN } from "@/lib/api/config";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { parseCodes, savePendingCodes } from "@/lib/parent/linking-codes";
 import {
@@ -210,7 +210,15 @@ function LoginForm() {
         ) : null}
       </div>
 
-      <p className="mt-6 text-center text-sm">
+      {MARKETING_URL ? (
+        <p className="mt-6 text-center text-sm">
+          Not your school?{" "}
+          <a href={`${MARKETING_URL}/login`} className="font-semibold text-accent-1-ink underline">
+            Find yours
+          </a>
+        </p>
+      ) : null}
+      <p className={MARKETING_URL ? "mt-2 text-center text-sm" : "mt-6 text-center text-sm"}>
         New parent?{" "}
         <Link
           href={codes.length ? `/parents/signup?codes=${codes.join(",")}` : "/parents/signup"}
