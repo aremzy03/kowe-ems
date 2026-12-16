@@ -3,11 +3,16 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Button, Card, CardBody, PageHeader } from "@/components/ui";
+import {
+  buttonClass,
+  Card,
+  CardBody,
+  PageHeader,
+} from "@/components/ui";
 import { financeApi, type VerifyReceipt } from "@/lib/api/finance";
 import { ReceiptButton } from "@/components/finance/ReceiptButton";
 import { ApiRequestError } from "@/lib/api/client";
-import { mapDrfErrors } from "@/lib/api/errors";
+import { mapDrfErrors, formatApiError } from "@/lib/api/errors";
 import { trackCheckoutReturned } from "@/lib/analytics";
 
 function ResultPanel() {
@@ -48,7 +53,7 @@ function ResultPanel() {
         } else if (err instanceof ApiRequestError && err.status >= 400 && err.status < 500) {
           trackCheckoutReturned(false);
           setStatus("failed");
-          setMessage(mapDrfErrors(err.data).form ?? err.message);
+          setMessage(mapDrfErrors(err.data).form ?? formatApiError(err, "Paystack did not accept this payment."));
         } else {
           setStatus("unknown");
           setMessage(
@@ -98,8 +103,8 @@ function ResultPanel() {
         ) : null}
         {status !== "loading" ? (
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-            <Link href="/parent/fees">
-              <Button>Back to fees</Button>
+            <Link href="/parent/fees" className={buttonClass()}>
+              Back to fees
             </Link>
           </div>
         ) : null}

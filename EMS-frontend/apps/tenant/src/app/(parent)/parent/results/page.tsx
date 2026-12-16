@@ -1,5 +1,6 @@
 "use client";
 
+import { formatApiError } from "@/lib/api/errors";
 import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -8,6 +9,7 @@ import {
   CardBody,
   EmptyState,
   PageHeader,
+  SectionError,
   Table,
   TBody,
   TD,
@@ -102,7 +104,7 @@ export default function ParentResultsPage() {
         setError(err.detail || "Results are not published for this term yet. The report card is unavailable.");
         return;
       }
-      const message = err instanceof Error ? err.message : "PDF download failed";
+      const message = formatApiError(err, "Could not download the report card");
       setError(
         /404|not published|unpublished/i.test(message)
           ? "Results are not published for this term yet. The report card is unavailable."
@@ -158,9 +160,7 @@ export default function ParentResultsPage() {
       {results.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
 
       {results.error ? (
-        <p role="alert" className="text-sm text-danger-ink">
-          {results.error instanceof Error ? results.error.message : "Failed to load results"}
-        </p>
+        <SectionError what="results" error={results.error} onRetry={() => void results.refetch()} />
       ) : null}
 
       {!results.isLoading && !results.error && unpublished ? (

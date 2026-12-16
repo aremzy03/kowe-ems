@@ -10,7 +10,7 @@ import { AuthShell } from "@/components/layout/AuthShell";
 import { Button, Input, Label } from "@/components/ui";
 import { parentSignup } from "@/lib/api/auth";
 import { ApiRequestError } from "@/lib/api/client";
-import { mapDrfErrors } from "@/lib/api/errors";
+import { mapDrfErrors, formatApiError } from "@/lib/api/errors";
 import { formatCode, parseCodes } from "@/lib/parent/linking-codes";
 
 const schema = z.object({
@@ -53,9 +53,9 @@ function ParentSignupForm() {
         for (const [k, v] of Object.entries(mapped.fields)) {
           if (k in values) setError(k as keyof FormValues, { message: v });
         }
-        setFormError(mapped.form ?? err.message);
+        setFormError(mapped.form ?? formatApiError(err, "Could not create your account"));
       } else {
-        setFormError(err instanceof Error ? err.message : "Signup failed");
+        setFormError(formatApiError(err, "Could not create your account"));
       }
     }
   }
@@ -146,7 +146,7 @@ function ParentSignupForm() {
             ) : null}
           </div>
           {formError ? (
-            <p className="text-sm font-medium text-danger-ink">{formError}</p>
+            <p role="alert" className="text-sm font-medium text-danger-ink">{formError}</p>
           ) : null}
           <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
             {isSubmitting ? "Sending…" : "Email me a link"}

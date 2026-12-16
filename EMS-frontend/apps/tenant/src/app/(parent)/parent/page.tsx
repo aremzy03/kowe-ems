@@ -6,7 +6,17 @@ import { AttendanceStatusBadge } from "@/components/attendance/AttendanceStatusB
 import { AnnouncementList } from "@/components/parent/AnnouncementList";
 import { PendingCodes } from "@/components/parent/PendingCodes";
 import { ChildToday } from "@/components/timetable/TodayLessons";
-import { Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Money, PageHeader, SectionError } from "@/components/ui";
+import {
+  buttonClass,
+  Card,
+  CardBody,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  Money,
+  PageHeader,
+  SectionError,
+} from "@/components/ui";
 import { assessmentApi } from "@/lib/api/assessment";
 import { attendanceApi } from "@/lib/api/attendance";
 import { financeApi, type Invoice } from "@/lib/api/finance";
@@ -132,8 +142,8 @@ export default function ParentHomePage() {
                     <Money amount={owed} />
                   </p>
                   <div>
-                    <Link href={payHref}>
-                      <Button size="sm">Pay now</Button>
+                    <Link href={payHref} className={buttonClass({ size: "sm", className: "min-h-11" })}>
+                      Pay now
                     </Link>
                   </div>
                 </>

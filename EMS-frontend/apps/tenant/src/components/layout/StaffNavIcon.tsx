@@ -67,6 +67,10 @@ const icons: Record<string, { d: string; viewBox?: string }> = {
   home: {
     d: "M4 11.5L12 5l8 6.5V20H4v-8.5zM10 20v-6h4v6",
   },
+  more: {
+    // Three dots in a rounded square: everything else.
+    d: "M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM8.25 12h.5M11.75 12h.5M15.25 12h.5",
+  },
   owed: {
     d: "M4 6h16v12H4zM4 10h16M8 15h3M15 14.5l2 2m0-2l-2 2",
   },
@@ -134,6 +138,7 @@ function iconKeyForHref(href: string): keyof typeof icons {
   if (href.includes("/payments")) return "payments";
   if (href.includes("payment-account")) return "account";
   if (href.endsWith("/teacher") || href.endsWith("/parent")) return "home";
+  if (href.endsWith("/more")) return "more";
   return "dashboard";
 }
 

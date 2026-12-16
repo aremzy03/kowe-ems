@@ -5,9 +5,14 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AuthShell } from "@/components/layout/AuthShell";
-import { Button, Input, Label } from "@/components/ui";
+import {
+  Button,
+  buttonClass,
+  Input,
+  Label,
+} from "@/components/ui";
 import { apiFetch, ApiRequestError } from "@/lib/api/client";
-import { mapDrfErrors } from "@/lib/api/errors";
+import { mapDrfErrors, formatApiError } from "@/lib/api/errors";
 import { formatCode, normalizeCode } from "@/lib/parent/linking-codes";
 
 type RedeemResponse = {
@@ -52,9 +57,9 @@ function LinkStudentForm() {
       await queryClient.invalidateQueries({ queryKey: ["academics", "my-students"] });
     } catch (err) {
       if (err instanceof ApiRequestError) {
-        setError(mapDrfErrors(err.data).form ?? err.message);
+        setError(mapDrfErrors(err.data).form ?? formatApiError(err, "Could not link the student"));
       } else {
-        setError(err instanceof Error ? err.message : "Link failed");
+        setError(formatApiError(err, "Could not link the student"));
       }
     } finally {
       setBusy(false);
@@ -89,10 +94,8 @@ function LinkStudentForm() {
                 Fees, results and attendance now show on your parent home.
               </p>
             </div>
-            <Link href="/parent">
-              <Button className="w-full" size="lg">
-                Go to parent home
-              </Button>
+            <Link href="/parent" className={buttonClass({ size: "lg", className: "w-full" })}>
+              Go to parent home
             </Link>
           </div>
         ) : (
@@ -110,7 +113,7 @@ function LinkStudentForm() {
               />
             </div>
             {error ? (
-              <p className="text-sm font-medium text-danger-ink">{error}</p>
+              <p role="alert" className="text-sm font-medium text-danger-ink">{error}</p>
             ) : null}
             <Button type="submit" className="w-full" size="lg" disabled={busy}>
               {busy ? "Linking…" : "Link student"}

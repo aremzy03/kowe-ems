@@ -2,9 +2,14 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Card, CardBody, EmptyState } from "@/components/ui";
+import {
+  Badge,
+  Card,
+  CardBody,
+  EmptyState,
+  SectionError,
+} from "@/components/ui";
 import { announcementsApi, type ParentAnnouncement } from "@/lib/api/communications";
-import { formatApiError } from "@/lib/api/errors";
 import { formatDay } from "@/lib/format-date";
 
 function AnnouncementCard({ item, clamp }: { item: ParentAnnouncement; clamp?: boolean }) {
@@ -39,9 +44,7 @@ export function AnnouncementList({ limit }: { limit?: number }) {
   if (items.isLoading) return <p className="text-sm text-ink/70">Loading notices…</p>;
   if (items.error)
     return (
-      <p className="text-sm text-danger-ink">
-        {formatApiError(items.error, "Could not load school notices")}
-      </p>
+      <SectionError what="school notices" error={items.error} onRetry={() => void items.refetch()} />
     );
   const all = items.data ?? [];
 

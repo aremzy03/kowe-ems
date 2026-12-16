@@ -110,7 +110,7 @@ export default function ParentAccountPage() {
                 />
               </div>
             </div>
-            {nameError ? <p className="text-sm text-danger-ink">{nameError}</p> : null}
+            {nameError ? <p role="alert" className="text-sm text-danger-ink">{nameError}</p> : null}
             <Button
               type="submit"
               size="sm"

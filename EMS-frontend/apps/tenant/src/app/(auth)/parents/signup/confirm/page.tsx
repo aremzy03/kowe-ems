@@ -7,14 +7,19 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AuthShell } from "@/components/layout/AuthShell";
-import { Button, Input, Label } from "@/components/ui";
+import {
+  Button,
+  buttonClass,
+  Input,
+  Label,
+} from "@/components/ui";
 import {
   confirmParentSignup,
   startSignupSession,
   type ConfirmParentSignupResponse,
 } from "@/lib/api/auth";
 import { ApiRequestError } from "@/lib/api/client";
-import { mapDrfErrors } from "@/lib/api/errors";
+import { mapDrfErrors, formatApiError } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { formatCode } from "@/lib/parent/linking-codes";
 
@@ -70,9 +75,9 @@ function ConfirmSignupForm() {
         if (mapped.fields.password) {
           setError("password", { message: mapped.fields.password });
         }
-        setFormError(mapped.fields.token ?? mapped.form ?? err.message);
+        setFormError(mapped.fields.token ?? mapped.form ?? formatApiError(err, "Could not confirm your email"));
       } else {
-        setFormError(err instanceof Error ? err.message : "Confirmation failed");
+        setFormError(formatApiError(err, "Could not confirm your email"));
       }
     }
   }
@@ -116,7 +121,7 @@ function ConfirmSignupForm() {
               ) : null}
             </div>
             {formError ? (
-              <p className="text-sm font-medium text-danger-ink">{formError}</p>
+              <p role="alert" className="text-sm font-medium text-danger-ink">{formError}</p>
             ) : null}
             <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
               {isSubmitting ? "Confirming…" : "Create account"}
@@ -183,10 +188,8 @@ function SignupDone({
           </p>
         </div>
       ) : null}
-      <Link href={home ?? "/login"}>
-        <Button className="w-full" size="lg">
-          {home ? "Continue" : "Sign in"}
-        </Button>
+      <Link href={home ?? "/login"} className={buttonClass({ size: "lg", className: "w-full" })}>
+        {home ? "Continue" : "Sign in"}
       </Link>
     </div>
   );

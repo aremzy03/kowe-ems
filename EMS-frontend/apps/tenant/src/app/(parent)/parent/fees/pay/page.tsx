@@ -6,6 +6,7 @@ import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Button,
+  buttonClass,
   Card,
   CardBody,
   Input,
@@ -17,7 +18,7 @@ import {
 import { financeApi } from "@/lib/api/finance";
 import { trackCheckoutStarted } from "@/lib/analytics";
 import { ApiRequestError } from "@/lib/api/client";
-import { mapDrfErrors } from "@/lib/api/errors";
+import { mapDrfErrors, formatApiError } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/format-date";
 
 function balanceOf(invoice: {
@@ -118,9 +119,9 @@ function PayForm() {
       );
     } catch (err) {
       if (err instanceof ApiRequestError) {
-        setError(mapDrfErrors(err.data).form ?? err.message);
+        setError(mapDrfErrors(err.data).form ?? formatApiError(err, "Could not start the payment"));
       } else {
-        setError(err instanceof Error ? err.message : "Initialize failed");
+        setError(formatApiError(err, "Could not start the payment"));
       }
     } finally {
       setBusy(false);
@@ -154,10 +155,8 @@ function PayForm() {
       <Card>
         <CardBody className="space-y-3">
           <p className="text-ink/75">Nothing to pay for this selection.</p>
-          <Link href="/parent/fees">
-            <Button variant="secondary" size="sm">
-              Back to fees
-            </Button>
+          <Link href="/parent/fees" className={buttonClass({ variant: "secondary", size: "sm" })}>
+            Back to fees
           </Link>
         </CardBody>
       </Card>
@@ -173,7 +172,7 @@ function PayForm() {
             {payable.map((inv) => (
               <li key={inv.id} className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-bold" style={{ fontFamily: "var(--font-heading)" }}>
+                  <p className="font-heading font-bold">
                     {inv.student_name ?? "Student"}
                   </p>
                   <p className="text-sm text-ink/70">
@@ -192,12 +191,24 @@ function PayForm() {
         {single ? (
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">How much?</legend>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="radio" name="pay-mode" checked={mode === "full"} onChange={() => setMode("full")} />
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+              <input
+                type="radio"
+                name="pay-mode"
+                className="size-5 accent-accent-1"
+                checked={mode === "full"}
+                onChange={() => setMode("full")}
+              />
               Pay the full balance
             </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="radio" name="pay-mode" checked={mode === "part"} onChange={() => setMode("part")} />
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+              <input
+                type="radio"
+                name="pay-mode"
+                className="size-5 accent-accent-1"
+                checked={mode === "part"}
+                onChange={() => setMode("part")}
+              />
               Pay part now
             </label>
             {mode === "part" ? (
@@ -210,10 +221,15 @@ function PayForm() {
                   placeholder="e.g. 50000"
                   value={partAmount}
                   aria-invalid={Boolean(partAmount && partError) || undefined}
+                  aria-describedby={partAmount && partError ? "part-amount-error" : undefined}
+                  className="font-mono"
                   onChange={(e) => setPartAmount(e.target.value)}
-                  style={{ fontFamily: "var(--font-mono)" }}
                 />
-                {partAmount && partError ? <p className="mt-1 text-xs text-danger-ink">{partError}</p> : null}
+                {partAmount && partError ? (
+                  <p id="part-amount-error" className="mt-1 text-sm text-danger-ink">
+                    {partError}
+                  </p>
+                ) : null}
                 {!partError ? (
                   <p className="mt-1 text-xs text-ink/70">
                     Balance after this payment: <Money amount={Math.max(0, total - partValue)} />
@@ -260,7 +276,11 @@ function PayForm() {
             </p>
           </div>
         ) : null}
-        {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-sm text-danger-ink">
+            {error}
+          </p>
+        ) : null}
 
         <Button className="w-full" onClick={() => void pay()} disabled={busy || Boolean(part && partError)}>
           {busy ? "Starting…" : "Continue to Paystack"}

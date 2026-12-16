@@ -1,11 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { Card, CardBody, EmptyState, PageHeader } from "@/components/ui";
+import {
+  Card,
+  CardBody,
+  EmptyState,
+  PageHeader,
+  SectionError,
+} from "@/components/ui";
 import { useParentChildren } from "@/lib/parent/children";
 
 export default function ParentStudentsPage() {
-  const { children, isLoading, error } = useParentChildren();
+  const { children, isLoading, error, retry } = useParentChildren();
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4">
@@ -23,13 +29,11 @@ export default function ParentStudentsPage() {
       />
 
       {isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
-      {error ? (
-        <p className="text-sm text-danger-ink">
-          {error instanceof Error ? error.message : "Failed to load"}
-        </p>
+      {error && !children.length ? (
+        <SectionError what="your linked students" error={error} onRetry={retry} />
       ) : null}
 
-      {!isLoading && children.length === 0 ? (
+      {!isLoading && !error && children.length === 0 ? (
         <EmptyState
           headline="No linked students"
           body="Redeem a school-issued linking code to connect your child."
