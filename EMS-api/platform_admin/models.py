@@ -290,3 +290,76 @@ class PlatformAuditLog(models.Model):
                 actor_email=getattr(actor, 'email', '') or '',
                 details={k: (str(v) if v is not None else None) for k, v in details.items()},
             )
+
+
+class SchoolSignup(models.Model):
+    """
+    A school owner's self-serve signup from kowe.app/start (public schema).
+
+    Holds everything before the school exists: who is signing up, the
+    hashed email code, and (once verified) the school they asked for.
+    No ``User`` is created until the email is proved and a password is
+    checked (EMS-Self-Serve-Signup-Playbook.md, D4/D5). ``ready`` rows are
+    kept as the record of who created which school; the rest are purged
+    after a day (``platform_admin.purge_stale_signups``).
+    """
+
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Waiting for email code'
+        VERIFIED = 'verified', 'Email confirmed'
+        PROVISIONING = 'provisioning', 'Creating the school'
+        READY = 'ready', 'School ready'
+        FAILED = 'failed', 'Failed'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField(db_index=True)
+    first_name = models.CharField(max_length=150)
+    last_name = models.CharField(max_length=150)
+    phone = models.CharField(max_length=20, help_text='E.164, Nigerian (+234…).')
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True,
+    )
+
+    # Email code: 6 digits, stored hashed, 15 minutes, 5 tries.
+    code_hash = models.CharField(max_length=128)
+    code_sent_at = models.DateTimeField()
+    code_expires_at = models.DateTimeField()
+    code_attempts = models.PositiveSmallIntegerField(default=0)
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+    # The school asked for (filled by the create step).
+    school_name = models.CharField(max_length=255, blank=True)
+    slug = models.CharField(max_length=40, blank=True, db_index=True)
+    sections = models.JSONField(default=list, blank=True)
+    state = models.CharField(max_length=40, blank=True)
+    terms_accepted_at = models.DateTimeField(null=True, blank=True)
+    user = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='school_signups',
+    )
+    tenant = models.ForeignKey(
+        Tenant,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='signups',
+    )
+    error_message = models.TextField(blank=True)
+
+    # One-time hand-off ticket to {slug}.kowe.app/welcome (D9), hashed.
+    handoff_hash = models.CharField(max_length=64, blank=True)
+    handoff_expires_at = models.DateTimeField(null=True, blank=True)
+    handoff_used_at = models.DateTimeField(null=True, blank=True)
+
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.email} ({self.get_status_display()})'

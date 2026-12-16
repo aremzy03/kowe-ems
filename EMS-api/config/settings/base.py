@@ -264,6 +264,9 @@ REST_FRAMEWORK = {
         'gateway_check': env('GATEWAY_CHECK_THROTTLE_RATE', default='20/min'),
         'bank_resolve': env('BANK_RESOLVE_THROTTLE_RATE', default='30/hour'),
         'transcript_verify': env('TRANSCRIPT_VERIFY_THROTTLE_RATE', default='30/min'),
+        # Self-serve signup (EMS-Self-Serve-Signup-Playbook.md, D10), per IP.
+        'signup_check': env('SIGNUP_CHECK_THROTTLE_RATE', default='60/min'),
+        'signup_create': env('SIGNUP_CREATE_THROTTLE_RATE', default='5/day'),
     },
     'NUM_PROXIES': NUM_PROXIES,
     # Reports handled 5xx to PostHog (DRF turns exceptions into responses
@@ -333,6 +336,11 @@ CELERY_BEAT_SCHEDULE = {
     # Item 10i: credit online payments whose webhook never arrived.
     'recheck-pending-online-payments': {
         'task': 'finance.recheck_pending_online_payments',
+        'schedule': 60 * 60,
+    },
+    # Self-serve signup: drop unfinished signups older than a day.
+    'purge-stale-signups': {
+        'task': 'platform_admin.purge_stale_signups',
         'schedule': 60 * 60,
     },
 }
@@ -463,3 +471,17 @@ LOGGING = {
         'django.security': {'handlers': ['console'], 'level': 'WARNING', 'propagate': False},
     },
 }
+
+
+# --- Self-serve school signup (EMS-Self-Serve-Signup-Playbook.md) ---------
+# Cloudflare Turnstile secret for kowe.app/start. Empty skips the check
+# (local, CI); set it in production.
+TURNSTILE_SECRET_KEY = env('TURNSTILE_SECRET_KEY', default='')
+SIGNUP_CODE_TTL_MINUTES = env.int('SIGNUP_CODE_TTL_MINUTES', default=15)
+SIGNUP_CODE_MAX_ATTEMPTS = env.int('SIGNUP_CODE_MAX_ATTEMPTS', default=5)
+SIGNUP_RESEND_COOLDOWN_SECONDS = env.int('SIGNUP_RESEND_COOLDOWN_SECONDS', default=60)
+SIGNUP_TOKEN_MAX_AGE_SECONDS = env.int('SIGNUP_TOKEN_MAX_AGE_SECONDS', default=60 * 60)
+# Self-serve schools one owner may create; beyond it they contact us.
+SIGNUP_MAX_SCHOOLS_PER_OWNER = env.int('SIGNUP_MAX_SCHOOLS_PER_OWNER', default=3)
+# Who hears about each new self-serve school (comma-separated; empty = nobody).
+PLATFORM_SIGNUP_NOTIFY_EMAIL = env.list('PLATFORM_SIGNUP_NOTIFY_EMAIL', default=[])

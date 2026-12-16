@@ -41,6 +41,7 @@ urlpatterns = [
     path('api/finance/', include('finance.urls')),
     path('api/communications/', include('communications.urls')),
     path('api/platform/', include('platform_admin.urls')),
+    path('api/signup/', include('platform_admin.signup_urls')),
     path('api/audit/activity/', ActivityFeedView.as_view(), name='activity-feed'),
     path(
         'api/webhooks/paystack/',

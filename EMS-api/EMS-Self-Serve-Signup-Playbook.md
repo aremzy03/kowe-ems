@@ -22,7 +22,7 @@
 | Class preset | `academics/class_preset.py` → `apply_preset(groups, arms)`; groups `nursery`, `primary`, `jss`, `ss` | Idempotent. Call it inside the new school's schema at provisioning. |
 | School profile | `academics.models.SchoolProfile.load()` (fields include `phone`, `email`, `address`) | Prefill `phone` and `email` from the signup. |
 | Throttles | `accounts/throttles.py` → `AuthEndpointThrottle`, `AuthEmailThrottle`, `ClientIPMixin`; rates in `REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']` (`config/settings/base.py`) | Add new scopes there, env-overridable like the rest. |
-| Celery | `config/settings/base.py` → `CELERY_TASK_ROUTES` (`documents.*` → `pdf`), `CELERY_BEAT_SCHEDULE`; tests use `memory://` | Provisioning runs on the default `celery` queue. |
+| Celery | `config/settings/base.py` → `CELERY_TASK_ROUTES` (`documents.*` → `pdf`), `CELERY_BEAT_SCHEDULE`; tests use `memory://` | Provisioning runs on the `default` queue (`CELERY_TASK_DEFAULT_QUEUE`). |
 | Analytics | `config/analytics.py` → `capture`, `capture_on_commit`, `capture_actor_on_commit`, `group_identify_school`, `capture_exception` | Follow `EMS-PostHog-Playbook.md` naming. |
 | Marketing site | `EMS-frontend/apps/marketing` — static export (`output: "export"`) served by Cloudflare Workers; links in `src/lib/site.ts` (`SCHOOLS_LIVE`, `TALLY_FORM_URL`, `WHATSAPP_NUMBER`, `CONTACT_EMAIL`); waitlist in `src/components/WaitlistForm.tsx` and `Waitlist()` in `src/app/page.tsx`; `next.config.ts` stops a `main` build without a Tally URL | No server code: every call goes from the browser to the API. Has `posthog-js`. |
 
@@ -48,7 +48,7 @@
 `id` (UUID), `email`, `first_name`, `last_name`, `phone` (E.164), `code_hash`, `code_expires_at` (15 min), `code_attempts` (max 5, then the code is dead and a new one must be sent), `code_sent_at`, `verified_at`, `status` (`pending` → `verified` → `provisioning` → `ready` | `failed`), `school_name`, `slug`, `sections` (JSON list), `state`, `terms_accepted_at`, `user` (FK, nullable), `tenant` (FK, nullable, `SET_NULL`), `error_message`, `handoff_hash`, `handoff_expires_at`, `handoff_used_at`, `ip_address`, `created_at`, `updated_at`.
 
 - `start` always answers 202 with the same body whether or not the email has an account, and never creates a `User`. Starting again with the same email replaces any `pending` row for it.
-- The code is 6 digits from `secrets`, stored hashed (`make_password` / `check_password`), compared in constant time.
+- The code is 6 digits from `secrets`, stored as an HMAC-SHA256 of `{signup id}:{code}` keyed on `SECRET_KEY`, compared in constant time (`hmac.compare_digest`).
 - `verify` returns a `signup_token`: `django.core.signing.dumps({'sid': id}, salt='kowe.school-signup')`, valid 1 hour. Every later call sends it in the body (status uses the `X-Signup-Token` header). `existing_account` is only revealed after the email is proved, which is fine.
 - A Celery beat task deletes `pending`/`verified`/`failed` rows older than 24 hours. `ready` rows are kept as the record of who created which school.
 

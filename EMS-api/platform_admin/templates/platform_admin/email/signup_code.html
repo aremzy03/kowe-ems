@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background:#FBF6EC;color:#211F26;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FBF6EC;">
+    <tr>
+      <td align="center" style="padding:24px 12px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:2px solid #211F26;border-radius:8px;">
+          <tr>
+            <td style="background:#5B3DE8;padding:16px 24px;border-radius:6px 6px 0 0;">
+              <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;color:#FBF6EC;">Kowe</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#211F26;">
+              <p style="margin:0 0 12px;">Hello {{ first_name }},</p>
+              <p style="margin:0 0 16px;">Enter this code on the sign-up page to confirm your email and create your school.</p>
+              <p style="margin:0 0 16px;padding:14px 16px;border:2px solid #211F26;border-radius:8px;background:#FBF6EC;text-align:center;font-family:'JetBrains Mono',Consolas,'Courier New',monospace;font-size:30px;font-weight:700;letter-spacing:8px;">{{ code }}</p>
+              <p style="margin:0;font-size:14px;color:#4A4650;">It expires in {{ ttl_minutes }} minutes.</p>
+            </td>
+          </tr>
+        </table>
+        <p style="max-width:480px;margin:16px auto 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.4;color:#5c5666;">
+          If you didn't ask to create a school on Kowe, you can ignore this email. Nothing is created without this code.
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
