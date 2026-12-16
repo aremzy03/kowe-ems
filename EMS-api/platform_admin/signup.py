@@ -676,8 +676,10 @@ def redeem_handoff_ticket(raw, tenant):
     if not isinstance(raw, str) or not raw or tenant is None:
         raise HandoffError()
     with transaction.atomic():
+        # Lock only the signup row: Postgres refuses FOR UPDATE across the
+        # nullable user join (SQLite in tests doesn't lock at all).
         signup = (
-            SchoolSignup.objects.select_for_update()
+            SchoolSignup.objects.select_for_update(of=('self',))
             .select_related('user')
             .filter(handoff_hash=_handoff_hash(raw), status=SchoolSignup.Status.READY)
             .first()

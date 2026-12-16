@@ -550,4 +550,6 @@ class SignupHandoffView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         analytics.capture_actor_on_commit('signup_handoff_completed', actor=signup.user)
-        return attach_refresh_cookie(Response(session, status=status.HTTP_200_OK), refresh)
+        # The welcome copy names the school even before 2FA gives a ``me``.
+        body = {**session, 'school_name': tenant.school_name}
+        return attach_refresh_cookie(Response(body, status=status.HTTP_200_OK), refresh)

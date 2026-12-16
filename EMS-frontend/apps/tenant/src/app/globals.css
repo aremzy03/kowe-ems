@@ -198,3 +198,27 @@ main:has(#setup-step-banner) [data-page-root] > * {
     animation: none;
   }
 }
+
+/*
+ * Self-serve /welcome: the bar is already part-full and eases toward full
+ * while the hand-off runs (well under the 4 s it would take to arrive).
+ */
+@keyframes welcome-fill {
+  from {
+    transform: scaleX(0.18);
+  }
+  to {
+    transform: scaleX(0.92);
+  }
+}
+.welcome-fill {
+  transform-origin: left;
+  transform: scaleX(0.92);
+  animation: welcome-fill 4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-fill {
+    animation: none;
+    transform: scaleX(0.6);
+  }
+}

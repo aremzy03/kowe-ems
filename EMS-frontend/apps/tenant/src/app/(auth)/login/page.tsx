@@ -56,7 +56,8 @@ function LoginForm() {
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { email: "", password: "" },
+    // Self-serve signup sends a refused /welcome hand-off here with the email.
+    defaultValues: { email: searchParams.get("email") ?? "", password: "" },
   });
 
   async function onSubmit(values: FormValues) {
@@ -117,6 +118,11 @@ function LoginForm() {
         {searchParams.get("reset") || searchParams.get("changed") ? (
           <p className="mb-4 rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-success px-3 py-2 text-sm font-medium">
             Password updated. Sign in with your new password.
+          </p>
+        ) : null}
+        {searchParams.get("continue") ? (
+          <p className="mb-4 rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-info px-3 py-2 text-sm font-medium">
+            Your school is ready. Sign in to continue.
           </p>
         ) : null}
         {codes.length ? (

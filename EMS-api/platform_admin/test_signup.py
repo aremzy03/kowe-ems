@@ -591,6 +591,7 @@ class HandoffTests(_CreateBase):
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
         self.assertFalse(response.data['requires_2fa'])
         self.assertEqual(response.data['role'], 'admin')
+        self.assertEqual(response.data['school_name'], self.tenant.school_name)
         self.assertIn('access', response.data)
         self.assertIn(settings.AUTH_REFRESH_COOKIE_NAME, response.cookies)
         self.assertIsNotNone(self._row().handoff_used_at)
