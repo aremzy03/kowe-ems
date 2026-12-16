@@ -276,7 +276,9 @@ export function Relay() {
               <PdfIcon />
               <span className="leading-tight">
                 Report card.pdf
-                <span className="block font-mono text-xs text-ink/70">Mathematics 82 · English 75</span>
+                <span className="block font-mono text-xs text-ink/70">
+                  <span className="whitespace-nowrap">Mathematics 82</span> · <span className="whitespace-nowrap">English 75</span>
+                </span>
               </span>
             </p>
             <p aria-hidden={!paid} className={`${arrive(paid)} self-end rounded-[8px_8px_2px_8px] border-[1.5px] border-ink bg-accent-1 px-3 py-2 text-sm text-white`}>
@@ -381,8 +383,9 @@ function Desk({
   );
 }
 
+/** Screen titles inside the demo; not headings of this page. */
 function DeskTitle({ children }: { children: React.ReactNode }) {
-  return <h3 className="mb-2 font-heading text-lg font-bold leading-tight">{children}</h3>;
+  return <p className="mb-2 font-heading text-lg font-bold leading-tight">{children}</p>;
 }
 
 function Row({

@@ -103,7 +103,7 @@ function SiteFooter() {
             Kowe takes its name from the Yoruba <span lang="yo">kọ́ wé</span>: to write, to record.
           </p>
           <ContactLinks dark />
-          <p className="mt-8 font-mono text-xs text-paper/70">© 2026 Kowe · Built in Nigeria for Nigerian schools</p>
+          <p className="mt-8 text-pretty font-mono text-xs text-paper/70">© 2026 Kowe · Built in Nigeria for Nigerian schools</p>
         </div>
       </div>
     </footer>
@@ -225,7 +225,7 @@ function Hero() {
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
             <WaitlistButton location="hero" />
-            <span className="text-[15px] font-medium">Not live yet. Be the first to know when it opens.</span>
+            <span className="text-[15px] font-medium">Not live yet. Waitlist schools get in first.</span>
           </div>
           <HeroWhatsApp />
         </div>
@@ -334,7 +334,7 @@ function Roles() {
 
 const LEDGER = [
   { time: "08:14", who: "Tobi Adeyemi", cls: "JSS 2A", how: "Paid online", amount: "₦30,000", rct: "RCT-2025-0142" },
-  { time: "09:02", who: "Zainab Bello", cls: "SSS 1B", how: "Cash", amount: "₦45,000", rct: "RCT-2025-0143" },
+  { time: "09:02", who: "Zainab Bello", cls: "SS 1B", how: "Cash", amount: "₦45,000", rct: "RCT-2025-0143" },
   { time: "10:37", who: "Grace Okon", cls: "JSS 1A", how: "Bank transfer", amount: "₦50,000", rct: "RCT-2025-0144" },
   { time: "11:20", who: "Ibrahim Musa", cls: "JSS 2A", how: "Paid online", amount: "₦90,000", rct: "RCT-2025-0145" },
 ];
@@ -345,7 +345,7 @@ function Fees() {
       <div className="mx-auto grid max-w-[88rem] gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[1fr_minmax(0,600px)] lg:gap-16 lg:py-28">
         <div>
           <H2>Every naira lands on one ledger.</H2>
-          <p className="mt-5 max-w-[52ch] text-lg leading-relaxed text-white/90">
+          <p className="mt-5 max-w-[52ch] text-pretty text-lg leading-relaxed text-white/90">
             Online payments, cash at the bursary and bank transfers all end up in the same place, each with a numbered
             receipt. The list of who still owes keeps itself.
           </p>
@@ -401,7 +401,7 @@ function Fees() {
 
 const TRUST = [
   {
-    title: "Each school has its own database",
+    title: "Each school's records are kept apart",
     body: "Your records sit in their own part of the database, never mixed with another school's.",
   },
   {
@@ -504,7 +504,8 @@ function Waitlist() {
           <div className="border-b border-ink p-6 sm:p-10 lg:border-b-0 lg:border-r">
             <H2>Join the waitlist.</H2>
             <p className="mt-5 max-w-[48ch] text-pretty text-xl leading-relaxed">
-              Kowe isn&apos;t open to schools yet. Join the waitlist and we&apos;ll tell you as soon as it is.
+              Kowe isn&apos;t open to schools yet. Waitlist schools are the first we open to, and we&apos;ll help
+              you set up your classes, students and fees.
             </p>
             <p className="mt-4 max-w-[52ch] leading-relaxed text-ink/85">
               Tell us about your school: its name, where it is, and roughly how many pupils you have. We&apos;ll get in
