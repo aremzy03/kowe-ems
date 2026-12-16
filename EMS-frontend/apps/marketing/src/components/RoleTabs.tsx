@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 /** How long each role stays up before the tour moves on. */
-const DWELL = 7000;
+const DWELL = 10000;
 
 type Screen = {
   src: string;
@@ -269,7 +269,13 @@ const phoneCrop = (src: string) => src.replace(/\.jpg$/, "-phone.webp");
 
 function Screenshot({ screen }: { screen: Screen }) {
   return (
-    <figure className={`self-start ${screen.phone ? "mx-auto w-full max-w-[280px]" : ""}`}>
+    <figure
+      className={`self-start ${
+        // On desktop the parent's phone is sized to the same height as the
+        // other screens, so the panel doesn't grow when the tour reaches it.
+        screen.phone ? "mx-auto w-full max-w-[280px] lg:max-w-[256px]" : ""
+      }`}
+    >
       <div
         className={`overflow-hidden border-2 border-ink bg-paper shadow-nb-lg ${
           screen.phone ? "rounded-[22px] border-[3px] p-1.5" : "rounded-nb-lg"
