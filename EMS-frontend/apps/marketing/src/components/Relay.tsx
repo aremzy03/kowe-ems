@@ -227,7 +227,7 @@ export function Relay() {
           <Reveal show={saved}>
             <p className="mt-3 rounded-nb-sm border border-ink bg-paper-field px-3 py-2 text-sm">
               <span className="font-semibold">Tobi:</span> CA 30/40 + exam 52/60 ={" "}
-              <span className="font-mono font-bold text-success-ink">82 · A1</span>
+              <span className="whitespace-nowrap font-mono font-bold text-success-ink">82 · A1</span>
             </p>
           </Reveal>
         </Desk>
@@ -245,13 +245,13 @@ export function Relay() {
             {published ? (
               <p className="relay-pop inline-flex items-center gap-2 rounded-nb-sm border-2 border-ink bg-wash-success px-3 py-2 shadow-nb-sm">
                 <Tick />
-                <span className="stamp">Published · parents told</span>
+                <span className="stamp whitespace-nowrap">Published · parents told</span>
               </p>
             ) : (
               <span
                 aria-hidden="true"
                 className={`inline-flex rounded-nb border-2 border-ink px-4 py-2.5 font-heading text-[15px] font-bold transition-all duration-150 ${
-                  saved ? "bg-accent-1 text-white" : "bg-kraft text-ink/60"
+                  saved ? "bg-accent-1 text-white" : "bg-kraft text-ink/75"
                 } ${pressing ? "translate-x-[2px] translate-y-[2px] shadow-none" : "shadow-nb"}`}
               >
                 Publish results

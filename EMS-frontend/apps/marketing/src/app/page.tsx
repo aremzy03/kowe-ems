@@ -149,7 +149,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className={`scroll-mt-20 ${className}`}>
+    <section id={id} className={className}>
       <div className="mx-auto max-w-[88rem] px-5 sm:px-8">{children}</div>
     </section>
   );
@@ -337,7 +337,7 @@ const LEDGER = [
 
 function Fees() {
   return (
-    <section id="fees" className="scroll-mt-20 border-y border-ink bg-accent-1 text-white">
+    <section id="fees" className="border-y border-ink bg-accent-1 text-white">
       <div className="mx-auto grid max-w-[88rem] gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[1fr_minmax(0,600px)] lg:gap-16 lg:py-28">
         <div>
           <H2>Every naira lands on one ledger.</H2>
@@ -508,7 +508,7 @@ function Waitlist() {
   return (
     <Section id="waitlist" className="py-20 lg:py-28">
       <div data-reveal="sheet" className="overflow-hidden rounded-nb-lg border-[3px] border-ink bg-paper-card shadow-nb-xl">
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
           <div className="border-b border-ink p-6 sm:p-10 lg:border-b-0 lg:border-r">
             <H2>Join the waitlist.</H2>
             <p className="mt-5 max-w-[48ch] text-pretty text-xl leading-relaxed">
