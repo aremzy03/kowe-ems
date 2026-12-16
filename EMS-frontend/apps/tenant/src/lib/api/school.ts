@@ -8,6 +8,10 @@ export type SchoolProfile = {
   motto: string;
   principal_name: string;
   principal_title: string;
+  /** Nigerian state ("" = not set) and whether kowe.app's name search lists the
+   *  school. Both live on the school's Kowe record, not the profile. */
+  state: string;
+  listed_by_name: boolean;
   has_logo: boolean;
   logo_updated_at: string | null;
   has_signature: boolean;
@@ -17,7 +21,7 @@ export type SchoolProfile = {
 
 export type SchoolProfileText = Pick<
   SchoolProfile,
-  "address" | "phone" | "email" | "motto" | "principal_name" | "principal_title"
+  "address" | "phone" | "email" | "motto" | "principal_name" | "principal_title" | "state"
 >;
 
 export type SchoolImageKind = "logo" | "signature";
@@ -36,7 +40,7 @@ export function lookupSchoolName(slug: string) {
 
 export const schoolApi = {
   get: () => apiFetch<SchoolProfile>(BASE, { auth: true }),
-  update: (body: Partial<SchoolProfileText>) =>
+  update: (body: Partial<SchoolProfileText & Pick<SchoolProfile, "listed_by_name">>) =>
     apiFetch<SchoolProfile>(BASE, { method: "PATCH", body, auth: true }),
   /** PNG or JPEG, at most 1 MB. The API resizes it. */
   uploadImage: (kind: SchoolImageKind, file: File) => {

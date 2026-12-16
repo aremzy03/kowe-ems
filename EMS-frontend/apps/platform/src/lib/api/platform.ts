@@ -11,6 +11,8 @@ export type PlatformTenant = {
   /** How the school was made: by the platform team, or by its owner at kowe.app/start. */
   created_via: TenantCreatedVia;
   created_at: string;
+  /** Nigerian state, shown in kowe.app's name search; "" when not set. */
+  state: string;
 };
 
 export type TenantCreatedVia = "platform" | "self_serve";
@@ -53,7 +55,7 @@ export type PlatformTenantDetail = PlatformTenant & {
 /** Re-verification the API requires before an address change or delete. */
 export type StepUp = { confirm_slug: string; password: string; totp_code?: string };
 
-export type CreateTenantInput = { school_name: string; slug: string; admin_email: string };
+export type CreateTenantInput = { school_name: string; slug: string; admin_email: string; state?: string };
 
 export type PlatformWebhookLog = {
   id: string;
@@ -99,7 +101,7 @@ export async function createTenant(input: CreateTenantInput) {
 
 export async function updateTenant(
   id: string,
-  changes: { school_name?: string; is_active?: boolean },
+  changes: { school_name?: string; state?: string; is_active?: boolean },
 ) {
   return apiFetch<PlatformTenantDetail>(`/api/platform/tenants/${encodeURIComponent(id)}/`, {
     method: "PATCH",

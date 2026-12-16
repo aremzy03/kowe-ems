@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Button, Input, Label } from "@/components/ui";
+import { Button, Input, Label, Select } from "@/components/ui";
 import { Modal } from "@/components/ui/client";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
 import { createTenant, type CreateTenantInput, type PlatformTenant } from "@/lib/api/platform";
+import { NG_STATES } from "@/lib/ng-states";
 
 /** Lowercase, hyphenated web address suggested from the school name. */
 function suggestSlug(name: string): string {
@@ -29,7 +30,7 @@ type Props = {
   onCreated: (tenant: PlatformTenant & { invite_sent: boolean }) => void;
 };
 
-const EMPTY: CreateTenantInput = { school_name: "", slug: "", admin_email: "" };
+const EMPTY: CreateTenantInput = { school_name: "", slug: "", admin_email: "", state: "" };
 
 export function CreateTenantModal({ open, rootDomain, onClose, onCreated }: Props) {
   const [values, setValues] = useState<CreateTenantInput>(EMPTY);
@@ -79,6 +80,7 @@ export function CreateTenantModal({ open, rootDomain, onClose, onCreated }: Prop
       school_name: values.school_name.trim(),
       slug: values.slug.trim().toLowerCase(),
       admin_email: values.admin_email.trim(),
+      state: values.state ?? "",
     });
   }
 
@@ -141,6 +143,29 @@ export function CreateTenantModal({ open, rootDomain, onClose, onCreated }: Prop
           ) : (
             <p className="text-xs text-ink/65">
               Lowercase letters, digits and hyphens. This can&apos;t be changed later.
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="ct-state">State (optional)</Label>
+          <Select
+            id="ct-state"
+            value={values.state ?? ""}
+            onChange={(e) => setValues((v) => ({ ...v, state: e.target.value }))}
+          >
+            <option value="">Not set</option>
+            {NG_STATES.map((s) => (
+              <option key={s} value={s}>
+                {s === "FCT" ? "FCT (Abuja)" : s}
+              </option>
+            ))}
+          </Select>
+          {errors.state ? (
+            <p className="text-danger-ink">{errors.state}</p>
+          ) : (
+            <p className="text-xs text-ink/65">
+              Shown next to the name when parents search for the school on kowe.app.
             </p>
           )}
         </div>
