@@ -126,4 +126,4 @@ export function FormAlert({ children }: { children?: ReactNode }) {
 }
 
 export const linkClass =
-  "font-medium underline decoration-accent-1 decoration-2 underline-offset-[3px] hover:decoration-ink disabled:cursor-not-allowed disabled:no-underline disabled:text-ink/55";
+  "font-medium underline decoration-accent-1 decoration-2 underline-offset-[3px] hover:decoration-ink disabled:cursor-not-allowed disabled:no-underline disabled:text-ink/75";

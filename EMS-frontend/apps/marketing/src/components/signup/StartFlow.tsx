@@ -380,7 +380,7 @@ function AboutYou({
   return (
     <form onSubmit={submit} noValidate>
       <ScreenHeading heading={heading}>About you</ScreenHeading>
-      <p className="mb-6 mt-2 text-ink/80">
+      <p className="mb-6 mt-2 text-pretty text-ink/80">
         You&apos;ll be the school&apos;s first admin. We&apos;ll email you a code to confirm it&apos;s you.
       </p>
       <FormAlert>{alert}</FormAlert>
@@ -511,7 +511,7 @@ function CheckEmail({
   return (
     <form onSubmit={submit} noValidate>
       <ScreenHeading heading={heading}>Check your email</ScreenHeading>
-      <p className="mb-6 mt-2 text-ink/80">
+      <p className="mb-6 mt-2 text-pretty text-ink/80">
         We sent a 6-digit code to <strong className="font-semibold text-ink [overflow-wrap:anywhere]">{data.email}</strong>. It
         works for 15 minutes.
       </p>
@@ -658,12 +658,15 @@ function SchoolName({
   }
 
   const addressId = "address";
-  const addressDescribedBy = [`${addressId}-status`, errors.slug ? `${addressId}-error` : ""].filter(Boolean).join(" ");
+  const repeatsStatus = address.kind === "taken" && errors.slug === address.reason;
+  const addressDescribedBy = [`${addressId}-status`, errors.slug && !repeatsStatus ? `${addressId}-error` : ""]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <form ref={form} onSubmit={submit} noValidate>
       <ScreenHeading heading={heading}>Your school</ScreenHeading>
-      <p className="mb-6 mt-2 text-ink/80">
+      <p className="mb-6 mt-2 text-pretty text-ink/80">
         Email confirmed{data.firstName ? `, ${data.firstName}` : ""}. First, the school&apos;s name and its web address.
       </p>
       <div className="space-y-5">
@@ -742,8 +745,10 @@ function SchoolName({
               clearError("slug");
             }}
           />
-          <FieldError id={`${addressId}-error`}>{errors.slug}</FieldError>
-          {address.kind === "free" ? <AddressPreview slug={data.slug} /> : null}
+          {/* A taken address already says why in the status line; don't repeat it. */}
+          <FieldError id={`${addressId}-error`}>
+            {address.kind === "taken" && errors.slug === address.reason ? null : errors.slug}
+          </FieldError>
         </div>
 
         <PrimaryButton busy={false} busyLabel="">
@@ -844,7 +849,7 @@ function SchoolSetup({
     return (
       <div>
         <ScreenHeading heading={heading}>This sign-up has expired</ScreenHeading>
-        <p className="mb-6 mt-2 text-ink/80">
+        <p className="mb-6 mt-2 text-pretty text-ink/80">
           For your security, a confirmed email only holds for an hour. Start again and we&apos;ll send a new code. Your answers are kept.
         </p>
         <button
@@ -861,7 +866,7 @@ function SchoolSetup({
   return (
     <form onSubmit={submit} noValidate>
       <ScreenHeading heading={heading}>Set up {data.schoolName.trim() || "your school"}</ScreenHeading>
-      <p className="mb-6 mt-2 text-ink/80">
+      <p className="mb-6 mt-2 text-pretty text-ink/80">
         Last step. We&apos;ll build <span className="font-mono [overflow-wrap:anywhere]">{data.slug}.{SCHOOL_DOMAIN}</span> when you
         press Create.{" "}
         <button type="button" onClick={onBack} className={linkClass}>
@@ -879,7 +884,7 @@ function SchoolSetup({
                 <label
                   key={section}
                   className={`flex cursor-pointer items-center gap-2 rounded-nb border-2 border-ink py-2.5 pl-3 pr-4 font-heading font-bold transition-[background-color,box-shadow] has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-1 ${
-                    on ? "bg-accent-2 shadow-nb-sm" : "bg-paper-field hover:bg-paper-tint"
+                    on ? "bg-accent-1 text-white shadow-nb-sm" : "bg-paper-field hover:bg-paper-tint"
                   }`}
                 >
                   <input
@@ -892,11 +897,11 @@ function SchoolSetup({
                   />
                   <span
                     aria-hidden="true"
-                    className={`grid h-5 w-5 shrink-0 place-items-center rounded-nb-sm border-2 border-ink ${on ? "bg-ink" : "bg-paper-field"}`}
+                    className="grid h-5 w-5 shrink-0 place-items-center rounded-nb-sm border-2 border-ink bg-paper-field"
                   >
                     {on && (
                       <svg width="12" height="12" viewBox="0 0 12 12">
-                        <path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="var(--color-paper)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        <path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="var(--color-ink)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
                     )}
                   </span>
@@ -973,18 +978,6 @@ function SchoolSetup({
   );
 }
 
-/** The address at full size, as staff and parents will type it. */
-function AddressPreview({ slug }: { slug: string }) {
-  return (
-    <div className="mt-3 rounded-nb border-2 border-ink bg-kraft px-4 py-3">
-      <p className="text-sm font-medium text-ink/80">Staff and parents will sign in at</p>
-      <p className="mt-1 font-mono text-lg font-bold leading-snug [overflow-wrap:anywhere] sm:text-2xl">
-        {slug}
-        <span className="font-medium text-ink/75">.{SCHOOL_DOMAIN}</span>
-      </p>
-    </div>
-  );
-}
 /**
  * A policy the owner agrees to. It opens in a new tab so the half-filled form
  * stays put. Without a URL (local, preview) the words stay plain text rather
@@ -1016,12 +1009,18 @@ function AddressStatus({
     body = <span className="text-ink/70">Checking {slug}.{SCHOOL_DOMAIN}…</span>;
   } else if (state.kind === "free") {
     body = (
-      <span className="flex items-start gap-1.5 font-medium text-success-ink">
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="mt-0.5 shrink-0">
-          <path d="M3 8.4 6.4 11.5 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-        <span>Free. Pick carefully: changing it later means asking Kowe.</span>
-      </span>
+      <>
+        <span className="flex items-start gap-1.5 font-medium text-success-ink">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="mt-0.5 shrink-0">
+            <path d="M3 8.4 6.4 11.5 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span>It&apos;s free.</span>
+        </span>
+        {/* The caution is not good news, so it isn't green. */}
+        <span className="mt-1 block text-pretty text-ink/80">
+          Staff and parents will sign in here. Pick carefully: changing it later means asking Kowe.
+        </span>
+      </>
     );
   } else if (state.kind === "taken") {
     body = (
