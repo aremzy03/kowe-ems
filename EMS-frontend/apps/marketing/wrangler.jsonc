@@ -1,7 +1,11 @@
-// Cloudflare Workers deploy for the static marketing site (kowe.app).
+// Cloudflare Workers deploy for the static marketing site.
 // Deployed by Cloudflare Workers Builds (Git integration, root
-// EMS-frontend/apps/marketing). Manual deploy: `npm run build:marketing` from
-// EMS-frontend, then `cd apps/marketing && npx wrangler deploy`. Having this
+// EMS-frontend/apps/marketing), one Worker per site:
+//   kowe-marketing          kowe.app          branch main     `npx wrangler deploy`
+//   kowe-marketing-staging  kowe-staging.app  branch staging  `npx wrangler deploy --env staging`
+// Each Worker has its own build variables (EMS-api/DEPLOYMENT.md, "Marketing
+// site"). Manual deploy: `npm run build:marketing` from EMS-frontend, then
+// `cd apps/marketing && npx wrangler deploy [--env staging]`. Having this
 // file stops wrangler from trying to auto-detect an app at the workspace root.
 {
   "name": "kowe-marketing",
@@ -20,6 +24,21 @@
       "enabled": true,
       "invocation_logs": true,
       "persist": true
+    }
+  },
+  "env": {
+    // kowe-staging.app: deploys as the Worker "kowe-marketing-staging".
+    // main, assets and compatibility_date are inherited; observability is
+    // repeated so staging keeps its logs too. The custom domain is attached
+    // in the dashboard, as for production.
+    "staging": {
+      "observability": {
+        "logs": {
+          "enabled": true,
+          "invocation_logs": true,
+          "persist": true
+        }
+      }
     }
   }
 }

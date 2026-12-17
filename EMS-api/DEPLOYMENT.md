@@ -12,8 +12,9 @@ feature branch ──PR──▶ staging ──merge──▶ deploy.yml → kow
 staging        ──PR──▶ main    ──merge──▶ deploy.yml → kowe.app
 ```
 
-The marketing site (`kowe.app` apex) is deployed separately by Cloudflare
-Workers Builds; see [Marketing site](#marketing-site-cloudflare-workers-builds).
+The marketing sites (the `kowe.app` and `kowe-staging.app` apexes) are deployed
+separately by Cloudflare Workers Builds, one Worker each, from `main` and
+`staging`; see [Marketing site](#marketing-site-cloudflare-workers-builds).
 
 - **`ci.yml`** runs on every pull request to `staging` or `main`. Make both jobs
   (`API tests`, `Frontend lint and build`) required status checks on both branches.
@@ -71,7 +72,7 @@ required reviewers to `production` as a second gate. Every name below is set in
 | `DOKPLOY_APP_PDF_WORKER` | deploy | " | " |
 | `DOKPLOY_APP_TENANT` | deploy | " | " |
 | `DOKPLOY_APP_PLATFORM` | deploy | " | " |
-| `NEXT_PUBLIC_MARKETING_URL` | tenant build (optional): the login page's "Not your school? Find yours" link → `{url}/login` | leave unset (no staging marketing site) | `https://kowe.app` |
+| `NEXT_PUBLIC_MARKETING_URL` | tenant build (optional): the login page's "Not your school? Find yours" link → `{url}/login` | `https://kowe-staging.app` | `https://kowe.app` |
 | `NEXT_PUBLIC_POSTHOG_KEY` | tenant and platform builds (optional; empty = PostHog off) | the project token `phc_...` | same token |
 | `POSTHOG_PROJECT_ID` | tenant and platform builds: source-map upload (optional) | `388270` | `388270` |
 
@@ -121,52 +122,91 @@ the callback only decides where the parent lands.
 
 ## Marketing site (Cloudflare Workers Builds)
 
-The marketing site (`EMS-frontend/apps/marketing`, Worker `kowe-marketing`) is
-**not** deployed by `deploy.yml`. Cloudflare's Git integration (Workers Builds)
-builds and deploys it on every push. Settings live in the Cloudflare dashboard:
-Workers & Pages → `kowe-marketing` → Settings → Build.
+The marketing site (`EMS-frontend/apps/marketing`) is **not** deployed by
+`deploy.yml`. Cloudflare's Git integration (Workers Builds) builds and deploys
+it, as two Workers from the same code and `wrangler.jsonc`:
 
-| Setting | Value |
-|---|---|
-| Git repository | `aremzy03/kowe-ems` |
-| Root directory | `EMS-frontend/apps/marketing` |
-| Build command | `npm run build` |
-| Production branch | `main` |
-| Deploy command | `npx wrangler deploy` |
-| Non-production branch deploy command | `npx wrangler versions upload` (preview link, `kowe.app` untouched) |
-| Build watch paths (optional) | include `EMS-frontend/apps/marketing/*`, so API-only pushes don't rebuild it |
+| Worker | Site | Branch | Deploy command |
+|---|---|---|---|
+| `kowe-marketing` | `kowe.app`, `www.kowe.app` | `main` | `npx wrangler deploy` |
+| `kowe-marketing-staging` | `kowe-staging.app` | `staging` | `npx wrangler deploy --env staging` |
 
-**Build variables** (Settings → Build → Variables and secrets). Workers Builds
-does not read GitHub Environments, so these are set here, not in GitHub:
+`kowe-marketing-staging` is the `staging` environment in `wrangler.jsonc`
+(Wrangler appends `-staging` to the name, and Workers Builds accepts that
+suffix). Each Worker has its own build settings and variables, so staging
+never builds with production values. Settings live in the Cloudflare
+dashboard: Workers & Pages → the Worker → Settings → Build.
 
-| Variable | Value |
-|---|---|
-| `NEXT_PUBLIC_SCHOOL_DOMAIN` | `kowe.app` |
-| `NEXT_PUBLIC_TALLY_FORM_URL` | Tally embed URL, `https://tally.so/embed/…`. **Required on `main` while sign-up is closed:** the production build fails without it, so kowe.app never ships a waitlist with nowhere to sign up. Preview builds show a placeholder, or WhatsApp in its place when the number is set |
-| `NEXT_PUBLIC_SIGNUP_OPEN` | `true` opens self-serve sign-up: every waitlist button becomes **Get started** → `/start`. Unset keeps the waitlist site, and `/start` only says sign-up isn't open yet. See [Self-serve school sign-up](#self-serve-school-sign-up) before turning it on |
-| `NEXT_PUBLIC_API_URL` | `https://api.kowe.app`; `/start` calls the signup API here. **Required (https) on `main` when sign-up is open** |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Turnstile site key for `/start`. **Required on `main` when sign-up is open**; unset skips the check |
-| `NEXT_PUBLIC_TERMS_URL`, `NEXT_PUBLIC_PRIVACY_URL` | The Terms and Privacy Policy that `/start`'s required "I agree" box links to (opened in a new tab): a path on kowe.app such as `/terms`, or an `https://` link. **Required on `main` when sign-up is open**; unset shows the words without links |
-| `NEXT_PUBLIC_WHATSAPP_NUMBER` | `234…` (no `+`). Adds a prefilled WhatsApp link to the hero and the closing section ("join the waitlist", or "a question before I sign up" when sign-up is open) |
-| `NEXT_PUBLIC_CONTACT_EMAIL` | contact address. `/start` shows it (with the WhatsApp link) when a build is slow, fails or times out. **On `main` with sign-up open, set this or `NEXT_PUBLIC_WHATSAPP_NUMBER`**, or the build stops |
-| `NEXT_PUBLIC_SCHOOLS_LIVE` | `true` once schools can log in: shows the nav "Log in" link, the footer's "Find your school" block and the `/login` page. `NEXT_PUBLIC_SIGNUP_OPEN=true` turns all three on as well, so set this only to open logins while sign-up stays closed. With both unset, `/login` only says logins open at launch |
-| `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project token `phc_...` (web analytics; empty = off) |
+| Setting | `kowe-marketing` | `kowe-marketing-staging` |
+|---|---|---|
+| Git repository | `aremzy03/kowe-ems` | `aremzy03/kowe-ems` |
+| Root directory | `EMS-frontend/apps/marketing` | `EMS-frontend/apps/marketing` |
+| Build command | `npm run build` | `npm run build` |
+| Production branch | `main` | `staging` |
+| Deploy command | `npx wrangler deploy` | `npx wrangler deploy --env staging` |
+| Non-production branch deploy command | `npx wrangler versions upload` (preview link, `kowe.app` untouched) | off, or `npx wrangler versions upload --env staging` |
+| Build watch paths (optional) | `EMS-frontend/apps/marketing/*`, so API-only pushes don't rebuild it | same |
 
-They apply to every branch, so preview builds of other branches also point at
-`kowe.app`. That is fine: there is no staging marketing site. Preview builds
-also send PostHog events tagged `environment=production`; filter preview
-traffic out by host (`*.workers.dev`) in Web analytics if it ever matters.
+**Creating the staging Worker (once).** Build the site, then create the
+Worker with a first manual deploy, and connect it to the repository with the
+settings above:
+
+```bash
+cd EMS-frontend && npm run build:marketing && cd apps/marketing && npx wrangler deploy --env staging
+```
+
+(Or create an empty Worker named `kowe-marketing-staging` in the dashboard.)
+Then add the custom domain `kowe-staging.app` under Settings → Domains &
+Routes. The apex is free on staging: schools use `{slug}.kowe-staging.app`,
+and the API and platform app have their own subdomains.
+
+**Build variables** (Settings → Build → Variables and secrets, on each
+Worker). Workers Builds does not read GitHub Environments, so these are set
+here, not in GitHub:
+
+| Variable | `kowe-marketing` (production) | `kowe-marketing-staging` |
+|---|---|---|
+| `NEXT_PUBLIC_SCHOOL_DOMAIN` | `kowe.app` | `kowe-staging.app` |
+| `NEXT_PUBLIC_API_URL` | `https://api.kowe.app`; `/start` and `/login` call the API here. **Required (https) on `main` when sign-up is open** | `https://api.kowe-staging.app` |
+| `NEXT_PUBLIC_KOWE_ENVIRONMENT` | `production` (the default when unset) | `staging`, so analytics are tagged as staging |
+| `NEXT_PUBLIC_SIGNUP_OPEN` | `true` opens self-serve sign-up: every waitlist button becomes **Get started** → `/start`. Unset keeps the waitlist site, and `/start` only says sign-up isn't open yet. See [Self-serve school sign-up](#self-serve-school-sign-up) before turning it on | `true`, to test `/start` and `/login` |
+| `NEXT_PUBLIC_TALLY_FORM_URL` | Tally embed URL, `https://tally.so/embed/…`. **Required on `main` while sign-up is closed:** the production build fails without it, so kowe.app never ships a waitlist with nowhere to sign up | optional; a placeholder shows without it |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Turnstile site key for `/start`. **Required on `main` when sign-up is open**; unset skips the check | the same key once `kowe-staging.app` is one of the widget's hostnames, or unset to skip the check |
+| `NEXT_PUBLIC_TERMS_URL`, `NEXT_PUBLIC_PRIVACY_URL` | The Terms and Privacy Policy that `/start`'s required "I agree" box links to (opened in a new tab): a path such as `/terms`, or an `https://` link. **Required on `main` when sign-up is open**; unset shows the words without links | optional |
+| `NEXT_PUBLIC_WHATSAPP_NUMBER` | `234…` (no `+`). Adds a prefilled WhatsApp link to the hero and the closing section ("join the waitlist", or "a question before I sign up" when sign-up is open) | as production |
+| `NEXT_PUBLIC_CONTACT_EMAIL` | contact address. `/start` shows it (with the WhatsApp link) when a build is slow, fails or times out. **On `main` with sign-up open, set this or `NEXT_PUBLIC_WHATSAPP_NUMBER`**, or the build stops | as production |
+| `NEXT_PUBLIC_SCHOOLS_LIVE` | `true` once schools can log in: shows the nav "Log in" link, the footer's "Find your school" block and the `/login` page. `NEXT_PUBLIC_SIGNUP_OPEN=true` turns all three on as well, so set this only to open logins while sign-up stays closed. With both unset, `/login` only says logins open at launch | not needed when sign-up is open |
+| `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project token `phc_...` (web analytics; empty = off) | leave empty, so test traffic stays out of web analytics |
+
+The checks that stop a production build (missing API URL, Turnstile key,
+Terms/Privacy links or contact) run only when `WORKERS_CI_BRANCH` is `main`
+(`next.config.ts`), so the staging Worker builds without them.
+`kowe-marketing`'s variables also apply to its preview builds of other
+branches, which therefore point at `kowe.app`; use `kowe-staging.app`, not
+those previews, to test against staging. Preview builds send PostHog events
+tagged `environment=production`; filter them out by host (`*.workers.dev`) if
+it ever matters.
+
+**The staging API and tenant app** must know about the staging site:
+
+- Dokploy, staging `api`: add `https://kowe-staging.app` to
+  `CORS_ALLOWED_ORIGINS`, or `/start` and `/login`'s school search fail with a
+  CORS error. Set `TURNSTILE_SECRET_KEY` if the staging build has a site key.
+- GitHub environment `staging`: `NEXT_PUBLIC_MARKETING_URL` =
+  `https://kowe-staging.app` (the tenant login page's "Find yours" link), then
+  redeploy the tenant app.
 
 The site also has a small Worker (`apps/marketing/src/worker.ts`, `main` in
 `wrangler.jsonc`) that runs only for `/ingest/*` and proxies it to PostHog EU,
 so ad blockers don't drop analytics. Every other path is served straight from
-the static files, with no Worker invocation.
+the static files, with no Worker invocation. Both Workers run it.
 
-Custom domains `kowe.app` and `www.kowe.app` are attached under Settings →
-Domains & Routes (redirect `www` to the apex with a Cloudflare redirect rule).
-Rollback: Deployments tab → pick an earlier version → **Rollback**.
+Custom domains `kowe.app` and `www.kowe.app` are attached to `kowe-marketing`
+under Settings → Domains & Routes (redirect `www` to the apex with a
+Cloudflare redirect rule), and `kowe-staging.app` to `kowe-marketing-staging`.
+Rollback: the Worker's Deployments tab → pick an earlier version → **Rollback**.
 
-Do not run `wrangler deploy` for this Worker from GitHub Actions as well; two
+Do not run `wrangler deploy` for these Workers from GitHub Actions as well; two
 pipelines deploying the same Worker race each other.
 
 ## Self-serve school sign-up
@@ -176,8 +216,8 @@ It ships dark: nothing changes until the marketing build has
 `NEXT_PUBLIC_SIGNUP_OPEN=true`.
 
 **Turnstile (bot check on the first screen).** Cloudflare dashboard →
-Turnstile → Add widget: name `kowe-signup`, hostnames `kowe.app` and
-`localhost`, mode Managed. Put the **site key** in the marketing build variable
+Turnstile → Add widget: name `kowe-signup`, hostnames `kowe.app`,
+`kowe-staging.app` and `localhost`, mode Managed. Put the **site key** in the marketing build variable
 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and the **secret key** in Dokploy as
 `TURNSTILE_SECRET_KEY` on `api`. An empty secret skips the check, so never
 leave it empty in production.
@@ -186,7 +226,7 @@ leave it empty in production.
 
 | Variable | Value |
 |---|---|
-| `CORS_ALLOWED_ORIGINS` | add `https://kowe.app` (the school regex doesn't match the apex). Signup calls send no credentials |
+| `CORS_ALLOWED_ORIGINS` | add `https://kowe.app` on production and `https://kowe-staging.app` on staging (the school regex doesn't match the apex). Signup calls send no credentials |
 | `TURNSTILE_SECRET_KEY` | Turnstile secret key |
 | `PLATFORM_SIGNUP_NOTIFY_EMAIL` | comma-separated addresses told about each new self-serve school |
 | `SIGNUP_MAX_SCHOOLS_PER_OWNER` | default `3` |
