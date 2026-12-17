@@ -164,26 +164,35 @@ export function StartFlow() {
   }, []);
 
   const owner = [data.firstName, data.lastName].filter(Boolean).join(" ");
+  // Past screen 1, phones get a smaller title and no lede, so each screen's
+  // own heading and button sit near the top instead of 370px down.
+  const compact = hydrated && data.step > 1;
 
   return (
     <div className="grid gap-10 lg:grid-cols-[minmax(0,32rem)_minmax(0,26rem)] lg:justify-between lg:gap-16">
       <div>
-        <h1 className="text-balance font-heading text-[2.4rem] font-bold leading-[1] tracking-[-0.03em] sm:text-[3.25rem]">
+        <h1
+          className={`text-balance font-heading font-bold leading-[1] tracking-[-0.03em] sm:text-[3.25rem] ${
+            compact ? "text-[1.75rem]" : "text-[2.4rem]"
+          }`}
+        >
           Create your school on Kowe
         </h1>
-        <p className="mt-4 max-w-[34rem] text-pretty text-lg leading-relaxed">
+        <p className={`mt-4 max-w-[34rem] text-pretty text-lg leading-relaxed ${compact ? "max-sm:hidden" : ""}`}>
           Takes about three minutes. You&apos;ll set up classes, staff and fees after.
         </p>
 
-        <Stepper current={data.step === 5 && stage === "ready" ? 6 : data.step} />
+        <Stepper current={data.step === 5 && stage === "ready" ? 6 : data.step} compact={compact} />
 
         {hydrated && data.step >= 3 ? (
-          <div className="mt-5 lg:hidden">
+          <div className="mt-3 sm:mt-5 lg:hidden">
             <SlipStrip schoolName={data.schoolName} slug={data.slug} stage={data.step === 5 ? stage : "draft"} />
           </div>
         ) : null}
 
-        <div className="mt-6 rounded-nb-lg border-[3px] border-ink bg-paper-card p-5 shadow-nb-lg sm:p-7">
+        <div
+          className={`rounded-nb-lg border-[3px] border-ink bg-paper-card p-5 shadow-nb-lg sm:mt-6 sm:p-7 ${compact ? "mt-4" : "mt-6"}`}
+        >
           <noscript>
             <p className="font-medium">Creating a school needs JavaScript. Turn it on and reload this page.</p>
           </noscript>
@@ -263,9 +272,9 @@ export function StartFlow() {
 }
 
 /** `current` past the last screen (6) marks every step done: the school is ready. */
-function Stepper({ current }: { current: number }) {
+function Stepper({ current, compact }: { current: number; compact: boolean }) {
   return (
-    <ol className="mt-8 grid grid-cols-4 gap-1.5" aria-label="Sign-up steps">
+    <ol className={`grid grid-cols-4 gap-1.5 sm:mt-8 ${compact ? "mt-4" : "mt-8"}`} aria-label="Sign-up steps">
       {STEPS.map(({ label, screens }) => {
         const state = (screens as number[]).includes(current) ? "current" : Math.max(...screens) < current ? "done" : "todo";
         return (

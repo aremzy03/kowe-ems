@@ -94,6 +94,7 @@ The provisioning task then creates the owner's `SchoolMembership` with role `adm
 - Screen 3 address helper: a green "It's free." then, in ink (a caution isn't good news): "Staff and parents will sign in here. Pick carefully: changing it later means asking Kowe." No separate preview card: the field and the Slip already show the address (corrected 2026-12-17 after the second /start critique).
 - A taken address says why once, in the status line; Continue focuses the field without repeating it as an error.
 - Screen 4 section chips turn indigo when chosen, not coral (coral means fee due in DESIGN.md). The resend countdown is ink at 75%, not 55%.
+- Phones (under 640 px), screens 2 to 5: the page title shrinks to 1.75rem, the lede hides and the stepper and card sit closer, so each screen's heading starts about 250 px down instead of 370 px, and "Wrong email? Change it" fits on a 667 px screen. Screen 1 keeps the full title and lede.
 - Screen 5 lines, rotating while waiting (they settle on the last; the 30 s clock shows it is still working): "Creating {school}…", "Setting up classes…", "Getting your admin account ready…".
 - Welcome page (tenant app): "Welcome to {school}. First, protect your admin account with an authenticator app."
 
