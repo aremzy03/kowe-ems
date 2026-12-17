@@ -1,6 +1,6 @@
 # Builds the images, pushes them to GHCR and deploys them with Dokploy.
 # The marketing site is not deployed here: Cloudflare Workers Builds (Git
-# integration on the kowe-marketing Worker) builds and deploys it.
+# integration on the kowe-ems Worker) builds and deploys it.
 #   push to staging -> GitHub Environment "staging"    (kowe-staging.app)
 #   push to main    -> GitHub Environment "production" (kowe.app)
 # Every variable and secret it reads is listed in EMS-api/DEPLOYMENT.md.
