@@ -15,7 +15,7 @@ const repoRoot = path.join(__dirname, "../..");
  */
 const PRODUCTION_BRANCH = "main";
 if (process.env.WORKERS_CI_BRANCH === PRODUCTION_BRANCH) {
-  const where = "Set it in Cloudflare: Workers & Pages > kowe-marketing > Settings > Build > Variables and secrets.";
+  const where = "Set it in Cloudflare: Workers & Pages > kowe-ems > Settings > Build > Variables and secrets.";
   if (process.env.NEXT_PUBLIC_SIGNUP_OPEN?.trim() === "true") {
     const api = process.env.NEXT_PUBLIC_API_URL?.trim() ?? "";
     if (!/^https:\/\//.test(api)) {

@@ -544,7 +544,7 @@ Web analytics on apps/marketing (D7, D12).
    marketing job to deploy.yml.
 ```
 
-**Verify:** `npm run build:marketing` then `npx wrangler dev` from `apps/marketing`: pages load, `/ingest/...` calls return 200, and a pageview appears in PostHog **Web analytics**. With an ad blocker on, events still arrive. After merge, the Workers Builds log for `kowe-marketing` shows the new build and the live site sends events.
+**Verify:** `npm run build:marketing` then `npx wrangler dev` from `apps/marketing`: pages load, `/ingest/...` calls return 200, and a pageview appears in PostHog **Web analytics**. With an ad blocker on, events still arrive. After merge, the Workers Builds log for `kowe-ems` shows the new build and the live site sends events.
 
 **Built as:**
 
@@ -648,7 +648,7 @@ wording is a starting point for the privacy policy.
 
 - Environment **variables** (production and staging): `NEXT_PUBLIC_POSTHOG_KEY` (the project token), `POSTHOG_PROJECT_ID` = `388270`.
 - Environment **secret**: `POSTHOG_PERSONAL_API_KEY`, scoped to `error_tracking:write` only (skip if Prompt 6 used OIDC).
-- **Cloudflare** (Workers & Pages → `kowe-marketing` → Settings → Build → Variables and secrets): `NEXT_PUBLIC_POSTHOG_KEY` = the project token. Workers Builds doesn't read GitHub Environments.
+- **Cloudflare** (Workers & Pages → `kowe-ems` → Settings → Build → Variables and secrets): `NEXT_PUBLIC_POSTHOG_KEY` = the project token. Workers Builds doesn't read GitHub Environments.
 
 ## P3 — Dokploy
 

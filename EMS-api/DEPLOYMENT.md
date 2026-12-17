@@ -128,7 +128,7 @@ it, as two Workers from the same code and `wrangler.jsonc`:
 
 | Worker | Site | Branch | Deploy command |
 |---|---|---|---|
-| `kowe-marketing` | `kowe.app`, `www.kowe.app` | `main` | `npx wrangler deploy` |
+| `kowe-ems` | `kowe.app`, `www.kowe.app` | `main` | `npx wrangler deploy` |
 | `kowe-ems-staging` | `kowe-staging.app` | `staging` | `npx wrangler deploy --env staging` |
 
 `kowe-ems-staging` is the `staging` environment in `wrangler.jsonc`, which
@@ -137,7 +137,7 @@ the config always agree. Each Worker has its own build settings and variables, s
 never builds with production values. Settings live in the Cloudflare
 dashboard: Workers & Pages → the Worker → Settings → Build.
 
-| Setting | `kowe-marketing` | `kowe-ems-staging` |
+| Setting | `kowe-ems` | `kowe-ems-staging` |
 |---|---|---|
 | Git repository | `aremzy03/kowe-ems` | `aremzy03/kowe-ems` |
 | Root directory | `EMS-frontend/apps/marketing` | `EMS-frontend/apps/marketing` |
@@ -164,7 +164,7 @@ and the API and platform app have their own subdomains.
 Worker). Workers Builds does not read GitHub Environments, so these are set
 here, not in GitHub:
 
-| Variable | `kowe-marketing` (production) | `kowe-ems-staging` |
+| Variable | `kowe-ems` (production) | `kowe-ems-staging` |
 |---|---|---|
 | `NEXT_PUBLIC_SCHOOL_DOMAIN` | `kowe.app` | `kowe-staging.app` |
 | `NEXT_PUBLIC_API_URL` | `https://api.kowe.app`; `/start` and `/login` call the API here. **Required (https) on `main` when sign-up is open** | `https://api.kowe-staging.app` |
@@ -181,7 +181,7 @@ here, not in GitHub:
 The checks that stop a production build (missing API URL, Turnstile key,
 Terms/Privacy links or contact) run only when `WORKERS_CI_BRANCH` is `main`
 (`next.config.ts`), so the staging Worker builds without them.
-`kowe-marketing`'s variables also apply to its preview builds of other
+`kowe-ems`'s variables also apply to its preview builds of other
 branches, which therefore point at `kowe.app`; use `kowe-staging.app`, not
 those previews, to test against staging. Preview builds send PostHog events
 tagged `environment=production`; filter them out by host (`*.workers.dev`) if
@@ -201,7 +201,7 @@ The site also has a small Worker (`apps/marketing/src/worker.ts`, `main` in
 so ad blockers don't drop analytics. Every other path is served straight from
 the static files, with no Worker invocation. Both Workers run it.
 
-Custom domains `kowe.app` and `www.kowe.app` are attached to `kowe-marketing`
+Custom domains `kowe.app` and `www.kowe.app` are attached to `kowe-ems`
 under Settings → Domains & Routes (redirect `www` to the apex with a
 Cloudflare redirect rule), and `kowe-staging.app` to `kowe-ems-staging`.
 Rollback: the Worker's Deployments tab → pick an earlier version → **Rollback**.
@@ -254,7 +254,7 @@ decisions: `EMS-PostHog-Playbook.md`; event list: `EMS-frontend/docs/analytics.m
 |---|---|---|
 | `api`, `worker`, `pdf-worker` | Dokploy env (runtime) | `POSTHOG_PROJECT_TOKEN` (`phc_...`), `POSTHOG_HOST` (`https://eu.i.posthog.com`), `KOWE_ENVIRONMENT` (`staging`/`production`). Release = the image's `GIT_SHA`. |
 | `tenant`, `platform` | GitHub Environment (build args) | `NEXT_PUBLIC_POSTHOG_KEY` and `POSTHOG_PROJECT_ID` variables, `POSTHOG_PERSONAL_API_KEY` secret (source maps). `NEXT_PUBLIC_KOWE_ENVIRONMENT` and `NEXT_PUBLIC_KOWE_RELEASE` come from the workflow. |
-| `kowe-marketing` | Cloudflare Workers Builds variables | `NEXT_PUBLIC_POSTHOG_KEY` |
+| `kowe-ems` | Cloudflare Workers Builds variables | `NEXT_PUBLIC_POSTHOG_KEY` |
 
 **Turning PostHog off.**
 - **API and workers:** clear `POSTHOG_PROJECT_TOKEN` in Dokploy and redeploy the three apps. Nothing else is needed; the SDK isn't started.
