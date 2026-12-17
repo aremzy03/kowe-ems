@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { track } from "@/lib/analytics";
 import { rememberSchool } from "@/lib/school-lookup";
 import { NG_STATES } from "@/lib/ng-states";
@@ -469,6 +469,7 @@ function CheckEmail({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -480,7 +481,8 @@ function CheckEmail({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const digits = code.replace(/\D/g, "");
+    if (busy) return;
+    const digits = code;
     const form = e.currentTarget as HTMLFormElement;
     if (digits.length !== 6) {
       setError("Enter the 6 digits from the email.");
@@ -518,9 +520,10 @@ function CheckEmail({
   }
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form ref={formRef} onSubmit={submit} noValidate>
       <ScreenHeading heading={heading}>Check your email</ScreenHeading>
-      <p className="mb-6 mt-2 text-pretty text-ink/80">
+      {/* Proportional digits in prose: the page's tabular digits spread "6-digit" apart. */}
+      <p className="mb-6 mt-2 text-pretty text-ink/80 [font-variant-numeric:proportional-nums]">
         We sent a 6-digit code to <strong className="font-semibold text-ink [overflow-wrap:anywhere]">{data.email}</strong>. It
         works for 15 minutes.
       </p>
@@ -529,20 +532,16 @@ function CheckEmail({
           <label htmlFor="code" className="mb-1.5 block font-heading text-[15px] font-bold">
             Code
           </label>
-          <input
-            id="code"
+          <CodeField
             value={code}
-            onChange={(e) => {
-              setCode(e.target.value.replace(/[^\d\s]/g, "").slice(0, 7));
+            invalid={Boolean(error)}
+            onChange={(next, pasted) => {
+              setCode(next);
               if (error) setError(null);
+              // All six arriving at once (paste, or the keyboard's one-time-code
+              // suggestion) confirms straight away; typed digits wait for the button.
+              if (pasted && next.length === 6) window.setTimeout(() => formRef.current?.requestSubmit(), 0);
             }}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9 ]*"
-            placeholder="000000"
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "code-error" : undefined}
-            className={`${fieldClass} max-w-[14rem] py-3 text-center font-mono text-[1.75rem] font-bold tracking-[0.35em] placeholder:tracking-[0.35em]`}
           />
           <FieldError id="code-error">{error}</FieldError>
           {notice ? (
@@ -564,6 +563,83 @@ function CheckEmail({
         </div>
       </div>
     </form>
+  );
+}
+
+/**
+ * The 6-digit code as six slips. One real input lies over the cells (so
+ * paste, autofill, the one-time-code keyboard suggestion, selection and
+ * screen readers all behave as a normal field); the cells only draw it.
+ */
+function CodeField({
+  value,
+  invalid,
+  onChange,
+}: {
+  value: string;
+  invalid: boolean;
+  onChange: (value: string, pasted: boolean) => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  const cursor = Math.min(value.length, 5);
+  return (
+    // Fluid cells: six fit the card on a 320px phone and stop growing at 3rem.
+    <div className="relative w-full max-w-[22rem]">
+      <div aria-hidden="true" className="flex items-center gap-1.5 sm:gap-2">
+        {Array.from({ length: 6 }, (_, i) => {
+          const digit = value[i];
+          const here = focused && i === cursor && value.length < 6;
+          const last = focused && value.length === 6 && i === 5;
+          return (
+            <Fragment key={i}>
+              {/* Two halves of three are easier to check against the email. */}
+              {i === 3 ? <span className="h-[3px] w-2 shrink-0 rounded-full bg-ink/40 sm:w-3" /> : null}
+              <span
+                className={`relative grid h-14 min-w-0 max-w-12 flex-1 place-items-center rounded-nb border-2 font-mono text-[1.75rem] font-bold leading-none transition-[box-shadow,border-color] duration-100 sm:h-16 sm:text-[2rem] ${
+                  invalid ? "border-accent-2-ink bg-wash-danger" : "border-ink bg-paper-field"
+                } ${here || last ? "shadow-[0_0_0_3px_var(--color-accent-1)]" : digit ? "shadow-nb-sm" : ""}`}
+              >
+                {digit ?? (here ? null : <span className="h-1.5 w-1.5 rounded-full bg-ink/30" />)}
+                {here ? (
+                  <span className="absolute h-7 w-[2px] bg-accent-1 motion-safe:animate-[relay-caret_1s_steps(1)_infinite]" />
+                ) : null}
+              </span>
+            </Fragment>
+          );
+        })}
+      </div>
+      <input
+        id="code"
+        value={value}
+        onChange={(e) => {
+          const next = e.target.value.replace(/\D/g, "").slice(0, 6);
+          onChange(next, next.length - value.length > 1);
+        }}
+        onFocus={(e) => {
+          setFocused(true);
+          // Always type at the end: the cells have no caret of their own to move.
+          const end = e.target.value.length;
+          e.target.setSelectionRange(end, end);
+        }}
+        onBlur={() => setFocused(false)}
+        onSelect={(e) => {
+          const el = e.currentTarget;
+          if (el.selectionStart === el.selectionEnd && el.selectionStart !== el.value.length) {
+            el.setSelectionRange(el.value.length, el.value.length);
+          }
+        }}
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        pattern="[0-9]*"
+        // No maxLength: a pasted "123 456" must keep all six digits; onChange trims.
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? "code-error" : "code-hint"}
+        className="absolute inset-0 h-full w-full cursor-text rounded-nb bg-transparent font-mono text-transparent caret-transparent outline-none selection:bg-transparent [-webkit-text-fill-color:transparent]"
+      />
+      <span id="code-hint" className="sr-only">
+        6 digits
+      </span>
+    </div>
   );
 }
 
