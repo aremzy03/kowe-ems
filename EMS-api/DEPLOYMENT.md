@@ -128,8 +128,8 @@ it, as two Workers from the same code and `wrangler.jsonc`:
 
 | Worker | Site | Branch | Deploy command |
 |---|---|---|---|
-| `kowe-ems` | `kowe.app`, `www.kowe.app` | `main` | `npx wrangler deploy` |
-| `kowe-ems-staging` | `kowe-staging.app` | `staging` | `npx wrangler deploy --env staging` |
+| `kowe-ems` | `kowe.app`, `www.kowe.app` | `main` | `cd apps/marketing && npx wrangler deploy` |
+| `kowe-ems-staging` | `kowe-staging.app` | `staging` | `cd apps/marketing && npx wrangler deploy --env staging` |
 
 `kowe-ems-staging` is the `staging` environment in `wrangler.jsonc`, which
 names the Worker explicitly (`env.staging.name`), so the dashboard Worker and
@@ -140,12 +140,35 @@ dashboard: Workers & Pages → the Worker → Settings → Build.
 | Setting | `kowe-ems` | `kowe-ems-staging` |
 |---|---|---|
 | Git repository | `aremzy03/kowe-ems` | `aremzy03/kowe-ems` |
-| Root directory | `EMS-frontend/apps/marketing` | `EMS-frontend/apps/marketing` |
-| Build command | `npm run build` | `npm run build` |
+| Root directory | `EMS-frontend` (the npm workspace root, where `package-lock.json` is) | `EMS-frontend` |
+| Build command | `npm run build:marketing` | `npm run build:marketing` |
 | Production branch | `main` | `staging` |
-| Deploy command | `npx wrangler deploy` | `npx wrangler deploy --env staging` |
-| Non-production branch deploy command | `npx wrangler versions upload` (preview link, `kowe.app` untouched) | off, or `npx wrangler versions upload --env staging` |
+| Deploy command | `cd apps/marketing && npx wrangler deploy` | `cd apps/marketing && npx wrangler deploy --env staging` |
+| Non-production branch builds | on, every branch **except `development`** | on, every branch **except `main`** |
+| Non-production branch deploy command | `cd apps/marketing && npx wrangler versions upload` (preview link, `kowe.app` untouched) | `cd apps/marketing && npx wrangler versions upload --env staging` |
 | Build watch paths (optional) | `EMS-frontend/apps/marketing/*`, so API-only pushes don't rebuild it | same |
+
+The deploy and preview commands run in the root directory, so they must
+`cd apps/marketing` first, where `wrangler.jsonc` is. Run from `EMS-frontend`,
+Wrangler finds no config: it warns `No environment found in configuration with
+name "staging"` and stops with "detection logic has been run in the root of a
+workspace". (`-c apps/marketing/wrangler.jsonc` instead of the `cd` also
+works.) The root stays `EMS-frontend` because `npm clean-install` needs the
+workspace lockfile.
+
+**Which Worker builds a pull request.** Workers Builds builds on pushes to
+branches, not on a PR's target branch: a push to a Worker's production branch
+deploys it, and a push to any other branch makes a preview build that shows as
+a check on the PR. The excludes above give one check per PR:
+
+- `development` → `staging`: only `kowe-ems-staging` builds a preview of
+  `development`, with staging variables. Merging deploys `kowe-staging.app`.
+- `staging` → `main`: only `kowe-ems` builds a preview of `staging`, with
+  production variables, so a broken production build shows before the merge.
+  Merging deploys `kowe.app`.
+
+A push to any other branch gets a preview on both Workers; add it to an
+exclude list if that's noise.
 
 **Creating the staging Worker (once).** Build the site, then create the
 Worker with a first manual deploy, and connect it to the repository with the

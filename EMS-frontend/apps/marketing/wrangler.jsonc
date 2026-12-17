@@ -1,8 +1,8 @@
 // Cloudflare Workers deploy for the static marketing site.
 // Deployed by Cloudflare Workers Builds (Git integration, root
-// EMS-frontend/apps/marketing), one Worker per site:
-//   kowe-ems                kowe.app          branch main     `npx wrangler deploy`
-//   kowe-ems-staging        kowe-staging.app  branch staging  `npx wrangler deploy --env staging`
+// EMS-frontend, build `npm run build:marketing`), one Worker per site:
+//   kowe-ems                kowe.app          branch main     `cd apps/marketing && npx wrangler deploy`
+//   kowe-ems-staging        kowe-staging.app  branch staging  `cd apps/marketing && npx wrangler deploy --env staging`
 // Each Worker has its own build variables (EMS-api/DEPLOYMENT.md, "Marketing
 // site"). Manual deploy: `npm run build:marketing` from EMS-frontend, then
 // `cd apps/marketing && npx wrangler deploy [--env staging]`. Having this
