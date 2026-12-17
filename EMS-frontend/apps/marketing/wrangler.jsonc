@@ -2,7 +2,7 @@
 // Deployed by Cloudflare Workers Builds (Git integration, root
 // EMS-frontend/apps/marketing), one Worker per site:
 //   kowe-marketing          kowe.app          branch main     `npx wrangler deploy`
-//   kowe-marketing-staging  kowe-staging.app  branch staging  `npx wrangler deploy --env staging`
+//   kowe-ems-staging        kowe-staging.app  branch staging  `npx wrangler deploy --env staging`
 // Each Worker has its own build variables (EMS-api/DEPLOYMENT.md, "Marketing
 // site"). Manual deploy: `npm run build:marketing` from EMS-frontend, then
 // `cd apps/marketing && npx wrangler deploy [--env staging]`. Having this
@@ -27,11 +27,12 @@
     }
   },
   "env": {
-    // kowe-staging.app: deploys as the Worker "kowe-marketing-staging".
-    // main, assets and compatibility_date are inherited; observability is
-    // repeated so staging keeps its logs too. The custom domain is attached
-    // in the dashboard, as for production.
+    // kowe-staging.app: the Worker "kowe-ems-staging" in the dashboard. Named
+    // here because it isn't "<top-level name>-staging". main, assets and
+    // compatibility_date are inherited; observability is repeated so staging
+    // keeps its logs too. The custom domain is attached in the dashboard.
     "staging": {
+      "name": "kowe-ems-staging",
       "observability": {
         "logs": {
           "enabled": true,

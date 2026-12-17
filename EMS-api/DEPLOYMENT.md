@@ -129,15 +129,15 @@ it, as two Workers from the same code and `wrangler.jsonc`:
 | Worker | Site | Branch | Deploy command |
 |---|---|---|---|
 | `kowe-marketing` | `kowe.app`, `www.kowe.app` | `main` | `npx wrangler deploy` |
-| `kowe-marketing-staging` | `kowe-staging.app` | `staging` | `npx wrangler deploy --env staging` |
+| `kowe-ems-staging` | `kowe-staging.app` | `staging` | `npx wrangler deploy --env staging` |
 
-`kowe-marketing-staging` is the `staging` environment in `wrangler.jsonc`
-(Wrangler appends `-staging` to the name, and Workers Builds accepts that
-suffix). Each Worker has its own build settings and variables, so staging
+`kowe-ems-staging` is the `staging` environment in `wrangler.jsonc`, which
+names the Worker explicitly (`env.staging.name`), so the dashboard Worker and
+the config always agree. Each Worker has its own build settings and variables, so staging
 never builds with production values. Settings live in the Cloudflare
 dashboard: Workers & Pages → the Worker → Settings → Build.
 
-| Setting | `kowe-marketing` | `kowe-marketing-staging` |
+| Setting | `kowe-marketing` | `kowe-ems-staging` |
 |---|---|---|
 | Git repository | `aremzy03/kowe-ems` | `aremzy03/kowe-ems` |
 | Root directory | `EMS-frontend/apps/marketing` | `EMS-frontend/apps/marketing` |
@@ -155,7 +155,7 @@ settings above:
 cd EMS-frontend && npm run build:marketing && cd apps/marketing && npx wrangler deploy --env staging
 ```
 
-(Or create an empty Worker named `kowe-marketing-staging` in the dashboard.)
+(The Worker `kowe-ems-staging` already exists in the dashboard.)
 Then add the custom domain `kowe-staging.app` under Settings → Domains &
 Routes. The apex is free on staging: schools use `{slug}.kowe-staging.app`,
 and the API and platform app have their own subdomains.
@@ -164,7 +164,7 @@ and the API and platform app have their own subdomains.
 Worker). Workers Builds does not read GitHub Environments, so these are set
 here, not in GitHub:
 
-| Variable | `kowe-marketing` (production) | `kowe-marketing-staging` |
+| Variable | `kowe-marketing` (production) | `kowe-ems-staging` |
 |---|---|---|
 | `NEXT_PUBLIC_SCHOOL_DOMAIN` | `kowe.app` | `kowe-staging.app` |
 | `NEXT_PUBLIC_API_URL` | `https://api.kowe.app`; `/start` and `/login` call the API here. **Required (https) on `main` when sign-up is open** | `https://api.kowe-staging.app` |
@@ -203,7 +203,7 @@ the static files, with no Worker invocation. Both Workers run it.
 
 Custom domains `kowe.app` and `www.kowe.app` are attached to `kowe-marketing`
 under Settings → Domains & Routes (redirect `www` to the apex with a
-Cloudflare redirect rule), and `kowe-staging.app` to `kowe-marketing-staging`.
+Cloudflare redirect rule), and `kowe-staging.app` to `kowe-ems-staging`.
 Rollback: the Worker's Deployments tab → pick an earlier version → **Rollback**.
 
 Do not run `wrangler deploy` for these Workers from GitHub Actions as well; two
