@@ -4,5 +4,5 @@ Every email the bot sends or saves as a draft, one row each, newest first. Rule 
 
 `Kind` is `ask` (the first email about an incident) or `fixed` ("Hey, this is fixed."). `Delivered` is `draft` or `sent`.
 
-| Date (UTC) | PostHog person id | Email | Kind | Incident id | Gmail thread id | Delivered |
+| Date (UTC) | PostHog person id | Email | Kind | Incident id | Resend thread id | Delivered |
 | --- | --- | --- | --- | --- | --- | --- |

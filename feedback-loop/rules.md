@@ -4,7 +4,7 @@ Read PostHog (project **Kowe**, id 388270) for people who got stuck, email them,
 
 ## Settings
 
-- **Mode:** `draft`. In `draft`, every email is saved as a Gmail draft for Abdulmalik to send; nothing is sent. In `send`, the bot sends. Only Abdulmalik changes this line.
+- **Mode:** `draft`. In `draft`, every email is saved as a draft in the Resend inbox (`abdulmalikaremu@kowe.app`) for Abdulmalik to send; nothing is sent. In `send`, the bot sends. Only Abdulmalik changes this line.
 - **Look-back window:** the last 2 hours of PostHog data each run (runs overlap, so a late event is not missed; [incidents.md](incidents.md) stops it being handled twice).
 - **State branch:** `feedback-loop-state`. The bot reads and commits this folder on that branch only. It never pushes to `staging` or `main` (a push to either deploys).
 
@@ -12,7 +12,7 @@ Read PostHog (project **Kowe**, id 388270) for people who got stuck, email them,
 
 1. **One email per person per 7 days.** Never email any single person more than once in a rolling 7 days. That includes "Hey, this is fixed." notices. Before writing any email, check [sent.md](sent.md) for that person id and that email address; a draft counts as an email from the moment it is saved.
 2. **Do not merge without Abdulmalik.** Never merge a pull request without Abdulmalik's explicit okay.
-3. **How the email is written.** Send from aremzy2018@gmail.com. Describe exactly what was observed. Include one deliberately wrong guess about the cause, and invite them to correct it.
+3. **How the email is written.** Send from abdulmalikaremu@kowe.app (Resend inbox). Describe exactly what was observed. Include one deliberately wrong guess about the cause, and invite them to correct it.
 4. **Three reports, one fix.** When 3 or more people report the same cause, open a fix pull request that links their replies.
 5. **After it ships.** Once the fix is merged and deployed, email each affected person one line: "Hey, this is fixed." If anyone corrects that, reopen it.
 
@@ -49,7 +49,7 @@ The incident id is `<person id>:<session id>:<signal>`. If that id is already in
 
 ### Matching a reply
 
-A reply belongs to the email whose Gmail thread it arrives on. Use the thread id recorded in [sent.md](sent.md). A reply that does not say anything about the cause still goes into [corrections.md](corrections.md), with `Cause group` left blank.
+A reply belongs to the email whose Resend thread it arrives on. Use the thread id recorded in [sent.md](sent.md). A reply that does not say anything about the cause still goes into [corrections.md](corrections.md), with `Cause group` left blank.
 
 ### Counting for rule 4
 
@@ -58,7 +58,7 @@ Count distinct people (person ids) in [corrections.md](corrections.md) with the 
 ### Fix pull requests
 
 - Branch from `staging`, named `feedback-loop/fix-<cause-group>`; open the PR into `staging`.
-- The description links each reply (Gmail thread id + PostHog person id, never the email address) and lists what was observed.
+- The description links each reply (Resend thread id + PostHog person id, never the email address) and lists what was observed.
 - Record the PR link on each counted entry in [corrections.md](corrections.md).
 
 ### Merged and deployed

@@ -11,7 +11,7 @@ Copy this block for each reply. Leave a field blank rather than guessing.
 
 - PostHog person id:
 - Email:
-- Gmail thread id:
+- Resend thread id:
 - Incident id:
 - What we observed:
 - Our guess:
