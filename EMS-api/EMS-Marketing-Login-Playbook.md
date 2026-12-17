@@ -48,7 +48,7 @@ Inactive schools look exactly like unknown ones. School addresses are public by 
 - `?school=` on the URL pre-fills the field (so other pages can link straight here).
 
 **D5 — Remember the school on this device.** `localStorage` key `kowe.lastSchool` = `{slug, schoolName, loginUrl, savedAt}`. No personal data. Written on a successful lookup (D4) and by `/start` just before the hand-off (`Building`, when `ready`: slug and school name from the form, `loginUrl` = `school_url + "/login"`).
-- On `/login`, when a remembered school exists, the card shows it first: the school name, its address in mono, a primary **Continue to {schoolName}** button (goes straight to `loginUrl`, no lookup), and a quiet line "Saved on this device. **Not your school? Use another address**", whose link forgets it and shows the field.
+- On `/login`, when a remembered school exists, the card shows it first: the school name, its address in mono, a primary **Continue to {schoolName}** button (goes straight to `loginUrl`, no lookup), and a quiet line "Saved on this device. **Not your school? Find another**", whose link forgets it and shows the field, with an **Undo** line above it (corrected 2026-12-17).
 - One school only (the last one). A stored value that fails to parse is dropped silently.
 - Render the remembered state only after mount (hydration-safe). Never pre-render it into the static HTML.
 

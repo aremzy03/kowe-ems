@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { FieldError, FormAlert, PrimaryButton, linkClass } from "@/components/form/controls";
 import { track } from "@/lib/analytics";
 import {
@@ -9,6 +9,7 @@ import {
   lookupSchool,
   rememberSchool,
   rememberedSchool,
+  searchKey,
   searchSchools,
   type FoundSchool,
   type RememberedSchool,
@@ -25,6 +26,8 @@ export function LoginFlow() {
   const [remembered, setRemembered] = useState<RememberedSchool | null | undefined>(undefined);
   const [prefill, setPrefill] = useState("");
   const [forgot, setForgot] = useState(false);
+  // The school just forgotten, so one tap can bring it back.
+  const [forgotten, setForgotten] = useState<RememberedSchool | null>(null);
 
   useEffect(() => {
     setRemembered(rememberedSchool());
@@ -54,12 +57,31 @@ export function LoginFlow() {
             onForget={() => {
               forgetSchool();
               track("school_forgotten");
+              setForgotten(remembered);
               setRemembered(null);
               setForgot(true);
             }}
           />
         ) : (
-          <FindSchool initial={prefill} autoFocus={forgot || Boolean(prefill)} />
+          <>
+            {forgotten ? (
+              <p className="mb-4 text-[15px] text-ink/80">
+                {forgotten.schoolName} is no longer saved on this device.{" "}
+                <button
+                  type="button"
+                  className={`${linkClass} text-ink`}
+                  onClick={() => {
+                    rememberSchool(forgotten);
+                    setRemembered({ ...forgotten, savedAt: Date.now() });
+                    setForgotten(null);
+                  }}
+                >
+                  Undo
+                </button>
+              </p>
+            ) : null}
+            <FindSchool initial={prefill} autoFocus={forgot || Boolean(prefill)} />
+          </>
         )}
       </div>
 
@@ -119,7 +141,7 @@ function Remembered({ school, onForget }: { school: RememberedSchool; onForget: 
       <p className="mt-5 text-[15px] text-ink/80">
         Saved on this device.{" "}
         <button type="button" onClick={onForget} className={`${linkClass} text-ink`}>
-          Not your school? Use another address
+          Not your school? Find another
         </button>
       </p>
     </div>
@@ -137,37 +159,89 @@ function addressLike(value: string) {
 }
 
 const SEARCH_DELAY_MS = 300;
-const SLOW_SEARCH_MS = 600;
+/** After this long, say "Searching…" (counted from when the search starts). */
+const SLOW_SEARCH_MS = 300;
+
+/** The name search for one query: its schools, or that it failed. */
+type Search = { key: string; results: FoundSchool[] } | { key: string; failed: true };
 
 /**
  * The finder (EMS-School-Name-Search-Playbook.md, D6): a combobox. As you type
  * a name, up to three schools show under the field; pick one to go to its
- * sign-in page. Continue still takes an address or a pasted link.
+ * sign-in page. Continue acts on what the name search found, whether or not
+ * the list is open, and only looks the text up as an address or link when no
+ * school name matched.
  */
 function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolean }) {
   const id = useId();
+  const form = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const label = useRef<HTMLLabelElement>(null);
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [alert, setAlert] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  // Search: null = no search for what's typed; [] = searched, nothing found.
-  const [results, setResults] = useState<FoundSchool[] | null>(null);
+  const [search, setSearch] = useState<Search | null>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [slow, setSlow] = useState(false);
   const [announce, setAnnounce] = useState("");
 
+  const key = searchKey(value);
+  const searchable = !looksLikeLink(value) && letters(value) >= 3;
+  // Only what was found for the text in the field now counts.
+  const current = searchable && search?.key === key ? search : null;
+  const results = current && "results" in current ? current.results : null;
+  const failed = Boolean(current && "failed" in current);
+
   useEffect(() => {
     if (autoFocus) input.current?.focus();
   }, [autoFocus]);
+
+  // The list closes on a tap outside the form, not on blur: a tap on Continue
+  // must not collapse the list and move the button out from under the finger.
+  useEffect(() => {
+    function outside(e: PointerEvent) {
+      if (!form.current?.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, []);
+
+  const runSearch = useCallback(async (query: string, signal?: AbortSignal): Promise<Search> => {
+    const k = searchKey(query);
+    try {
+      const found = await searchSchools(query, signal);
+      return { key: k, results: found };
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      return { key: k, failed: true };
+    }
+  }, []);
+
+  function show(result: Search, query: string) {
+    setSearch(result);
+    setActive(-1);
+    if ("failed" in result) {
+      setOpen(false);
+      setAnnounce("Couldn't search school names just now.");
+      return;
+    }
+    setError(null);
+    setOpen(document.activeElement === input.current);
+    const n = result.results.length;
+    // An address typed whole finds no names; say nothing rather than "none".
+    setAnnounce(
+      n === 0 ? (addressLike(query) ? "" : "No schools found") : n === 1 ? "1 school found" : `${n} schools found`,
+    );
+    track("school_search", { results: n });
+  }
 
   // Search a pause after typing stops; a newer search cancels an older one.
   useEffect(() => {
     const query = value.trim();
     if (looksLikeLink(query) || letters(query) < 3) {
       setAnnounce("");
-      setResults(null);
       setOpen(false);
       setSlow(false);
       return;
@@ -177,25 +251,10 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
     const timer = window.setTimeout(async () => {
       slowTimer = window.setTimeout(() => setSlow(true), SLOW_SEARCH_MS);
       try {
-        const found = await searchSchools(query, controller.signal);
-        if (controller.signal.aborted) return;
-        setResults(found);
-        setActive(-1);
-        setOpen(document.activeElement === input.current);
-        // An address typed whole finds no names; say nothing rather than "none".
-        setAnnounce(
-          found.length === 0
-            ? addressLike(query)
-              ? ""
-              : "No schools found"
-            : found.length === 1
-              ? "1 school found"
-              : `${found.length} schools found`,
-        );
-        track("school_search", { results: found.length });
+        const result = await runSearch(query, controller.signal);
+        if (!controller.signal.aborted) show(result, query);
       } catch {
-        // Offline, rate-limited or cancelled: no list, and Continue still works.
-        if (!controller.signal.aborted) setResults(null);
+        /* cancelled by newer typing */
       } finally {
         window.clearTimeout(slowTimer);
         if (!controller.signal.aborted) setSlow(false);
@@ -206,7 +265,7 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
       window.clearTimeout(timer);
       window.clearTimeout(slowTimer);
     };
-  }, [value]);
+  }, [value, runSearch]);
 
   function go(school: FoundSchool) {
     rememberSchool({ slug: school.slug, schoolName: school.school_name, loginUrl: school.login_url });
@@ -216,25 +275,44 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
     window.location.assign(school.login_url);
   }
 
-  function pick(index: number) {
-    const school = results?.[index];
+  function pick(list: FoundSchool[], index: number) {
+    const school = list[index];
     if (!school) return;
     track("school_search_pick", { position: index + 1, slug: school.slug });
     go(school);
   }
 
-  const shown = open && results !== null && results.length > 0 ? results : [];
-
   async function submit(e: FormEvent) {
     e.preventDefault();
     setAlert(null);
-    if (shown.length === 1) return pick(0);
-    if (shown.length > 1 && !addressLike(value)) {
-      // Several schools match the name: ask for a pick, don't guess an address.
+    const query = value.trim();
+
+    // 1. What the name search found (run it now if it hasn't answered yet).
+    let found = results;
+    let searchFailed = failed;
+    if (searchable && !current) {
+      setBusy("Searching…");
+      const result = await runSearch(query).catch(() => null);
+      setBusy(null);
+      if (result) {
+        show(result, query);
+        found = "results" in result ? result.results : null;
+        searchFailed = "failed" in result;
+      }
+    }
+    if (found?.length) {
+      const exact = found.findIndex((s) => s.slug === query.toLowerCase());
+      if (found.length === 1 || exact >= 0) return pick(found, Math.max(exact, 0));
+      // Several schools match: show them and ask for a pick, don't guess.
+      setOpen(true);
       setActive(0);
-      setAnnounce(`${shown.length} schools found. Use the arrow keys to choose yours.`);
+      setError(null);
+      setAnnounce(`${found.length} schools match. Choose yours from the list.`);
+      input.current?.focus();
       return;
     }
+
+    // 2. No name matched: the text may be an address or a link.
     const { slug, fromName } = readSchoolAddress(value);
     if (!slug || !isValidSlug(slug)) {
       setError(`Type your school's name or its address, the part before .${SCHOOL_DOMAIN}.`);
@@ -254,9 +332,13 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
       if (e.status === 404) {
         track("school_lookup", { found: false });
         setError(
-          fromName
-            ? `No school on Kowe matches “${value.trim()}”. Check the spelling, or ask your school's admin or bursar for its Kowe address.`
-            : `We couldn't find a school at ${slug}.${SCHOOL_DOMAIN}. Check the spelling, or ask your school for its Kowe address.`,
+          searchFailed
+            ? "We couldn't search school names just now. Check your connection and try again, or paste the link your school sent you."
+            : looksLikeLink(value)
+              ? "That link doesn't lead to a school on Kowe. Ask your school to send it again."
+              : fromName
+                ? `No school on Kowe is called “${query}”. Check the spelling, or ask your school's admin or bursar for its Kowe address.`
+                : `We couldn't find a school at ${slug}.${SCHOOL_DOMAIN}. Check the spelling, or ask your school for its Kowe address.`,
         );
         input.current?.focus();
       } else {
@@ -280,107 +362,128 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
       e.preventDefault();
       setOpen(false);
       setActive(-1);
-    } else if (e.key === "Enter" && open && active >= 0) {
+    } else if (e.key === "Enter" && open && active >= 0 && results) {
       e.preventDefault();
-      pick(active);
+      pick(results, active);
+    } else if (e.key === "Tab") {
+      setOpen(false);
+    }
+  }
+
+  // On a phone the keyboard covers the lower half: lift the field to the top.
+  function onFocus() {
+    if (results?.length) setOpen(true);
+    if (window.matchMedia("(max-width: 639px)").matches) {
+      const smooth = window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
+      window.setTimeout(() => label.current?.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" }), 250);
     }
   }
 
   const errorId = `${id}-error`;
   const listId = `${id}-schools`;
   const optionId = (i: number) => `${id}-school-${i}`;
+  const shown = open && results?.length ? results : [];
   const noMatch = open && results !== null && results.length === 0 && !addressLike(value);
+  // The suffix is for addresses only: shown once no name matched, or with a hyphen.
+  const suffix =
+    addressLike(value) && value.trim() !== "" && (value.includes("-") || (results !== null && results.length === 0));
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form ref={form} onSubmit={submit} noValidate>
       <FormAlert>{alert}</FormAlert>
-      <label htmlFor={`${id}-school`} className="mb-1.5 block font-heading text-[15px] font-bold">
+      <label ref={label} htmlFor={`${id}-school`} className="mb-1.5 block scroll-mt-4 font-heading text-[15px] font-bold">
         School name or address
       </label>
-      <div
-        className={`flex items-stretch overflow-hidden border-2 bg-paper-field focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-accent-1 ${
-          error ? "border-accent-2-ink" : "border-ink"
-        } ${shown.length || noMatch ? "rounded-t-nb" : "rounded-nb"}`}
-      >
-        <input
-          ref={input}
-          id={`${id}-school`}
-          name="school"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={shown.length > 0}
-          aria-controls={listId}
-          aria-activedescendant={shown.length && active >= 0 ? optionId(active) : undefined}
-          value={value}
-          onChange={(e) => {
-            setValue(e.target.value);
-            setActive(-1);
-            if (error) setError(null);
-          }}
-          onKeyDown={onKeyDown}
-          onFocus={() => results?.length && setOpen(true)}
-          onBlur={() => setOpen(false)}
-          inputMode="text"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          autoComplete="off"
-          placeholder="Bright Stars Academy"
-          aria-invalid={error ? true : undefined}
-          aria-describedby={`${id}-hint${error ? ` ${errorId}` : ""}`}
-          size={1}
-          className="w-full min-w-0 flex-1 bg-transparent px-3 py-2.5 text-[16px] text-ink outline-none placeholder:text-ink/65"
-        />
-        {/* Only an address gets the suffix: not a name, not a pasted link. */}
-        {addressLike(value) && value.trim() ? (
-          <span className="flex shrink-0 items-center border-l-2 border-ink bg-kraft px-3 font-mono text-[15px] text-ink/80">
-            .{SCHOOL_DOMAIN}
-          </span>
+      <div>
+        <div
+          className={`flex items-stretch overflow-hidden border-2 bg-paper-field focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-accent-1 ${
+            error ? "border-accent-2-ink" : "border-ink"
+          } ${shown.length || noMatch ? "rounded-t-nb" : "rounded-nb"}`}
+        >
+          <input
+            ref={input}
+            id={`${id}-school`}
+            name="school"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={shown.length > 0}
+            aria-controls={listId}
+            aria-activedescendant={shown.length && active >= 0 ? optionId(active) : undefined}
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value);
+              setActive(-1);
+              if (error) setError(null);
+            }}
+            onKeyDown={onKeyDown}
+            onFocus={onFocus}
+            inputMode="text"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            autoComplete="off"
+            placeholder="Bright Stars Academy"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={`${id}-hint${error ? ` ${errorId}` : ""}`}
+            size={1}
+            className="w-full min-w-0 flex-1 bg-transparent px-3 py-2.5 text-[16px] text-ink outline-none placeholder:text-ink/65"
+          />
+          {suffix ? (
+            <span className="flex shrink-0 items-center border-l-2 border-ink bg-kraft px-3 font-mono text-[15px] text-ink/80">
+              .{SCHOOL_DOMAIN}
+            </span>
+          ) : null}
+        </div>
+        {/* In the page flow, so it never covers Continue. It only closes on a tap
+            outside the form, so a tap on Continue doesn't move the button. */}
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label="Schools"
+          className={
+            shown.length
+              ? "-mt-0.5 overflow-hidden rounded-b-nb border-2 border-ink bg-paper-field"
+              : "hidden"
+          }
+        >
+          {shown.map((school, i) => (
+            <li
+              key={school.slug}
+              id={optionId(i)}
+              role="option"
+              aria-selected={i === active}
+              // Name and address read as separate phrases, not "Test AcademyLagos".
+              aria-label={[school.school_name, school.state, hostOf(school)].filter(Boolean).join(", ")}
+              // Keep focus in the field while the tap lands.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(shown, i)}
+              onMouseMove={() => setActive(i)}
+              className={`flex min-h-12 cursor-pointer flex-col justify-center px-3 py-2 ${
+                i > 0 ? "border-t border-ink/20" : ""
+              } ${i === active ? "bg-accent-1 text-white" : ""}`}
+            >
+              <span className="font-heading text-[16px] font-bold leading-snug">{school.school_name}</span>
+              <span
+                className={`font-mono text-[13px] [overflow-wrap:anywhere] ${i === active ? "text-white/90" : "text-ink/75"}`}
+              >
+                {school.state ? `${school.state} · ` : ""}
+                {hostOf(school)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {noMatch ? (
+          <p className="-mt-0.5 rounded-b-nb border-2 border-ink bg-paper-field px-3 py-2.5 text-[15px] text-ink/80">
+            No school by that name. Check the spelling, or try its address.
+          </p>
         ) : null}
       </div>
-      <ul
-        id={listId}
-        role="listbox"
-        aria-label="Schools"
-        className={
-          shown.length
-            ? "-mt-0.5 overflow-hidden rounded-b-nb border-2 border-ink bg-paper-field"
-            : "hidden"
-        }
-      >
-        {shown.map((school, i) => (
-          <li
-            key={school.slug}
-            id={optionId(i)}
-            role="option"
-            aria-selected={i === active}
-            // Name and address read as separate phrases, not "Test AcademyLagos".
-            aria-label={[school.school_name, school.state, hostOf(school)].filter(Boolean).join(", ")}
-            // Keep focus in the field, so the list doesn't close before the tap lands.
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => pick(i)}
-            onMouseMove={() => setActive(i)}
-            className={`flex min-h-12 cursor-pointer flex-col justify-center px-3 py-2 ${
-              i > 0 ? "border-t border-ink/20" : ""
-            } ${i === active ? "bg-accent-1 text-white" : ""}`}
-          >
-            <span className="font-heading text-[16px] font-bold leading-snug">{school.school_name}</span>
-            <span
-              className={`font-mono text-[13px] [overflow-wrap:anywhere] ${i === active ? "text-white/90" : "text-ink/75"}`}
-            >
-              {school.state ? `${school.state} · ` : ""}
-              {hostOf(school)}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {noMatch ? (
-        <p className="-mt-0.5 rounded-b-nb border-2 border-ink bg-paper-field px-3 py-2.5 text-[15px] text-ink/80">
-          No school names match that yet. Keep typing, or try its address.
-        </p>
-      ) : null}
       <p id={`${id}-hint`} className="mt-1.5 text-sm text-ink/75">
-        {slow ? "Searching…" : "Start typing the name, or paste the link your school sent you."}
+        {slow
+          ? "Searching…"
+          : failed
+            ? "Couldn't search school names just now. You can still type the address or paste the link."
+            : "Start typing the name, or paste the link your school sent you."}
       </p>
       <p className="sr-only" aria-live="polite">
         {announce}

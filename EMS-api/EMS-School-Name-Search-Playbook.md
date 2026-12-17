@@ -80,7 +80,7 @@
 - **Field:**
   - Label: "School name or address".
   - Hint: "Start typing the name, or paste the link your school sent you."
-  - Keep the `.{SCHOOL_DOMAIN}` suffix only while the value looks like an address: no spaces, not a link (`looksLikeLink`). Hide it as soon as there is a space.
+  - Show the `.{SCHOOL_DOMAIN}` suffix only when the value is clearly an address: no spaces, not a link, and either a hyphen in it or a name search that found nothing. A one-word name ("Greenfield") shows no suffix while it is being searched.
   - `inputmode` changes from `url` to `text`, keeping `autocapitalize="off"` and `spellcheck={false}`.
 - **When it searches:**
   - After the user stops typing for **300 ms**, with at least 3 letters, and only when the value isn't a link.
@@ -89,16 +89,25 @@
 - **Pattern (WAI-ARIA combobox with listbox):**
   - The input has `role="combobox"`, `aria-autocomplete="list"`, `aria-expanded` and `aria-controls` pointing at a `role="listbox"` that sits directly under the field, inside the card.
   - Each result is a `role="option"`, showing the school name (Space Grotesk, bold), then `{state} · {slug}.{SCHOOL_DOMAIN}` in JetBrains Mono at `ink/75`. The state and its dot are left out when empty.
-  - The ↓/↑ keys move `aria-activedescendant`; Esc closes the list; Enter on a highlighted option picks it.
+  - The ↓/↑ keys move `aria-activedescendant`; Esc and Tab close the list; Enter on a highlighted option picks it.
+  - The list sits in the page flow (it never covers Continue) and closes on a pointer-down **outside the form**, not on blur, so a tap on Continue never collapses the list and moves the button out from under the finger.
+  - On a phone (under 640 px), focusing the field scrolls its label to the top after 250 ms, so the list shows above the on-screen keyboard.
   - Tapping an option picks it. Options are at least 48 px tall.
   - Matched words are **not** highlighted (keeps the craft simple and the contrast honest).
 - **Picking a result:** `rememberSchool({slug, schoolName, loginUrl})`, then `window.location.assign(login_url)`, with the button busy label "Opening {school}…". The same path as a found lookup.
-- **Continue (Enter with nothing highlighted):**
-  - If the list shows exactly one school, open it.
-  - Otherwise run today's address path (`readSchoolAddress` → lookup), so a typed or pasted address still works.
-  - Its not-found error for a name becomes: "No school on Kowe matches "{typed}". Check the spelling, or ask your school's admin or bursar for its Kowe address." The error for an address stays as it is.
+- **Continue (Enter with nothing highlighted)** acts on what the name search found for the text now in the field, whether or not the list is open. If the search hasn't answered yet, Continue runs it first (busy label "Searching…").
+  - One match, or a match whose address equals what was typed: open it.
+  - Several: reopen the list, highlight the first and announce "{n} schools match. Choose yours from the list." No address guess.
+  - None: the address path (`readSchoolAddress` → lookup), so a typed or pasted address still works. Its not-found errors:
+    - a name: "No school on Kowe is called "{typed}". Check the spelling, or ask your school's admin or bursar for its Kowe address.";
+    - a link: "That link doesn't lead to a school on Kowe. Ask your school to send it again.";
+    - an address: unchanged.
+  - The search failed (offline, rate-limited): never blame the spelling. The lookup still runs; if it 404s: "We couldn't search school names just now. Check your connection and try again, or paste the link your school sent you."
+  - (Corrected 2026-12-17 after the third /impeccable critique: Continue used to read only the open list, so a closed list or a one-word name fell through to "not found" beside matching schools.)
 - **Announcements:** a visually hidden `aria-live="polite"` line says "3 schools found", "1 school found" or "No schools found", once per finished search, not on every key. Nothing is announced while typing.
-- **While searching:** no spinner inside the list. If a search takes longer than 600 ms, show one quiet line under the field: "Searching…". A failed or rate-limited search shows nothing: the user can still press Continue.
+- **While searching:** no spinner inside the list. If a search takes longer than 300 ms, the hint line under the field reads "Searching…". A failed or rate-limited search says so in that line ("Couldn't search school names just now. You can still type the address or paste the link.") and in the live region.
+- **No-match line** under the field: "No school by that name. Check the spelling, or try its address."
+- **Remembered card:** its link reads "Not your school? Find another". Forgetting shows "{school} is no longer saved on this device. **Undo**" above the field.
 - **The remembered card (D5 of the login playbook)** is unchanged: it shows first, and "Not your school? Use another address" reveals the combobox.
 
 **D7. Words.**
