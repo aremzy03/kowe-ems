@@ -5,7 +5,6 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type K
 import { FieldError, FormAlert, PrimaryButton, linkClass } from "@/components/form/controls";
 import { track } from "@/lib/analytics";
 import {
-  forgetSchool,
   lookupSchool,
   rememberSchool,
   rememberedSchool,
@@ -25,9 +24,11 @@ export function LoginFlow() {
   // undefined until mounted: the remembered school lives in this browser only.
   const [remembered, setRemembered] = useState<RememberedSchool | null | undefined>(undefined);
   const [prefill, setPrefill] = useState("");
-  const [forgot, setForgot] = useState(false);
-  // The school just forgotten, so one tap can bring it back.
-  const [forgotten, setForgotten] = useState<RememberedSchool | null>(null);
+  // "Find another": the finder shows, but the saved school stays saved until
+  // a different school is opened, so nothing is lost by looking.
+  const [finding, setFinding] = useState(false);
+  // Set when the card comes back from "Back to …", so focus lands on it.
+  const [returned, setReturned] = useState(false);
 
   useEffect(() => {
     setRemembered(rememberedSchool());
@@ -51,42 +52,39 @@ export function LoginFlow() {
         </noscript>
         {remembered === undefined ? (
           <div className="min-h-[11rem]" aria-hidden="true" />
-        ) : remembered && !prefill ? (
+        ) : remembered && !prefill && !finding ? (
           <Remembered
             school={remembered}
-            onForget={() => {
-              forgetSchool();
-              track("school_forgotten");
-              setForgotten(remembered);
-              setRemembered(null);
-              setForgot(true);
+            autoFocus={returned}
+            onFindAnother={() => {
+              track("school_find_another");
+              setFinding(true);
             }}
           />
         ) : (
           <>
-            {forgotten ? (
+            {remembered && finding ? (
               <p className="mb-4 text-[15px] text-ink/80">
-                {forgotten.schoolName} is no longer saved on this device.{" "}
+                {remembered.schoolName} stays saved until you open a different school.{" "}
                 <button
                   type="button"
-                  className={`${linkClass} text-ink`}
+                  className={`${linkClass} ${tapArea} text-ink`}
                   onClick={() => {
-                    rememberSchool(forgotten);
-                    setRemembered({ ...forgotten, savedAt: Date.now() });
-                    setForgotten(null);
+                    setReturned(true);
+                    setFinding(false);
                   }}
                 >
-                  Undo
+                  Back to {remembered.schoolName}
                 </button>
               </p>
             ) : null}
-            <FindSchool initial={prefill} autoFocus={forgot || Boolean(prefill)} />
+            <FindSchool initial={prefill} autoFocus={finding || Boolean(prefill)} />
           </>
         )}
       </div>
 
       <div className="mt-8 space-y-3 text-[15px] leading-relaxed text-ink/85">
-        {remembered && !prefill ? null : (
+        {remembered && !prefill && !finding ? null : (
           <p>
             Can&apos;t find it? Your school&apos;s admin or bursar can tell you its Kowe address. It&apos;s also in
             every Kowe email and WhatsApp message from your school.
@@ -105,8 +103,23 @@ export function LoginFlow() {
   );
 }
 
-function Remembered({ school, onForget }: { school: RememberedSchool; onForget: () => void }) {
+/** Widens a text link's tap target to 44px tall without moving the text around it. */
+const tapArea = "relative after:absolute after:-inset-x-1 after:-inset-y-3 after:content-['']";
+
+function Remembered({
+  school,
+  autoFocus,
+  onFindAnother,
+}: {
+  school: RememberedSchool;
+  autoFocus: boolean;
+  onFindAnother: () => void;
+}) {
   const [leaving, setLeaving] = useState(false);
+  const link = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (autoFocus) link.current?.focus();
+  }, [autoFocus]);
   const host = (() => {
     try {
       return new URL(school.loginUrl).host;
@@ -120,6 +133,7 @@ function Remembered({ school, onForget }: { school: RememberedSchool; onForget: 
       <h2 className="text-balance font-heading text-2xl font-bold leading-tight sm:text-[1.75rem]">{school.schoolName}</h2>
       <p className="mt-1 font-mono text-[15px] text-ink/80 [overflow-wrap:anywhere]">{host}</p>
       <a
+        ref={link}
         href={school.loginUrl}
         onClick={() => {
           setLeaving(true);
@@ -140,7 +154,7 @@ function Remembered({ school, onForget }: { school: RememberedSchool; onForget: 
       </a>
       <p className="mt-5 text-[15px] text-ink/80">
         Saved on this device.{" "}
-        <button type="button" onClick={onForget} className={`${linkClass} text-ink`}>
+        <button type="button" onClick={onFindAnother} className={`${linkClass} ${tapArea} text-ink`}>
           Not your school? Find another
         </button>
       </p>
@@ -153,6 +167,11 @@ function letters(value: string) {
   return value.replace(/[^\p{L}\p{N}]/gu, "").length;
 }
 
+/** Lower case, punctuation as spaces, single-spaced: "St. Mary's  School" → "st mary s school". */
+function plain(value: string) {
+  return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
 /** No spaces and not a link: what's typed could be an address (Continue looks it up). */
 function addressLike(value: string) {
   return !/\s/.test(value.trim()) && !looksLikeLink(value);
@@ -161,6 +180,8 @@ function addressLike(value: string) {
 const SEARCH_DELAY_MS = 300;
 /** After this long, say "Searching…" (counted from when the search starts). */
 const SLOW_SEARCH_MS = 300;
+/** The most schools the search returns (API: platform_admin/search.py MAX_RESULTS). */
+const SEARCH_LIMIT = 3;
 
 /** The name search for one query: its schools, or that it failed. */
 type Search = { key: string; results: FoundSchool[] } | { key: string; failed: true };
@@ -186,6 +207,8 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
   const [active, setActive] = useState(-1);
   const [slow, setSlow] = useState(false);
   const [announce, setAnnounce] = useState("");
+  // After Continue found several schools: how many, until the text changes.
+  const [choose, setChoose] = useState(0);
 
   const key = searchKey(value);
   const searchable = !looksLikeLink(value) && letters(value) >= 3;
@@ -230,9 +253,9 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
     setError(null);
     setOpen(document.activeElement === input.current);
     const n = result.results.length;
-    // An address typed whole finds no names; say nothing rather than "none".
+    // A hyphenated address finds no names; say nothing rather than "none".
     setAnnounce(
-      n === 0 ? (addressLike(query) ? "" : "No schools found") : n === 1 ? "1 school found" : `${n} schools found`,
+      n === 0 ? (clearlyAddress(query) ? "" : "No schools found") : n === 1 ? "1 school found" : `${n} schools found`,
     );
     track("school_search", { results: n });
   }
@@ -301,13 +324,16 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
       }
     }
     if (found?.length) {
-      const exact = found.findIndex((s) => s.slug === query.toLowerCase());
+      // Its exact name or address wins; otherwise one match is the answer.
+      const exact = found.findIndex((s) => s.slug === query.toLowerCase() || plain(s.school_name) === plain(query));
       if (found.length === 1 || exact >= 0) return pick(found, Math.max(exact, 0));
-      // Several schools match: show them and ask for a pick, don't guess.
+      // Several schools match: show them and ask for a pick. Nothing is
+      // preselected, so a second Enter can't open the wrong school.
       setOpen(true);
-      setActive(0);
+      setActive(-1);
       setError(null);
-      setAnnounce(`${found.length} schools match. Choose yours from the list.`);
+      setChoose(found.length);
+      setAnnounce(`${found.length} schools match. Pick yours from the list.`);
       input.current?.focus();
       return;
     }
@@ -383,7 +409,10 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
   const listId = `${id}-schools`;
   const optionId = (i: number) => `${id}-school-${i}`;
   const shown = open && results?.length ? results : [];
-  const noMatch = open && results !== null && results.length === 0 && !addressLike(value);
+  // No name matched. A one-word miss may be a misspelt name or an address:
+  // say so, rather than only growing the address suffix.
+  const noMatch = open && results !== null && results.length === 0 && !clearlyAddress(value);
+  const oneWord = addressLike(value);
   // The suffix is for addresses only: shown once no name matched, or with a hyphen.
   const suffix =
     addressLike(value) && value.trim() !== "" && (value.includes("-") || (results !== null && results.length === 0));
@@ -413,6 +442,7 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
             onChange={(e) => {
               setValue(e.target.value);
               setActive(-1);
+              setChoose(0);
               if (error) setError(null);
             }}
             onKeyDown={onKeyDown}
@@ -447,6 +477,8 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
           }
         >
           {shown.map((school, i) => (
+            // Only the arrow keys move the highlight; a resting pointer doesn't
+            // change what Enter picks (hover is a tint, not the highlight).
             <li
               key={school.slug}
               id={optionId(i)}
@@ -457,10 +489,9 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
               // Keep focus in the field while the tap lands.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(shown, i)}
-              onMouseMove={() => setActive(i)}
               className={`flex min-h-12 cursor-pointer flex-col justify-center px-3 py-2 ${
                 i > 0 ? "border-t border-ink/20" : ""
-              } ${i === active ? "bg-accent-1 text-white" : ""}`}
+              } ${i === active ? "bg-accent-1 text-white" : "hover:bg-accent-1/10"}`}
             >
               <span className="font-heading text-[16px] font-bold leading-snug">{school.school_name}</span>
               <span
@@ -474,14 +505,20 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
         </ul>
         {noMatch ? (
           <p className="-mt-0.5 rounded-b-nb border-2 border-ink bg-paper-field px-3 py-2.5 text-[15px] text-ink/80">
-            No school by that name. Check the spelling, or try its address.
+            {oneWord
+              ? `No school is called “${value.trim()}”. If that's your school's address, press Continue.`
+              : "No school by that name. Check the spelling, or try its address."}
           </p>
         ) : null}
       </div>
-      <p id={`${id}-hint`} className="mt-1.5 text-sm text-ink/75">
+      <p id={`${id}-hint`} className={`mt-1.5 text-sm ${choose && shown.length ? "font-medium text-ink" : "text-ink/75"}`}>
         {slow
           ? "Searching…"
-          : failed
+          : choose && shown.length
+            ? `${choose} schools match. Pick yours from the list.`
+            : shown.length === SEARCH_LIMIT
+              ? "Showing 3 schools. Not there? Add another word from its name."
+              : failed
             ? "Couldn't search school names just now. You can still type the address or paste the link."
             : "Start typing the name, or paste the link your school sent you."}
       </p>
@@ -498,6 +535,11 @@ function FindSchool({ initial, autoFocus }: { initial: string; autoFocus: boolea
       </div>
     </form>
   );
+}
+
+/** A hyphenated single word: an address, never a school's name. */
+function clearlyAddress(value: string) {
+  return addressLike(value) && value.includes("-");
 }
 
 /** "bright-stars.kowe.app" from the school's login link. */

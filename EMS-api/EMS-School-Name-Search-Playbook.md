@@ -96,8 +96,8 @@
   - Matched words are **not** highlighted (keeps the craft simple and the contrast honest).
 - **Picking a result:** `rememberSchool({slug, schoolName, loginUrl})`, then `window.location.assign(login_url)`, with the button busy label "Opening {school}…". The same path as a found lookup.
 - **Continue (Enter with nothing highlighted)** acts on what the name search found for the text now in the field, whether or not the list is open. If the search hasn't answered yet, Continue runs it first (busy label "Searching…").
-  - One match, or a match whose address equals what was typed: open it.
-  - Several: reopen the list, highlight the first and announce "{n} schools match. Choose yours from the list." No address guess.
+  - One match, or a match whose address or name equals what was typed (ignoring case and punctuation): open it.
+  - Several: reopen the list with nothing highlighted, and say "{n} schools match. Pick yours from the list." in the hint line (medium weight) and the live region. No address guess, and a second Enter can't open an arbitrary school.
   - None: the address path (`readSchoolAddress` → lookup), so a typed or pasted address still works. Its not-found errors:
     - a name: "No school on Kowe is called "{typed}". Check the spelling, or ask your school's admin or bursar for its Kowe address.";
     - a link: "That link doesn't lead to a school on Kowe. Ask your school to send it again.";
@@ -106,8 +106,10 @@
   - (Corrected 2026-12-17 after the third /impeccable critique: Continue used to read only the open list, so a closed list or a one-word name fell through to "not found" beside matching schools.)
 - **Announcements:** a visually hidden `aria-live="polite"` line says "3 schools found", "1 school found" or "No schools found", once per finished search, not on every key. Nothing is announced while typing.
 - **While searching:** no spinner inside the list. If a search takes longer than 300 ms, the hint line under the field reads "Searching…". A failed or rate-limited search says so in that line ("Couldn't search school names just now. You can still type the address or paste the link.") and in the live region.
-- **No-match line** under the field: "No school by that name. Check the spelling, or try its address."
-- **Remembered card:** its link reads "Not your school? Find another". Forgetting shows "{school} is no longer saved on this device. **Undo**" above the field.
+- **No-match line** under the field: "No school by that name. Check the spelling, or try its address." For one word with no hyphen: "No school is called "{typed}". If that's your school's address, press Continue." A hyphenated word is an address and gets no line.
+- **Three results** (the API limit): the hint reads "Showing 3 schools. Not there? Add another word from its name."
+- **Highlight:** only the arrow keys move it; hover is a light tint, so a resting pointer never changes what Enter picks.
+- **Remembered card:** its link reads "Not your school? Find another". "Find another" keeps it saved: "{school} stays saved until you open a different school. **Back to {school}**" (corrected 2026-12-17).
 - **The remembered card (D5 of the login playbook)** is unchanged: it shows first, and "Not your school? Use another address" reveals the combobox.
 
 **D7. Words.**

@@ -48,7 +48,7 @@ Inactive schools look exactly like unknown ones. School addresses are public by 
 - `?school=` on the URL pre-fills the field (so other pages can link straight here).
 
 **D5 — Remember the school on this device.** `localStorage` key `kowe.lastSchool` = `{slug, schoolName, loginUrl, savedAt}`. No personal data. Written on a successful lookup (D4) and by `/start` just before the hand-off (`Building`, when `ready`: slug and school name from the form, `loginUrl` = `school_url + "/login"`).
-- On `/login`, when a remembered school exists, the card shows it first: the school name, its address in mono, a primary **Continue to {schoolName}** button (goes straight to `loginUrl`, no lookup), and a quiet line "Saved on this device. **Not your school? Find another**", whose link forgets it and shows the field, with an **Undo** line above it (corrected 2026-12-17).
+- On `/login`, when a remembered school exists, the card shows it first: the school name, its address in mono, a primary **Continue to {schoolName}** button (goes straight to `loginUrl`, no lookup), and a quiet line "Saved on this device. **Not your school? Find another**", whose link shows the field without forgetting anything: the line above it reads "{school} stays saved until you open a different school. **Back to {school}**", and Back returns focus to the Continue button. Opening another school replaces the saved one (corrected 2026-12-17, after the fourth critique).
 - One school only (the last one). A stored value that fails to parse is dropped silently.
 - Render the remembered state only after mount (hydration-safe). Never pre-render it into the static HTML.
 
@@ -61,7 +61,7 @@ Inactive schools look exactly like unknown ones. School addresses are public by 
 
 **D8 — The tenant login page links back.** New optional tenant build variable `NEXT_PUBLIC_MARKETING_URL` (`https://kowe.app`; locally `http://localhost:3002`). When set, the tenant login page shows a quiet "Not your school? Find yours" link → `{NEXT_PUBLIC_MARKETING_URL}/login`. Unset hides it. Nothing else on the tenant login page changes.
 
-**D9 — Analytics** (marketing, `track`): `school_lookup` (`{found: boolean}`), `school_login_continue` (`{remembered: boolean}`), `school_forgotten`. The slug is fine as a property; never the school name.
+**D9 — Analytics** (marketing, `track`): `school_lookup` (`{found: boolean}`), `school_login_continue` (`{remembered: boolean}`), `school_find_another`. The slug is fine as a property; never the school name.
 
 **D10 — Look and words.** Paper Brutalism at medium intensity (DESIGN.md intensity dial: auth/onboarding up, dense data down). Mobile first: the field and button are full width on phones, with tap targets ≥ 44 px. Kalam is not used here.
 

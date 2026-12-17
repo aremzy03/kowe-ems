@@ -86,8 +86,9 @@
     transform: translate(2px, 2px);
     box-shadow: none !important;
   }
+  /* Ink, not indigo: an indigo ring vanishes around the indigo buttons. */
   .nb-interactive:focus-visible {
-    outline: 3px solid var(--color-accent-1);
+    outline: 3px solid var(--color-ink);
     outline-offset: 3px;
   }
 
@@ -136,6 +137,8 @@
   }
   html {
     scrollbar-color: var(--color-ink) var(--color-paper);
+    /* Room for the scrollbar always, so a list opening doesn't shift the page. */
+    scrollbar-gutter: stable;
   }
   @media (prefers-reduced-motion: reduce) {
     html {
