@@ -104,7 +104,6 @@ jobs:
                 echo "NEXT_PUBLIC_TENANT_API_URL=$TENANT_API_URL"
                 echo "NEXT_PUBLIC_ROOT_DOMAIN=$ROOT_DOMAIN"
                 echo "NEXT_PUBLIC_PLATFORM_HOST=$PLATFORM_HOST"
-                echo "NEXT_PUBLIC_PLATFORM_ORIGIN=$PLATFORM_ORIGIN"
                 echo "NEXT_PUBLIC_USE_MOCKS=false"
                 echo "NEXT_PUBLIC_MARKETING_URL=$MARKETING_URL"
                 ;;

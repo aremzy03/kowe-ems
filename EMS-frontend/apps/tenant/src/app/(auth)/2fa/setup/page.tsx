@@ -10,11 +10,12 @@ import {
   confirmEnroll2fa,
   enroll2fa,
   navigateAfterAuth,
+  NOT_A_SCHOOL_ACCOUNT,
 } from "@/lib/api/auth";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth/auth-provider";
-import { getPreAuthToken } from "@/lib/auth/token-store";
+import { clearSchoolSession, getPreAuthToken, isSchoolRole } from "@/lib/auth/token-store";
 import { forgetWelcome, welcomeSchool } from "@/lib/auth/welcome";
 
 export default function TwoFaSetupPage() {
@@ -77,7 +78,12 @@ export default function TwoFaSetupPage() {
     setError(null);
     try {
       const data = await confirmEnroll2fa(preAuth, totp);
-      if (data.access && data.role) {
+      if (data.access && data.role && !isSchoolRole(data.role)) {
+        clearSchoolSession();
+        setError(NOT_A_SCHOOL_ACCOUNT);
+        return;
+      }
+      if (data.access && isSchoolRole(data.role)) {
         applyAuthSuccess(data);
         setSession(data.access, data.role, data.me);
         forgetWelcome();

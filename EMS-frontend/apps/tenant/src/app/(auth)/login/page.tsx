@@ -15,6 +15,7 @@ import {
   login,
   me,
   navigateAfterAuth,
+  NOT_A_SCHOOL_ACCOUNT,
   refresh,
 } from "@/lib/api/auth";
 import { ApiRequestError } from "@/lib/api/client";
@@ -24,7 +25,7 @@ import { MARKETING_URL } from "@/lib/api/config";
 import { lookupSchoolName } from "@/lib/api/school";
 import { getTenantSlug } from "@/lib/api/tenant";
 import { useAuth } from "@/lib/auth/auth-provider";
-import { clearSchoolSession, hasSessionHint, setAccessToken } from "@/lib/auth/token-store";
+import { clearSchoolSession, hasSessionHint, isSchoolRole, setAccessToken } from "@/lib/auth/token-store";
 import { parseCodes, savePendingCodes } from "@/lib/parent/linking-codes";
 import {
   LOGIN_ROLE_OPTIONS,
@@ -83,7 +84,7 @@ function LoginForm() {
         try {
           const profile = await me();
           if (!live) return;
-          if (profile.role) {
+          if (isSchoolRole(profile.role)) {
             setSession(refreshed.access, profile.role, profile);
             go(profile.role);
             return;
@@ -132,6 +133,13 @@ function LoginForm() {
     setFormError(null);
     try {
       const data = await login(values.email, values.password);
+      // A platform account (only possible off a school host) never gets a
+      // session here, and the school app never sends anyone to the platform app.
+      if (data.role && !isSchoolRole(data.role)) {
+        clearSchoolSession();
+        setFormError(NOT_A_SCHOOL_ACCOUNT);
+        return;
+      }
       if (data.requires_2fa && data.pre_auth_token) {
         applyPreAuthChallenge(data);
         if (data.enrollment_required) {
@@ -141,7 +149,7 @@ function LoginForm() {
         }
         return;
       }
-      if (data.access && data.role) {
+      if (data.access && isSchoolRole(data.role)) {
         applyAuthSuccess(data);
         setSession(data.access, data.role, data.me);
         if (data.role === "parent") savePendingCodes(codes);
@@ -264,7 +272,7 @@ function LoginForm() {
               Quick pick (dev mocks)
             </h2>
             <div className="flex flex-col gap-2">
-              {LOGIN_ROLE_OPTIONS.filter((o) => o.role !== "platform_admin").map(
+              {LOGIN_ROLE_OPTIONS.map(
                 (option) => (
                   <button
                     key={option.role}

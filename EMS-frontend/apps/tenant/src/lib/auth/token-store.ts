@@ -11,12 +11,15 @@ import { clearCsrfToken } from "@/lib/api/csrf";
  * Platform sessions use separate keys (`apps/platform`).
  */
 
-export type SchoolRole =
-  | "admin"
-  | "teacher"
-  | "bursar"
-  | "parent"
-  | "platform_admin";
+/**
+ * Roles the school app signs in. A platform admin is not one of them: the
+ * school app never opens a platform session or sends anyone to the platform app.
+ */
+export type SchoolRole = "admin" | "teacher" | "bursar" | "parent";
+
+export function isSchoolRole(value: unknown): value is SchoolRole {
+  return value === "admin" || value === "teacher" || value === "bursar" || value === "parent";
+}
 
 const ACCESS_KEY = "ems_school_access";
 const ROLE_KEY = "ems_school_role";
@@ -92,7 +95,7 @@ export function getRole(): SchoolRole | null {
   if (memoryRole) return memoryRole;
   if (!canUseStorage()) return null;
   const raw = sessionStorage.getItem(ROLE_KEY);
-  return (raw as SchoolRole | null) ?? null;
+  return isSchoolRole(raw) ? raw : null;
 }
 
 export function setRole(role: SchoolRole | null): void {

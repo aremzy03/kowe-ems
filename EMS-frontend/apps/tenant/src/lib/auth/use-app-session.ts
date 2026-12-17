@@ -16,7 +16,6 @@ const ROLE_DISPLAY: Record<SchoolRole, string> = {
   teacher: "Teacher",
   bursar: "Bursar",
   parent: "Parent",
-  platform_admin: "Platform admin",
 };
 
 function liveDisplayName(role: SchoolRole | null): string {

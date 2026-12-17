@@ -62,7 +62,6 @@ jobs:
       NEXT_PUBLIC_PLATFORM_API_URL: https://api.kowe-staging.app
       NEXT_PUBLIC_ROOT_DOMAIN: kowe-staging.app
       NEXT_PUBLIC_PLATFORM_HOST: platform.kowe-staging.app
-      NEXT_PUBLIC_PLATFORM_ORIGIN: https://platform.kowe-staging.app
       NEXT_PUBLIC_USE_MOCKS: "false"
       NEXT_PUBLIC_SCHOOL_DOMAIN: kowe-staging.app
     steps:

@@ -632,7 +632,7 @@ EMS-frontend changes for deployment (D3, D6, D18).
 
 **Verify:** typecheck and lint are clean.
 ```bash
-cd EMS-frontend && docker build -f apps/tenant/Dockerfile --build-arg NEXT_PUBLIC_TENANT_API_URL=https://api.kowe-staging.app --build-arg NEXT_PUBLIC_ROOT_DOMAIN=kowe-staging.app --build-arg NEXT_PUBLIC_PLATFORM_HOST=platform.kowe-staging.app --build-arg NEXT_PUBLIC_PLATFORM_ORIGIN=https://platform.kowe-staging.app -t kowe-tenant:local .
+cd EMS-frontend && docker build -f apps/tenant/Dockerfile --build-arg NEXT_PUBLIC_TENANT_API_URL=https://api.kowe-staging.app --build-arg NEXT_PUBLIC_ROOT_DOMAIN=kowe-staging.app --build-arg NEXT_PUBLIC_PLATFORM_HOST=platform.kowe-staging.app -t kowe-tenant:local .
 ```
 The build succeeds from a clean cache, and the container reports **healthy**. Do the same for platform.
 

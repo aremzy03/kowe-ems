@@ -64,7 +64,7 @@ required reviewers to `production` as a second gate. Every name below is set in
 | `NEXT_PUBLIC_PLATFORM_API_URL` | platform build | `https://api.kowe-staging.app` | `https://api.kowe.app` |
 | `NEXT_PUBLIC_ROOT_DOMAIN` | tenant and platform builds | `kowe-staging.app` | `kowe.app` |
 | `NEXT_PUBLIC_PLATFORM_HOST` | tenant build | `platform.kowe-staging.app` | `platform.kowe.app` |
-| `NEXT_PUBLIC_PLATFORM_ORIGIN` | tenant build; platform smoke test | `https://platform.kowe-staging.app` | `https://platform.kowe.app` |
+| `NEXT_PUBLIC_PLATFORM_ORIGIN` | platform smoke test only (the school app never links to the platform app) | `https://platform.kowe-staging.app` | `https://platform.kowe.app` |
 | `SMOKE_TENANT_HOST` | smoke test | `demo.kowe-staging.app` | a real school, e.g. `greenfield.kowe.app` |
 | `DOKPLOY_URL` | deploy | `https://ops.kowe.app` | `https://ops.kowe.app` |
 | `DOKPLOY_APP_API` | deploy | Dokploy application id | Dokploy application id |
