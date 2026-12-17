@@ -97,7 +97,7 @@ export function ResolveOverpaymentModal({
       {info.isLoading ? (
         <p className="text-sm text-ink/70">Loading…</p>
       ) : info.isError ? (
-        <p className="text-sm text-danger">{formatApiError(info.error, "Could not load this invoice")}</p>
+        <p role="alert" className="text-sm text-danger-ink">{formatApiError(info.error, "Could not load this invoice")}</p>
       ) : data ? (
         <div className="space-y-4 text-sm">
           <p>
@@ -179,7 +179,7 @@ export function ResolveOverpaymentModal({
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                 />
-                <p className="mt-1 text-xs text-ink/65">Up to {formatNaira(cap)}.</p>
+                <p className="mt-1 text-xs text-ink/70">Up to {formatNaira(cap)}.</p>
               </div>
               <div>
                 <Label htmlFor="resolve-reason">
@@ -194,14 +194,14 @@ export function ResolveOverpaymentModal({
                 />
               </div>
               {mode === "refund" && method === "paystack" ? (
-                <p className="text-xs text-ink/65">
+                <p className="text-xs text-ink/70">
                   Make the refund in the Paystack dashboard first; this only records it.
                 </p>
               ) : null}
             </>
           )}
           {save.isError ? (
-            <p role="alert" className="text-danger">
+            <p role="alert" className="text-danger-ink">
               {formatApiError(save.error, "Could not save")}
             </p>
           ) : null}

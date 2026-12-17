@@ -5,9 +5,14 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AuthShell } from "@/components/layout/AuthShell";
-import { Button, Input, Label } from "@/components/ui";
+import {
+  Button,
+  buttonClass,
+  Input,
+  Label,
+} from "@/components/ui";
 import { apiFetch, ApiRequestError } from "@/lib/api/client";
-import { mapDrfErrors } from "@/lib/api/errors";
+import { mapDrfErrors, formatApiError } from "@/lib/api/errors";
 import { formatCode, normalizeCode } from "@/lib/parent/linking-codes";
 
 type RedeemResponse = {
@@ -52,9 +57,9 @@ function LinkStudentForm() {
       await queryClient.invalidateQueries({ queryKey: ["academics", "my-students"] });
     } catch (err) {
       if (err instanceof ApiRequestError) {
-        setError(mapDrfErrors(err.data).form ?? err.message);
+        setError(mapDrfErrors(err.data).form ?? formatApiError(err, "Could not link the student"));
       } else {
-        setError(err instanceof Error ? err.message : "Link failed");
+        setError(formatApiError(err, "Could not link the student"));
       }
     } finally {
       setBusy(false);
@@ -65,14 +70,12 @@ function LinkStudentForm() {
     <AuthShell>
       <div className="rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink bg-paper-card p-6 shadow-nb-lg sm:p-8">
         <p
-          className="mb-1 text-sm text-accent-1"
-          style={{ fontFamily: "var(--font-accent)" }}
+          className="font-accent mb-1 text-sm text-accent-1-ink"
         >
           Parent
         </p>
         <h1
-          className="text-3xl font-bold"
-          style={{ fontFamily: "var(--font-heading)" }}
+          className="font-heading text-3xl font-bold"
         >
           Link student
         </h1>
@@ -89,28 +92,25 @@ function LinkStudentForm() {
                 Fees, results and attendance now show on your parent home.
               </p>
             </div>
-            <Link href="/parent">
-              <Button className="w-full" size="lg">
-                Go to parent home
-              </Button>
+            <Link href="/parent" className={buttonClass({ size: "lg", className: "w-full" })}>
+              Go to parent home
             </Link>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <div>
               <Label htmlFor="linking-code">Linking code</Label>
-              <Input
+              <Input className="font-mono"
                 id="linking-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 autoComplete="off"
                 autoCapitalize="characters"
                 placeholder="ABCD-EFGH"
-                style={{ fontFamily: "var(--font-mono)" }}
               />
             </div>
             {error ? (
-              <p className="text-sm font-medium text-danger">{error}</p>
+              <p role="alert" className="text-sm font-medium text-danger-ink">{error}</p>
             ) : null}
             <Button type="submit" className="w-full" size="lg" disabled={busy}>
               {busy ? "Linking…" : "Link student"}

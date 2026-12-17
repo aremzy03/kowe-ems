@@ -80,8 +80,16 @@ REST_FRAMEWORK = {
         'auth_email': '5/hour',
         'auth_user': '5/min',
         'auth_refresh': '300/min',
+        'signup_check': '60/min',
+        'signup_create': '5/day',
+        'school_lookup': '60/min',
+        'school_search': '40/min',
     },
 }
+
+# Self-serve signup: no Turnstile unless a test sets it; no platform email.
+TURNSTILE_SECRET_KEY = ''
+PLATFORM_SIGNUP_NOTIFY_EMAIL = []
 
 # PostHog is never called from tests (tests that need it mock the SDK and
 # override POSTHOG_ENABLED).

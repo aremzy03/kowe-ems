@@ -478,12 +478,20 @@ export const financeApi = {
       body: { reason },
       auth: true,
     }),
-  /** Fees some active students haven't been billed for (current term by default). */
-  unbilledFees: (term?: string) =>
-    apiFetch<{ term: { id: string; name: string } | null; results: UnbilledFee[] }>(
-      `/api/finance/fee-structures/unbilled/${term ? `?term=${encodeURIComponent(term)}` : ""}`,
+  /**
+   * Fees not yet billed in a term. With class_level / arm it is exactly what
+   * one Generate run for that class would bill (its preview); ``students`` is
+   * how many distinct students that is.
+   */
+  unbilledFees: (term?: string, scope?: { class_level?: string; arm?: string }) => {
+    const qs = new URLSearchParams(
+      Object.entries({ term, ...scope }).filter(([, v]) => Boolean(v)) as [string, string][],
+    ).toString();
+    return apiFetch<{ term: { id: string; name: string } | null; results: UnbilledFee[]; students: number }>(
+      `/api/finance/fee-structures/unbilled/${qs ? `?${qs}` : ""}`,
       { auth: true },
-    ),
+    );
+  },
   /** Students placed in a term (or any student with all_terms=1), for admin and bursar. */
   searchStudents: (params: { term?: string; search?: string; all_terms?: "1" }) => {
     const qs = new URLSearchParams(

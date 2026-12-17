@@ -117,7 +117,9 @@ def _tenant_row(tenant):
         'slug': _tenant_slug(tenant, primary_domain),
         'primary_domain': primary_domain,
         'is_active': tenant.is_active,
+        'created_via': tenant.created_via,
         'created_at': tenant.created_at,
+        'state': tenant.state,
     }
 
 
@@ -130,10 +132,13 @@ class TenantProvisionSerializer(serializers.Serializer):
     school_name = serializers.CharField(max_length=255)
     slug = serializers.CharField(max_length=40)
     admin_email = serializers.EmailField()
+    # Optional; one of NG_STATES (checked in create_school).
+    state = serializers.CharField(max_length=40, required=False, allow_blank=True)
 
 
 class TenantUpdateSerializer(serializers.Serializer):
     school_name = serializers.CharField(max_length=255, required=False)
+    state = serializers.CharField(max_length=40, required=False, allow_blank=True)
     is_active = serializers.BooleanField(required=False)
 
 
@@ -168,7 +173,8 @@ def _school_or_404(pk):
 class PlatformTenantListView(APIView):
     """
     GET  /api/platform/tenants/ — schools (public tenant omitted), paged,
-         ``?search=`` on school name, slug or schema. The body carries
+         ``?search=`` on school name, slug or schema; ``?created_via=``
+         ``platform`` or ``self_serve``. The body carries
          ``root_domain`` beside the page fields.
     POST /api/platform/tenants/ {school_name, slug, admin_email} — provision
          a school: schema + tenant migrations, primary domain
@@ -193,6 +199,14 @@ class PlatformTenantListView(APIView):
                 | Q(schema_name__icontains=search)
                 | Q(domains__domain__icontains=search)
             ).distinct()
+        created_via = (request.query_params.get('created_via') or '').strip()
+        if created_via:
+            if created_via not in Tenant.CreatedVia.values:
+                return Response(
+                    {'created_via': f'Choose one of: {", ".join(Tenant.CreatedVia.values)}.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            tenants = tenants.filter(created_via=created_via)
         paginator = StandardPagination()
         page = paginator.paginate_queryset(tenants, request, view=self)
         response = paginator.get_paginated_response([_tenant_row(t) for t in page])
@@ -219,7 +233,7 @@ class PlatformTenantDetailView(APIView):
     """
     GET   /api/platform/tenants/{id}/ — school row plus members, admins,
           pending admin invites, settlement account, revenue, last webhook.
-    PATCH /api/platform/tenants/{id}/ {school_name?, is_active?}. Turning a
+    PATCH /api/platform/tenants/{id}/ {school_name?, state?, is_active?}. Turning a
           school inactive locks every user out and stops webhook routing to it.
     """
 

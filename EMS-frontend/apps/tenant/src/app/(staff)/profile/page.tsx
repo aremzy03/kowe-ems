@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Button, Card, CardBody, Input, Label, PageHeader } from "@/components/ui";
 import { Toast } from "@/components/ui/client";
 import { AnalyticsPreferenceCard } from "@/components/account/AnalyticsPreferenceCard";
+import { AppearanceCard } from "@/components/account/AppearanceCard";
 import { ChangePasswordCard } from "@/components/account/ChangePasswordCard";
 import { TwoFactorCard } from "@/components/account/TwoFactorCard";
 import { updateMyProfile } from "@/lib/api/auth";
@@ -81,10 +82,10 @@ export default function ProfilePage() {
                 />
               </div>
             </div>
-            <p className="text-xs text-ink/65">
+            <p className="text-xs text-ink/70">
               Your name is shared by every school you belong to on Kowe.
             </p>
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
             <Button
               type="submit"
               disabled={!profile || save.isPending || unchanged || !(draft.first_name.trim() || draft.last_name.trim())}
@@ -97,6 +98,7 @@ export default function ProfilePage() {
 
       <ChangePasswordCard />
       <TwoFactorCard />
+      <AppearanceCard />
       <AnalyticsPreferenceCard />
 
       <Toast open={saved} message="Name saved." onClose={() => setSaved(false)} />

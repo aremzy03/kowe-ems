@@ -19,7 +19,7 @@ import { formatApiError } from "@/lib/api/errors";
 import { useAppSession } from "@/lib/auth/use-app-session";
 import { TeacherToday } from "@/components/timetable/TodayLessons";
 
-const LINK = "text-sm font-semibold text-accent-1 underline-offset-2 hover:underline";
+const LINK = "text-sm font-semibold text-accent-1-ink underline-offset-2 hover:underline";
 
 function assignmentStatus(a: AssignmentProgress): {
   label: string;
@@ -63,7 +63,7 @@ function AssignmentCard({ a }: { a: AssignmentProgress }) {
                 <li key={c.id}>
                   <div className="flex justify-between gap-2">
                     <span>{c.name}</span>
-                    <span className="text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
+                    <span className="text-ink/70 font-mono">
                       {c.scored} of {a.student_count}
                     </span>
                   </div>
@@ -80,9 +80,9 @@ function AssignmentCard({ a }: { a: AssignmentProgress }) {
         ) : (
           <p className="text-sm text-ink/70">Ask an admin to set this subject&apos;s assessment scheme.</p>
         )}
-        {missing && !a.is_published ? <p className="text-xs text-ink/65">{missing}</p> : null}
+        {missing && !a.is_published ? <p className="text-xs text-ink/70">{missing}</p> : null}
         {!a.is_published ? (
-          <Link href={`/teacher/marks?assignment=${a.assignment}`} className={LINK} style={{ fontFamily: "var(--font-heading)" }}>
+          <Link href={`/teacher/marks?assignment=${a.assignment}`} className={`${LINK} font-heading`}>
             {a.is_complete ? "Review marks" : "Enter marks"}
           </Link>
         ) : null}
@@ -160,7 +160,7 @@ export default function TeacherHomePage() {
       />
       {progress.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
       {progress.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(progress.error, "Could not load your classes")}
         </p>
       ) : null}
@@ -172,8 +172,8 @@ export default function TeacherHomePage() {
       {data ? (
         <>
           {data.form_classes.length > 0 ? (
-            <section className="mb-8" aria-label="Form class">
-              <h2 className="mb-3 text-xl font-bold" style={{ fontFamily: "var(--font-heading)" }}>
+            <section className="mb-8" aria-labelledby="home-form-class">
+              <h2 id="home-form-class" className="mb-3 font-heading text-xl font-bold">
                 Form class
               </h2>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -184,8 +184,8 @@ export default function TeacherHomePage() {
             </section>
           ) : null}
 
-          <section aria-label="Subjects you teach">
-            <h2 className="mb-3 text-xl font-bold" style={{ fontFamily: "var(--font-heading)" }}>
+          <section aria-labelledby="home-mark-entry">
+            <h2 id="home-mark-entry" className="mb-3 font-heading text-xl font-bold">
               Mark entry
             </h2>
             {data.assignments.length === 0 ? (

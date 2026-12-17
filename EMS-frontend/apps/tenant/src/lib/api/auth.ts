@@ -263,6 +263,23 @@ export async function acceptInvite(payload: AcceptInvitePayload) {
   });
 }
 
+/** Session from the self-serve signup hand-off, plus the school's name. */
+export type HandoffResponse = LoginResponse & { school_name?: string };
+
+/**
+ * Spend the one-time ticket kowe.app/start put in the /welcome link
+ * (EMS-Self-Serve-Signup-Playbook.md, D9). A refused ticket is a 400 whose
+ * body may carry the owner's ``email`` for the login page.
+ */
+export async function handoff(ticket: string) {
+  return apiFetch<HandoffResponse>("/api/auth/handoff/", {
+    method: "POST",
+    body: { ticket },
+    auth: false,
+    scope: "tenant",
+  });
+}
+
 /** Step 1: emails a confirmation link. No account exists until step 2. */
 export type ParentSignupPayload = {
   email: string;

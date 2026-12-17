@@ -103,7 +103,7 @@ export default function GradingScalePage() {
                           style={{ fontFamily: "var(--font-mono)" }}
                         />
                       </TD>
-                      <TD className="whitespace-nowrap text-sm text-ink/65" style={{ fontFamily: "var(--font-mono)" }}>
+                      <TD className="whitespace-nowrap text-sm text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
                         {saved?.range ?? "—"}
                       </TD>
                       <TD>
@@ -145,12 +145,12 @@ export default function GradingScalePage() {
                 </Button>
               ) : null}
             </div>
-            <p className="text-xs text-ink/60">
+            <p className="text-xs text-ink/70">
               The lowest grade must start at 0. Changes show on results and report cards straight away,
               including published ones.
             </p>
             {error ? (
-              <p role="alert" className="text-sm text-danger">
+              <p role="alert" className="text-sm text-danger-ink">
                 {error}
               </p>
             ) : null}

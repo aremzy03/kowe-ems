@@ -156,7 +156,7 @@ function AdminTranscriptsInner() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {error}
         </p>
       ) : null}
@@ -190,23 +190,23 @@ function AdminTranscriptsInner() {
                           <Link href={`/admin/students/${row.student}`} className="font-medium underline-offset-2 hover:underline">
                             {row.student_name}
                           </Link>
-                          <div className="text-xs text-ink/60" style={{ fontFamily: "var(--font-mono)" }}>
+                          <div className="text-xs text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
                             {row.admission_number}
                           </div>
                         </TD>
                         <TD className="max-w-xs text-sm">
                           {row.purpose}
-                          {row.recipient ? <div className="text-xs text-ink/65">To: {row.recipient}</div> : null}
+                          {row.recipient ? <div className="text-xs text-ink/70">To: {row.recipient}</div> : null}
                         </TD>
                         <TD className="text-sm">
                           {formatDay(row.created_at)}
-                          <div className="text-xs text-ink/65">by {row.requested_by || "—"}</div>
+                          <div className="text-xs text-ink/70">by {row.requested_by || "—"}</div>
                         </TD>
                         <TD className="text-sm">
                           <Badge variant={STATUS_VARIANT[row.status]}>{row.status_label}</Badge>
                           {row.status === "pending" ? (
                             <div className="mt-1 space-y-1">
-                              <p className="text-xs text-ink/65">
+                              <p className="text-xs text-ink/70">
                                 {row.published_terms
                                   ? `${row.published_terms} published ${row.published_terms === 1 ? "term" : "terms"}`
                                   : "No published terms"}
@@ -224,7 +224,7 @@ function AdminTranscriptsInner() {
                             </div>
                           ) : null}
                           {row.status === "declined" ? (
-                            <div className="mt-1 max-w-xs text-xs text-ink/65">{row.decline_reason}</div>
+                            <div className="mt-1 max-w-xs text-xs text-ink/70">{row.decline_reason}</div>
                           ) : null}
                         </TD>
                         <TD className="text-right">
@@ -328,18 +328,18 @@ function AdminTranscriptsInner() {
                       <Link href={`/admin/students/${t.student}`} className="font-medium underline-offset-2 hover:underline">
                         {t.student_name}
                       </Link>
-                      {t.purpose ? <div className="text-xs text-ink/65">{t.purpose}</div> : null}
+                      {t.purpose ? <div className="text-xs text-ink/70">{t.purpose}</div> : null}
                     </TD>
                     <TD className="text-sm">{t.sessions_covered}</TD>
                     <TD className="text-sm">
                       {formatDateTime(t.issued_at)}
-                      <div className="text-xs text-ink/65">by {t.issued_by || "—"}</div>
+                      <div className="text-xs text-ink/70">by {t.issued_by || "—"}</div>
                     </TD>
                     <TD className="text-sm">
                       {t.revoked_at ? (
                         <>
                           <Badge variant="danger">Revoked</Badge>
-                          <div className="mt-1 max-w-xs text-xs text-ink/65">{t.revoke_reason}</div>
+                          <div className="mt-1 max-w-xs text-xs text-ink/70">{t.revoke_reason}</div>
                         </>
                       ) : (
                         <Badge variant="success">Valid</Badge>
@@ -422,7 +422,7 @@ function AdminTranscriptsInner() {
             onChange={(e) => setReason(e.target.value)}
             placeholder={reasonFor?.kind === "revoke" ? "Issued with the wrong date of birth" : "Please collect it from the school office"}
           />
-          <p className="text-xs text-ink/65">
+          <p className="text-xs text-ink/70">
             {reasonFor?.kind === "revoke"
               ? "Anyone checking the code will see the transcript is no longer valid. The reason stays private to the school."
               : "The parent sees this reason in the app and by email."}

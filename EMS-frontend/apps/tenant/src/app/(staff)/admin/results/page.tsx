@@ -276,7 +276,7 @@ export default function AdminPublishResultsPage() {
       />
 
       {catalogError ? (
-        <p className="text-sm text-danger">
+        <p className="text-sm text-danger-ink">
           {catalogError instanceof Error ? catalogError.message : "Could not load classes and terms."}
         </p>
       ) : null}
@@ -342,11 +342,11 @@ export default function AdminPublishResultsPage() {
         </CardBody>
       </Card>
 
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
 
       {ready && status.isLoading ? <p className="text-sm text-ink/70">Loading class results…</p> : null}
       {status.isError ? (
-        <p className="text-sm text-danger">{publishErrorMessage(status.error)}</p>
+        <p className="text-sm text-danger-ink">{publishErrorMessage(status.error)}</p>
       ) : null}
 
       {data ? (
@@ -361,7 +361,7 @@ export default function AdminPublishResultsPage() {
                 ] as const
               ).map(([label, value]) => (
                 <div key={label} className="rounded-[var(--radius-nb-sm)] border border-ink/25 p-3">
-                  <p className="text-xs text-ink/65">{label}</p>
+                  <p className="text-xs text-ink/70">{label}</p>
                   <p className="text-xl font-bold" style={{ fontFamily: "var(--font-mono)" }}>{value}</p>
                 </div>
               ))}
@@ -403,10 +403,10 @@ export default function AdminPublishResultsPage() {
                       <span>
                         {s.subject_name}
                         {s.teachers.length ? (
-                          <span className="text-ink/60"> · {s.teachers.join(", ")}</span>
+                          <span className="text-ink/70"> · {s.teachers.join(", ")}</span>
                         ) : null}
                       </span>
-                      <span className={s.is_ready ? "font-medium text-success" : "text-ink/55"}>
+                      <span className={s.is_ready ? "font-medium text-success" : "text-ink/70"}>
                         {s.is_ready && s.ready_at
                           ? `Ready ${new Date(s.ready_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
                           : "Not yet"}
@@ -461,7 +461,7 @@ export default function AdminPublishResultsPage() {
                 disabled={data.student_count === 0}
               />
             </div>
-            <p className="text-xs text-ink/65">
+            <p className="text-xs text-ink/70">
               {anyPublished
                 ? "Published results are locked: scores, recompute and teacher remarks are blocked until you unpublish."
                 : data.with_summary < data.student_count
@@ -512,7 +512,7 @@ export default function AdminPublishResultsPage() {
                       <Link href={`/admin/students/${row.student}`} className="font-medium underline-offset-2 hover:underline">
                         {row.student_name}
                       </Link>
-                      <div className="text-xs text-ink/65" style={{ fontFamily: "var(--font-mono)" }}>
+                      <div className="text-xs text-ink/70" style={{ fontFamily: "var(--font-mono)" }}>
                         {row.admission_number}
                       </div>
                     </TD>
@@ -528,7 +528,7 @@ export default function AdminPublishResultsPage() {
                         <Badge variant="info">Draft</Badge>
                       )}
                       {row.missing_marks ? (
-                        <span className="mt-1 block text-xs text-danger">
+                        <span className="mt-1 block text-xs text-danger-ink">
                           {plural(row.missing_marks, "mark")} missing
                         </span>
                       ) : null}
@@ -569,7 +569,7 @@ export default function AdminPublishResultsPage() {
             {broadsheet.isLoading ? (
               <p className="p-4 text-sm text-ink/70">Loading broadsheet…</p>
             ) : broadsheet.isError ? (
-              <p className="p-4 text-sm text-danger">{publishErrorMessage(broadsheet.error)}</p>
+              <p className="p-4 text-sm text-danger-ink">{publishErrorMessage(broadsheet.error)}</p>
             ) : broadsheet.data && broadsheet.data.columns.length ? (
               <Table>
                 <THead>

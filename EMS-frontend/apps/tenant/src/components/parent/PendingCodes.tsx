@@ -86,11 +86,11 @@ export function PendingCodes() {
           {outcome.failed.length ? (
             <p className="text-ink">
               {outcome.failed.length === 1 ? "This code didn't work" : "These codes didn't work"}:{" "}
-              <span style={{ fontFamily: "var(--font-mono)" }}>
+              <span className="font-mono">
                 {outcome.failed.map(formatCode).join(", ")}
               </span>
               . It may be used or expired. Ask the school for a new one, then{" "}
-              <Link href="/link-student" className="font-semibold text-accent-1 underline">
+              <Link href="/link-student" className="font-semibold text-accent-1-ink underline">
                 link a student
               </Link>
               .

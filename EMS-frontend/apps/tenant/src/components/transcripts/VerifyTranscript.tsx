@@ -12,7 +12,7 @@ import { formatDay } from "@/lib/format-date";
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[8.5rem_1fr] gap-3 py-1.5 text-sm">
-      <dt className="text-ink/65">{label}</dt>
+      <dt className="text-ink/70">{label}</dt>
       <dd className="min-w-0 break-words font-medium">{children}</dd>
     </div>
   );
@@ -88,7 +88,7 @@ export function VerifyTranscript({ code }: { code?: string }) {
             Too many checks from this connection. Wait a minute and try again.
           </p>
         ) : check.isError ? (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-danger-ink">
             Couldn&apos;t check the code right now. Try again in a moment.
           </p>
         ) : null}
@@ -133,7 +133,7 @@ export function VerifyTranscript({ code }: { code?: string }) {
           </div>
         ) : null}
       </div>
-      <p className="mt-6 text-center text-xs text-ink/60">
+      <p className="mt-6 text-center text-xs text-ink/70">
         This page confirms who a transcript was issued to. Scores are only on the transcript itself.
       </p>
     </AuthShell>

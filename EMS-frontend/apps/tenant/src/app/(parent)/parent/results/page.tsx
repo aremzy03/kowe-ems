@@ -1,5 +1,6 @@
 "use client";
 
+import { formatApiError } from "@/lib/api/errors";
 import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -8,6 +9,7 @@ import {
   CardBody,
   EmptyState,
   PageHeader,
+  SectionError,
   Table,
   TBody,
   TD,
@@ -102,7 +104,7 @@ export default function ParentResultsPage() {
         setError(err.detail || "Results are not published for this term yet. The report card is unavailable.");
         return;
       }
-      const message = err instanceof Error ? err.message : "PDF download failed";
+      const message = formatApiError(err, "Could not download the report card");
       setError(
         /404|not published|unpublished/i.test(message)
           ? "Results are not published for this term yet. The report card is unavailable."
@@ -150,7 +152,7 @@ export default function ParentResultsPage() {
       />
       <ChildTermPicker terms={terms} value={termId} onChange={setTermId} />
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {error}
         </p>
       ) : null}
@@ -158,9 +160,7 @@ export default function ParentResultsPage() {
       {results.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
 
       {results.error ? (
-        <p role="alert" className="text-sm text-danger">
-          {results.error instanceof Error ? results.error.message : "Failed to load results"}
-        </p>
+        <SectionError what="results" error={results.error} onRetry={() => void results.refetch()} />
       ) : null}
 
       {!results.isLoading && !results.error && unpublished ? (
@@ -179,24 +179,24 @@ export default function ParentResultsPage() {
             <div className="grid gap-3 sm:grid-cols-3">
               <Card>
                 <CardBody className="space-y-1 py-4">
-                  <p className="text-sm font-medium text-ink/65">Average</p>
-                  <p className="text-2xl font-bold" style={{ fontFamily: "var(--font-mono)" }}>
+                  <p className="text-sm font-medium text-ink/70">Average</p>
+                  <p className="font-mono text-2xl font-bold">
                     {mono(summary.overall_average)}
                   </p>
                 </CardBody>
               </Card>
               <Card>
                 <CardBody className="space-y-1 py-4">
-                  <p className="text-sm font-medium text-ink/65">Position in class</p>
-                  <p className="text-2xl font-bold" style={{ fontFamily: "var(--font-mono)" }}>
+                  <p className="text-sm font-medium text-ink/70">Position in class</p>
+                  <p className="font-mono text-2xl font-bold">
                     {mono(summary.position_display ?? summary.class_position)}
                   </p>
                 </CardBody>
               </Card>
               <Card>
                 <CardBody className="space-y-1 py-4">
-                  <p className="text-sm font-medium text-ink/65">Term</p>
-                  <p className="text-lg font-bold" style={{ fontFamily: "var(--font-heading)" }}>
+                  <p className="text-sm font-medium text-ink/70">Term</p>
+                  <p className="font-heading text-lg font-bold">
                     {termTitle || "—"}
                   </p>
                 </CardBody>
@@ -220,7 +220,7 @@ export default function ParentResultsPage() {
                 <TBody>
                   {subjects.length === 0 ? (
                     <TR>
-                      <TD colSpan={4} className="text-sm text-ink/65">
+                      <TD colSpan={4} className="text-sm text-ink/70">
                         No subject scores for this term.
                       </TD>
                     </TR>
@@ -235,7 +235,7 @@ export default function ParentResultsPage() {
                         hasBreakdown ? (
                           <button
                             type="button"
-                            className={`text-sm font-medium underline underline-offset-2 ${className}`}
+                            className={`inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-2 sm:min-h-0 ${className}`}
                             aria-expanded={expanded}
                             onClick={() => setOpen(expanded ? null : key)}
                           >
@@ -249,9 +249,9 @@ export default function ParentResultsPage() {
                               {row.subject_name ?? "—"}
                               {toggle("mt-1 block font-normal sm:hidden")}
                             </TD>
-                            <TD className="text-right" style={{ fontFamily: "var(--font-mono)" }}>
+                            <TD className="font-mono text-right">
                               {row.is_assessed === false ? (
-                                <span className="text-sm text-ink/60" style={{ fontFamily: "var(--font-body)" }}>
+                                <span className="font-body text-sm text-ink/70">
                                   Not assessed
                                 </span>
                               ) : (
@@ -261,9 +261,9 @@ export default function ParentResultsPage() {
                             <TD>
                               {row.grade ? (
                                 <span>
-                                  <strong style={{ fontFamily: "var(--font-mono)" }}>{row.grade}</strong>
+                                  <strong className="font-mono">{row.grade}</strong>
                                   {row.grade_remark ? (
-                                    <span className="text-ink/65 max-sm:block max-sm:text-xs">
+                                    <span className="text-ink/70 max-sm:block max-sm:text-xs">
                                       <span className="max-sm:hidden"> · </span>
                                       {row.grade_remark}
                                     </span>
@@ -282,7 +282,7 @@ export default function ParentResultsPage() {
                                   {row.components!.map((c) => (
                                     <li key={c.name}>
                                       {c.name}:{" "}
-                                      <span style={{ fontFamily: "var(--font-mono)" }}>
+                                      <span className="font-mono">
                                         {scoreText(c.score)} / {scoreText(c.max_score)}
                                       </span>
                                     </li>
@@ -301,14 +301,14 @@ export default function ParentResultsPage() {
           </Card>
 
           {subjects.some((row) => row.is_assessed === false) ? (
-            <p className="text-sm text-ink/65">
+            <p className="text-sm text-ink/70">
               &ldquo;Not assessed&rdquo; means no marks were entered for that subject this term. It is not
               counted in the average.
             </p>
           ) : null}
 
           {payload.grading_scale?.length ? (
-            <p className="text-xs text-ink/60">
+            <p className="text-xs text-ink/70">
               Grades: {payload.grading_scale.map((b) => `${b.grade} ${b.range}`).join(" · ")}
             </p>
           ) : null}

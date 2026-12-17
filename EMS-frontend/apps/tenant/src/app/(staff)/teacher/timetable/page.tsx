@@ -43,12 +43,12 @@ export default function TeacherTimetablePage() {
       />
       {week.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
       {week.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(week.error, "Could not load your timetable")}
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {error}
         </p>
       ) : null}

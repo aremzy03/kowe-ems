@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Input, Label } from "@/components/ui";
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Input, Label, SectionError } from "@/components/ui";
 import { downloadBlob } from "@/lib/api/assessment";
 import { formatApiError } from "@/lib/api/errors";
 import { transcriptFileName, transcriptsApi, type TranscriptRequest } from "@/lib/api/transcripts";
@@ -36,6 +36,8 @@ export function ParentTranscripts({
 
   const requests = useQuery({ queryKey: ["transcripts", "requests"], queryFn: () => transcriptsApi.requests() });
   const rows = (requests.data ?? []).filter((r) => r.student === childId);
+  // Couldn't load past requests: don't let a parent ask twice without knowing.
+  const listFailed = requests.isError && requests.data === undefined;
   const waiting = rows.some((r) => r.status === "pending");
 
   const create = useMutation({
@@ -68,9 +70,9 @@ export function ParentTranscripts({
   return (
     <Card id="transcripts">
       <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-        <CardTitle>Transcript</CardTitle>
+        <CardTitle as="h2">Transcript</CardTitle>
         {!open ? (
-          <Button size="sm" variant="secondary" disabled={waiting} onClick={() => setOpen(true)}>
+          <Button size="sm" variant="secondary" disabled={waiting || listFailed} onClick={() => setOpen(true)}>
             Request a transcript
           </Button>
         ) : null}
@@ -122,9 +124,18 @@ export function ParentTranscripts({
 
         {notice ? <p className="rounded-[var(--radius-nb-sm)] border border-ink bg-wash-success px-3 py-2">{notice}</p> : null}
         {error ? (
-          <p role="alert" className="text-danger">
+          <p role="alert" className="text-danger-ink">
             {error}
           </p>
+        ) : null}
+
+        {listFailed ? (
+          <SectionError
+            compact
+            what="your transcript requests"
+            error={requests.error}
+            onRetry={() => void requests.refetch()}
+          />
         ) : null}
 
         {rows.length ? (
@@ -133,10 +144,10 @@ export function ParentTranscripts({
               <li key={row.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
                 <div className="min-w-0 space-y-1">
                   <p className="font-medium">{row.purpose}</p>
-                  <p className="text-xs text-ink/65">
+                  <p className="text-xs text-ink/70">
                     Asked {formatDay(row.created_at)}
                     {row.issued ? ` · issued ${formatDay(row.issued.issued_at)} · ` : ""}
-                    {row.issued ? <span style={{ fontFamily: "var(--font-mono)" }}>{row.issued.code}</span> : null}
+                    {row.issued ? <span className="font-mono">{row.issued.code}</span> : null}
                   </p>
                   {row.status === "declined" && row.decline_reason ? (
                     <p className="text-xs">Reason: {row.decline_reason}</p>

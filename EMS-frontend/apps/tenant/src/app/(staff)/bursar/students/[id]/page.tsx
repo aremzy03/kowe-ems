@@ -1,11 +1,13 @@
 "use client";
 
+import { formatShortDay } from "@/lib/format-date";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { ReceiptButton } from "@/components/finance/ReceiptButton";
 import {
   Badge,
+  buttonClass,
   Card,
   CardBody,
   CardHeader,
@@ -23,7 +25,7 @@ import {
 } from "@/components/ui";
 import { formatApiError } from "@/lib/api/errors";
 import { financeApi } from "@/lib/api/finance";
-import { formatNaira } from "@/lib/format-money";
+import { formatNaira, formatNairaTotal } from "@/lib/format-money";
 import { useFinanceBase } from "@/lib/finance/use-finance-base";
 
 const n = (value?: string | null) => Number(value ?? 0);
@@ -80,25 +82,25 @@ export default function StudentFeesPage() {
       {history.isLoading ? (
         <p className="text-sm text-ink/70">Loading…</p>
       ) : history.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(history.error, "Could not load this student's fees")}
         </p>
       ) : data ? (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KpiCard label="Billed" value={formatNaira(n(data.totals.billed))} />
-            <KpiCard label="Paid" value={formatNaira(n(data.totals.paid))} tone="green" />
-            <KpiCard label="Still owed" value={formatNaira(n(data.totals.outstanding))} tone="coral" />
+            <KpiCard label="Billed" value={formatNairaTotal(n(data.totals.billed))} />
+            <KpiCard label="Paid" value={formatNairaTotal(n(data.totals.paid))} tone="green" />
+            <KpiCard label="Still owed" value={formatNairaTotal(n(data.totals.outstanding))} tone="coral" />
             <KpiCard
               label="Overpaid"
-              value={formatNaira(n(data.totals.credit))}
+              value={formatNairaTotal(n(data.totals.credit))}
               delta={n(data.totals.credit) > 0 ? "Carry over or refund it from the invoice" : undefined}
             />
           </div>
 
           <Card>
             <CardHeader>
-              <CardTitle>Invoices</CardTitle>
+              <CardTitle as="h2">Invoices</CardTitle>
             </CardHeader>
             <CardBody className="p-0">
               {data.invoices.length === 0 ? (
@@ -135,17 +137,23 @@ export default function StudentFeesPage() {
                           <Badge variant={statusVariant(inv.status)}>{inv.status_label}</Badge>
                         </TD>
                         <TD className="text-right">
-                          <Link href={`${base}/invoices/${inv.id}`} className="text-sm font-medium underline">
-                            View
-                          </Link>
-                          {n(inv.outstanding_amount) > 0 ? (
+                          <div className="flex items-center justify-end gap-3">
                             <Link
-                              href={`${base}/payments/manual?invoice=${inv.id}`}
-                              className="ml-3 text-sm font-medium underline"
+                              href={`${base}/invoices/${inv.id}`}
+                              className="inline-flex min-h-9 items-center text-sm font-medium underline"
                             >
-                              Record
+                              View
                             </Link>
-                          ) : null}
+                            {n(inv.outstanding_amount) > 0 ? (
+                              <Link
+                                href={`${base}/payments/manual?invoice=${inv.id}`}
+                                aria-label={`Record a payment for ${inv.term_name}`}
+                                className={buttonClass({ variant: "secondary", size: "sm", className: "whitespace-nowrap" })}
+                              >
+                                Record payment
+                              </Link>
+                            ) : null}
+                          </div>
                         </TD>
                       </TR>
                     ))}
@@ -157,7 +165,7 @@ export default function StudentFeesPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Payments</CardTitle>
+              <CardTitle as="h2">Payments</CardTitle>
             </CardHeader>
             <CardBody className="p-0">
               {data.payments.length === 0 ? (
@@ -177,12 +185,12 @@ export default function StudentFeesPage() {
                   <TBody>
                     {data.payments.map((p) => (
                       <TR key={p.id}>
-                        <TD className="whitespace-nowrap">{(p.paid_at ?? p.created_at).slice(0, 10)}</TD>
+                        <TD className="whitespace-nowrap">{formatShortDay(p.paid_at ?? p.created_at)}</TD>
                         <TD>{p.term_name}</TD>
                         <TD>
                           {paymentMethod(p)}
                           {p.recorded_by_name ? (
-                            <span className="block text-xs text-ink/65">{p.recorded_by_name}</span>
+                            <span className="block text-xs text-ink/70">{p.recorded_by_name}</span>
                           ) : null}
                         </TD>
                         <TD className="text-right"><Money amount={n(p.amount)} /></TD>
@@ -202,7 +210,7 @@ export default function StudentFeesPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Parents and guardians</CardTitle>
+              <CardTitle as="h2">Parents and guardians</CardTitle>
             </CardHeader>
             <CardBody>
               {data.guardians.length === 0 ? (
@@ -215,11 +223,11 @@ export default function StudentFeesPage() {
                         <span className="font-medium">{g.name}</span> · {g.relationship}
                         {g.is_primary_contact ? " · primary contact" : ""}
                         {!g.has_account ? (
-                          <span className="block text-xs text-ink/65">No parent account yet</span>
+                          <span className="block text-xs text-ink/70">No parent account yet</span>
                         ) : null}
                       </span>
                       {g.phone_number ? (
-                        <a href={`tel:${g.phone_number}`} className="underline" style={{ fontFamily: "var(--font-mono)" }}>
+                        <a href={`tel:${g.phone_number}`} className="-my-2.5 inline-flex min-h-11 items-center font-mono underline sm:my-0 sm:min-h-0">
                           {g.phone_number}
                         </a>
                       ) : null}

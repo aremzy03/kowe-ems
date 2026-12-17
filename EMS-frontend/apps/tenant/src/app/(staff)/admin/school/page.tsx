@@ -11,11 +11,13 @@ import {
   Input,
   Label,
   PageHeader,
+  Select,
   Textarea,
 } from "@/components/ui";
 import { Toast } from "@/components/ui/client";
 import { formatApiError } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/format-date";
+import { NG_STATES } from "@/lib/ng-states";
 import {
   schoolApi,
   type SchoolImageKind,
@@ -30,6 +32,7 @@ const EMPTY: SchoolProfileText = {
   motto: "",
   principal_name: "",
   principal_title: "Principal",
+  state: "",
 };
 
 const MAX_BYTES = 1024 * 1024;
@@ -42,6 +45,7 @@ function pickText(p: SchoolProfile): SchoolProfileText {
     motto: p.motto,
     principal_name: p.principal_name,
     principal_title: p.principal_title || "Principal",
+    state: p.state ?? "",
   };
 }
 
@@ -115,11 +119,11 @@ function ImagePanel({
             // eslint-disable-next-line @next/next/no-img-element
             <img src={preview} alt={title} className="max-h-full max-w-full object-contain" />
           ) : (
-            <span className="text-sm text-ink/55">None uploaded</span>
+            <span className="text-sm text-ink/70">None uploaded</span>
           )}
         </div>
-        <p className="text-xs text-ink/65">{hint} PNG or JPEG, up to 1 MB.</p>
-        {stamp ? <p className="text-xs text-ink/55">Updated {formatDateTime(stamp)}</p> : null}
+        <p className="text-xs text-ink/70">{hint} PNG or JPEG, up to 1 MB.</p>
+        {stamp ? <p className="text-xs text-ink/70">Updated {formatDateTime(stamp)}</p> : null}
         <input
           ref={inputRef}
           type="file"
@@ -141,7 +145,7 @@ function ImagePanel({
             upload.mutate(file);
           }}
         />
-        {error ? <p className="text-sm text-danger">{error}</p> : null}
+        {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" disabled={busy} onClick={() => inputRef.current?.click()}>
             {upload.isPending ? "Uploading…" : present ? "Replace" : "Upload"}
@@ -163,6 +167,10 @@ export default function AdminSchoolProfilePage() {
   const [draft, setDraft] = useState<SchoolProfileText>(EMPTY);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [listingError, setListingError] = useState<string | null>(null);
+  // The school's own address, as people type it (set after mount: no SSR host).
+  const [host, setHost] = useState("");
+  useEffect(() => setHost(window.location.host), []);
 
   useEffect(() => {
     if (profile.data) setDraft(pickText(profile.data));
@@ -176,6 +184,20 @@ export default function AdminSchoolProfilePage() {
       setToast("School details saved.");
     },
     onError: (err) => setError(formatApiError(err, "Could not save")),
+  });
+
+  const listing = useMutation({
+    mutationFn: (listed_by_name: boolean) => schoolApi.update({ listed_by_name }),
+    onSuccess: (next) => {
+      queryClient.setQueryData(["school-profile"], next);
+      setListingError(null);
+      setToast(
+        next.listed_by_name
+          ? "People can now find the school by name on kowe.app."
+          : "The school is hidden from name search on kowe.app.",
+      );
+    },
+    onError: (err) => setListingError(formatApiError(err, "Could not save")),
   });
 
   function onImageChanged(next: SchoolProfile, message: string) {
@@ -198,7 +220,7 @@ export default function AdminSchoolProfilePage() {
   if (profile.isLoading) return <p className="text-sm text-ink/70">Loading…</p>;
   if (profile.isError || !profile.data) {
     return (
-      <p className="text-sm text-danger">
+      <p className="text-sm text-danger-ink">
         {formatApiError(profile.error, "Could not load the school profile")}
       </p>
     );
@@ -232,6 +254,17 @@ export default function AdminSchoolProfilePage() {
                 <Label htmlFor="sp-address">Address</Label>
                 <Textarea id="sp-address" rows={3} placeholder="12 Allen Avenue&#10;Ikeja, Lagos" {...field("address")} />
               </div>
+              <div className="sm:w-1/2 sm:pr-2">
+                <Label htmlFor="sp-state">State</Label>
+                <Select id="sp-state" {...field("state")}>
+                  <option value="">Not set</option>
+                  {NG_STATES.map((s) => (
+                    <option key={s} value={s}>
+                      {s === "FCT" ? "FCT (Abuja)" : s}
+                    </option>
+                  ))}
+                </Select>
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="sp-phone">Phone</Label>
@@ -252,10 +285,10 @@ export default function AdminSchoolProfilePage() {
                   <Input id="sp-title" maxLength={80} placeholder="Principal" {...field("principal_title")} />
                 </div>
               </div>
-              <p className="text-xs text-ink/65">
+              <p className="text-xs text-ink/70">
                 The school name comes from your Kowe account. Contact support to change it.
               </p>
-              {error ? <p className="text-sm text-danger">{error}</p> : null}
+              {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
               <Button type="submit" disabled={save.isPending || unchanged}>
                 {save.isPending ? "Saving…" : "Save details"}
               </Button>
@@ -263,7 +296,41 @@ export default function AdminSchoolProfilePage() {
           </CardBody>
         </Card>
 
-        <div className="space-y-6">
+        <Card className="lg:col-start-1">
+          <CardHeader>
+            <CardTitle>Finding {profile.data.school_name}</CardTitle>
+          </CardHeader>
+          <CardBody className="space-y-2">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm has-[:disabled]:cursor-wait">
+              <input
+                type="checkbox"
+                className="size-5 accent-accent-1"
+                checked={profile.data.listed_by_name}
+                disabled={listing.isPending}
+                aria-describedby="sp-listing-hint"
+                onChange={(e) => listing.mutate(e.target.checked)}
+              />
+              Let people find {profile.data.school_name} by name on kowe.app
+            </label>
+            <p id="sp-listing-hint" className="text-xs text-ink/70">
+              Parents and staff can type the school&apos;s name on kowe.app/login and pick it from a
+              list, with its state. When off, they need the address
+              {host ? (
+                <>
+                  : <span className="font-mono">{host}</span>
+                </>
+              ) : null}
+              .
+            </p>
+            {listingError ? (
+              <p role="alert" className="text-sm text-danger-ink">
+                {listingError}
+              </p>
+            ) : null}
+          </CardBody>
+        </Card>
+
+        <div className="space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <ImagePanel
             kind="logo"
             title="Logo"

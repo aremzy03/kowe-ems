@@ -1,12 +1,13 @@
 "use client";
 
+import { formatApiError } from "@/lib/api/errors";
 import Link from "next/link";
 import { Suspense } from "react";
-import { StudentFeeSearch } from "@/components/finance/StudentFeeSearch";
 import { ExportButton } from "@/components/exports/ExportButton";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   Badge,
+  buttonClass,
   Card,
   CardBody,
   EmptyState,
@@ -135,12 +136,10 @@ function InvoicesList() {
         }
       />
 
-      <StudentFeeSearch />
-
       <Card>
         <CardBody className="flex flex-wrap items-end gap-3">
           <div className="w-full min-w-0 sm:w-64">
-            <Label htmlFor="invoice-search">Student</Label>
+            <Label htmlFor="invoice-search">Filter by student</Label>
             <Input
               id="invoice-search"
               type="search"
@@ -185,6 +184,7 @@ function InvoicesList() {
           <label className="flex min-h-11 items-center gap-2 pb-1 text-sm">
             <input
               type="checkbox"
+              className="size-5 accent-accent-1"
               checked={owingOnly}
               onChange={(e) => list.setFilter("balance", e.target.checked ? "outstanding" : "")}
             />
@@ -198,8 +198,8 @@ function InvoicesList() {
           {listLoading ? (
             <p className="p-4 text-sm text-ink/70">Loading invoices…</p>
           ) : listError ? (
-            <p className="p-4 text-sm text-danger">
-              {listError instanceof Error ? listError.message : "Failed to load invoices"}
+            <p role="alert" className="p-4 text-sm text-danger-ink">
+              {formatApiError(listError, "Could not load invoices")}
             </p>
           ) : total === 0 ? (
             <div className="p-4">
@@ -234,8 +234,7 @@ function InvoicesList() {
                         <div>{inv.student_name || "Student"}</div>
                         {inv.admission_number ? (
                           <div
-                            className="text-xs text-ink/70"
-                            style={{ fontFamily: "var(--font-mono)" }}
+                            className="font-mono text-xs text-ink/70"
                           >
                             {inv.admission_number}
                           </div>
@@ -260,19 +259,20 @@ function InvoicesList() {
                         </span>
                       </TD>
                       <TD className="text-right">
-                        <div className="flex justify-end gap-3">
+                        <div className="flex items-center justify-end gap-3">
                           <Link
                             href={`${financeBase}/invoices/${inv.id}`}
-                            className="text-sm font-medium text-ink underline"
+                            className="inline-flex min-h-9 items-center text-sm font-medium text-ink underline"
                           >
                             View
                           </Link>
                           {balance > 0 ? (
                             <Link
                               href={`${financeBase}/payments/manual?invoice=${inv.id}`}
-                              className="text-sm font-medium text-ink underline"
+                              aria-label={`Record a payment for ${inv.student_name || "this invoice"}`}
+                              className={buttonClass({ variant: "secondary", size: "sm", className: "whitespace-nowrap" })}
                             >
-                              Record
+                              Record payment
                             </Link>
                           ) : null}
                         </div>

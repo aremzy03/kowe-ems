@@ -49,7 +49,7 @@ function Change({ entry }: { entry: ActivityEntry }) {
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-[13px]">
       {entry.before ? (
-        <span className="text-ink/60 line-through decoration-ink/40">
+        <span className="text-ink/70 line-through decoration-ink/40">
           {entry.before}
         </span>
       ) : null}
@@ -173,7 +173,7 @@ export default function ActivityLogPage() {
 
       {feed.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
       {feed.error ? (
-        <p className="text-sm text-danger">
+        <p className="text-sm text-danger-ink">
           {formatApiError(feed.error, "Could not load the activity log")}
         </p>
       ) : null}
@@ -220,13 +220,13 @@ export default function ActivityLogPage() {
                               {entry.actor.name || entry.actor.email}
                             </span>
                             {entry.actor.name ? (
-                              <span className="block text-xs text-ink/60">
+                              <span className="block text-xs text-ink/70">
                                 {entry.actor.email}
                               </span>
                             ) : null}
                           </>
                         ) : (
-                          <span className="text-ink/60">System</span>
+                          <span className="text-ink/70">System</span>
                         )}
                       </TD>
                       <TD className="align-top">
@@ -251,7 +251,7 @@ export default function ActivityLogPage() {
                         {entry.link ? (
                           <Link
                             href={entry.link.href}
-                            className="whitespace-nowrap text-sm font-semibold text-accent-1 underline underline-offset-4 hover:no-underline"
+                            className="whitespace-nowrap text-sm font-semibold text-accent-1-ink underline underline-offset-4 hover:no-underline"
                           >
                             {entry.link.label} →
                           </Link>

@@ -88,7 +88,7 @@ export default function AccountPage() {
                 {...register("current_password")}
               />
               {errors.current_password ? (
-                <p className="mt-1 text-sm text-danger">{errors.current_password.message}</p>
+                <p className="mt-1 text-sm text-danger-ink">{errors.current_password.message}</p>
               ) : null}
             </div>
             <div>
@@ -100,7 +100,7 @@ export default function AccountPage() {
                 {...register("new_password")}
               />
               {errors.new_password ? (
-                <p className="mt-1 text-sm text-danger">{errors.new_password.message}</p>
+                <p className="mt-1 text-sm text-danger-ink">{errors.new_password.message}</p>
               ) : null}
             </div>
             <div>
@@ -112,10 +112,10 @@ export default function AccountPage() {
                 {...register("confirm")}
               />
               {errors.confirm ? (
-                <p className="mt-1 text-sm text-danger">{errors.confirm.message}</p>
+                <p className="mt-1 text-sm text-danger-ink">{errors.confirm.message}</p>
               ) : null}
             </div>
-            {formError ? <p className="text-sm font-medium text-danger">{formError}</p> : null}
+            {formError ? <p className="text-sm font-medium text-danger-ink">{formError}</p> : null}
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? "Saving…" : "Change password"}
             </Button>

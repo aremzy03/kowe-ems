@@ -163,7 +163,7 @@ export default function AdminCalendarPage() {
         <EmptyState headline="No terms yet" body="Create a session and its terms in Academics first." />
       ) : null}
       {cal.error ? (
-        <p className="text-sm text-danger">{formatApiError(cal.error, "Could not load the calendar")}</p>
+        <p className="text-sm text-danger-ink">{formatApiError(cal.error, "Could not load the calendar")}</p>
       ) : null}
 
       {days ? (
@@ -202,7 +202,7 @@ export default function AdminCalendarPage() {
                 setDraft({ id: e.id, title: e.title, kind: e.kind, start_date: e.start_date, end_date: e.end_date, notes: e.notes })
               }
             />
-            <p className="text-xs text-ink/60">Click a day to add an entry, or an entry to change it.</p>
+            <p className="text-xs text-ink/70">Click a day to add an entry, or an entry to change it.</p>
           </div>
 
           <Card>
@@ -297,7 +297,7 @@ export default function AdminCalendarPage() {
                   </option>
                 ))}
               </Select>
-              <p className="mt-1 text-xs text-ink/60">
+              <p className="mt-1 text-xs text-ink/70">
                 {draft.kind === "event"
                   ? "School stays open; this only shows on the calendar."
                   : "School is closed: these days don't count as school days."}
@@ -339,7 +339,7 @@ export default function AdminCalendarPage() {
                 onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
               />
             </div>
-            {save.isError ? <p className="text-danger">{formatApiError(save.error, "Could not save")}</p> : null}
+            {save.isError ? <p className="text-danger-ink">{formatApiError(save.error, "Could not save")}</p> : null}
             {draft.id ? (
               <div className="border-t border-ink/15 pt-3">
                 <Button

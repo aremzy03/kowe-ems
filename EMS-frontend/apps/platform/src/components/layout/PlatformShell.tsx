@@ -10,6 +10,7 @@ import { logout } from "@/lib/api/auth";
 import { fetchPaymentAccounts } from "@/lib/api/platform";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { KoweMark } from "./KoweMark";
+import { ThemeSwitch } from "@/components/ui/theme-switch";
 
 const PLATFORM_NAV = [
   { href: "/", label: "Revenue", match: (p: string) => p === "/" },
@@ -81,6 +82,7 @@ export function PlatformShell({ children }: { children: ReactNode }) {
               <p className="truncate text-xs text-ink/60">{displayName}</p>
             ) : null}
           </div>
+          <ThemeSwitch className="w-36 shrink-0 md:order-last" />
           <Button
             variant="ghost"
             size="sm"
@@ -112,7 +114,7 @@ export function PlatformShell({ children }: { children: ReactNode }) {
                   {item.label}
                   {count > 0 ? (
                     <span
-                      className="inline-flex min-w-5 items-center justify-center rounded-full border border-ink bg-warning px-1.5 text-[11px] font-bold leading-5 text-ink"
+                      className="inline-flex min-w-5 items-center justify-center rounded-full border border-ink bg-warning px-1.5 text-[11px] font-bold leading-5 text-charcoal"
                       style={{ fontFamily: "var(--font-mono)" }}
                       aria-label={`${count} awaiting approval`}
                     >

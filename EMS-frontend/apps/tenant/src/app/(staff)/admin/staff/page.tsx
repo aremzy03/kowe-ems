@@ -286,7 +286,7 @@ function AdminStaffInner() {
         }
       />
 
-      {pageError ? <p className="text-sm text-danger">{pageError}</p> : null}
+      {pageError ? <p className="text-sm text-danger-ink">{pageError}</p> : null}
       {notice ? (
         <p className="rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-success px-3 py-2 text-sm">
           {notice}
@@ -328,7 +328,7 @@ function AdminStaffInner() {
           {members.isLoading ? (
             <p className="p-4 text-sm text-ink/70">Loading…</p>
           ) : members.isError ? (
-            <p className="p-4 text-sm text-danger">
+            <p className="p-4 text-sm text-danger-ink">
               {formatApiError(members.error, "Failed to load staff")}
             </p>
           ) : (members.data?.count ?? 0) === 0 && membersFiltered ? (
@@ -363,7 +363,7 @@ function AdminStaffInner() {
                         fullName(m)
                       ) : (
                         <span className="flex flex-wrap items-center gap-2">
-                          <span className="text-ink/60">No name yet</span>
+                          <span className="text-ink/70">No name yet</span>
                           <Button
                             variant="ghost"
                             size="sm"
@@ -406,7 +406,7 @@ function AdminStaffInner() {
                     </TD>
                     <TD className="whitespace-nowrap text-sm">
                       {m.role === "teacher" ? (
-                        <span className="text-ink/50">Not used</span>
+                        <span className="text-ink/70">Not used</span>
                       ) : m.has_two_factor ? (
                         <Badge variant="success">On</Badge>
                       ) : (
@@ -494,11 +494,11 @@ function AdminStaffInner() {
           {invites.isLoading ? (
             <p className="p-4 text-sm text-ink/70">Loading…</p>
           ) : invites.isError ? (
-            <p className="p-4 text-sm text-danger">
+            <p className="p-4 text-sm text-danger-ink">
               {formatApiError(invites.error, "Failed to load invites")}
             </p>
           ) : (invites.data?.count ?? 0) === 0 ? (
-            <p className="p-4 text-sm text-ink/65">
+            <p className="p-4 text-sm text-ink/70">
               {inviteList.filters.q ? "No pending invites match." : "No pending invites."}
             </p>
           ) : (
@@ -521,7 +521,7 @@ function AdminStaffInner() {
                           {[inv.first_name, inv.last_name].filter(Boolean).join(" ")}
                         </span>
                       ) : null}
-                      <span className={inv.first_name || inv.last_name ? "block text-xs text-ink/65" : ""}>
+                      <span className={inv.first_name || inv.last_name ? "block text-xs text-ink/70" : ""}>
                         {inv.email}
                       </span>
                     </TD>
@@ -536,7 +536,7 @@ function AdminStaffInner() {
                           ))}
                         </ul>
                       ) : (
-                        <span className="text-ink/50">—</span>
+                        <span className="text-ink/70">—</span>
                       )}
                     </TD>
                     <TD
@@ -638,7 +638,7 @@ function AdminStaffInner() {
               <option value="admin">Admin</option>
             </Select>
           </div>
-          {formError ? <p className="text-sm text-danger">{formError}</p> : null}
+          {formError ? <p className="text-sm text-danger-ink">{formError}</p> : null}
         </div>
             </Modal>
 
@@ -795,7 +795,7 @@ function AdminStaffInner() {
                 />
               </div>
             </div>
-            {nameError ? <p className="text-danger">{nameError}</p> : null}
+            {nameError ? <p className="text-danger-ink">{nameError}</p> : null}
           </div>
         ) : null}
       </Modal>

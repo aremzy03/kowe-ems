@@ -55,7 +55,7 @@ export function ReceiptButton({
       >
         {busy ? "Preparing…" : label}
       </Button>
-      {error ? <span className="mt-1 text-xs text-danger">{error}</span> : null}
+      {error ? <span role="alert" className="mt-1 text-xs text-danger-ink">{error}</span> : null}
     </span>
   );
 }

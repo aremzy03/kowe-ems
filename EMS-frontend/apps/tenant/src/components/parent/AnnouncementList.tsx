@@ -2,25 +2,34 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Card, CardBody, EmptyState } from "@/components/ui";
+import {
+  Badge,
+  Card,
+  CardBody,
+  EmptyState,
+  SectionError,
+} from "@/components/ui";
 import { announcementsApi, type ParentAnnouncement } from "@/lib/api/communications";
-import { formatApiError } from "@/lib/api/errors";
 import { formatDay } from "@/lib/format-date";
 
-function AnnouncementCard({ item, clamp }: { item: ParentAnnouncement; clamp?: boolean }) {
+/** h3 under the home page's "School notices" h2; h2 on the notices page itself. */
+function AnnouncementCard({
+  item,
+  clamp,
+  level: Heading = "h3",
+}: {
+  item: ParentAnnouncement;
+  clamp?: boolean;
+  level?: "h2" | "h3";
+}) {
   return (
     <Card>
       <CardBody className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2 text-sm text-ink/65">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-ink/70">
           <span>{formatDay(item.sent_at)}</span>
           {item.audience !== "school" ? <Badge>{`For ${item.audience_label}`}</Badge> : null}
         </div>
-        <h3
-          className="text-lg font-bold leading-snug"
-          style={{ fontFamily: "var(--font-heading)" }}
-        >
-          {item.title}
-        </h3>
+        <Heading className="font-heading text-lg font-bold leading-snug">{item.title}</Heading>
         <p className={clamp ? "line-clamp-3 whitespace-pre-line" : "whitespace-pre-line"}>
           {item.body}
         </p>
@@ -39,9 +48,7 @@ export function AnnouncementList({ limit }: { limit?: number }) {
   if (items.isLoading) return <p className="text-sm text-ink/70">Loading notices…</p>;
   if (items.error)
     return (
-      <p className="text-sm text-danger">
-        {formatApiError(items.error, "Could not load school notices")}
-      </p>
+      <SectionError what="school notices" error={items.error} onRetry={() => void items.refetch()} />
     );
   const all = items.data ?? [];
 
@@ -53,15 +60,14 @@ export function AnnouncementList({ limit }: { limit?: number }) {
         <div className="flex items-baseline justify-between gap-3">
           <h2
             id="home-notices"
-            className="text-lg font-bold tracking-tight"
-            style={{ fontFamily: "var(--font-heading)" }}
+            className="font-heading text-lg font-bold tracking-tight"
           >
             School notices
           </h2>
           {all.length > shown.length ? (
             <Link
               href="/parent/announcements"
-              className="text-sm font-semibold text-accent-1 underline underline-offset-4"
+              className="text-sm font-semibold text-accent-1-ink underline underline-offset-4"
             >
               See all {all.length}
             </Link>
@@ -84,7 +90,7 @@ export function AnnouncementList({ limit }: { limit?: number }) {
   return (
     <div className="space-y-3">
       {all.map((item) => (
-        <AnnouncementCard key={item.id} item={item} />
+        <AnnouncementCard key={item.id} item={item} level="h2" />
       ))}
     </div>
   );

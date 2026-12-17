@@ -85,14 +85,14 @@ function ResetPasswordForm() {
               {...register("new_password")}
             />
             {errors.new_password ? (
-              <p className="mt-1 text-sm text-danger">{errors.new_password.message}</p>
+              <p className="mt-1 text-sm text-danger-ink">{errors.new_password.message}</p>
             ) : null}
           </div>
           <div>
             <Label htmlFor="confirm">Confirm new password</Label>
             <Input id="confirm" type="password" autoComplete="new-password" {...register("confirm")} />
             {errors.confirm ? (
-              <p className="mt-1 text-sm text-danger">{errors.confirm.message}</p>
+              <p className="mt-1 text-sm text-danger-ink">{errors.confirm.message}</p>
             ) : null}
           </div>
           {formError ? (

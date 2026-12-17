@@ -47,7 +47,7 @@ export function CheckGatewayButton({
         {check.isPending ? "Checking…" : label}
       </Button>
       {check.isError ? (
-        <span role="alert" className="mt-1 text-xs text-danger">
+        <span role="alert" className="mt-1 text-xs text-danger-ink">
           {formatApiError(check.error, "Could not check with Paystack")}
         </span>
       ) : null}

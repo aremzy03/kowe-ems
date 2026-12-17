@@ -7,14 +7,19 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AuthShell } from "@/components/layout/AuthShell";
-import { Button, Input, Label } from "@/components/ui";
+import {
+  Button,
+  buttonClass,
+  Input,
+  Label,
+} from "@/components/ui";
 import {
   confirmParentSignup,
   startSignupSession,
   type ConfirmParentSignupResponse,
 } from "@/lib/api/auth";
 import { ApiRequestError } from "@/lib/api/client";
-import { mapDrfErrors } from "@/lib/api/errors";
+import { mapDrfErrors, formatApiError } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { formatCode } from "@/lib/parent/linking-codes";
 
@@ -70,9 +75,9 @@ function ConfirmSignupForm() {
         if (mapped.fields.password) {
           setError("password", { message: mapped.fields.password });
         }
-        setFormError(mapped.fields.token ?? mapped.form ?? err.message);
+        setFormError(mapped.fields.token ?? mapped.form ?? formatApiError(err, "Could not confirm your email"));
       } else {
-        setFormError(err instanceof Error ? err.message : "Confirmation failed");
+        setFormError(formatApiError(err, "Could not confirm your email"));
       }
     }
   }
@@ -81,14 +86,12 @@ function ConfirmSignupForm() {
     <AuthShell>
       <div className="rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink bg-paper-card p-6 shadow-nb-lg sm:p-8">
         <p
-          className="mb-1 text-sm text-accent-1"
-          style={{ fontFamily: "var(--font-accent)" }}
+          className="font-accent mb-1 text-sm text-accent-1-ink"
         >
           Parent account
         </p>
         <h1
-          className="text-3xl font-bold"
-          style={{ fontFamily: "var(--font-heading)" }}
+          className="font-heading text-3xl font-bold"
         >
           {done ? "Your account is ready" : "Finish signing up"}
         </h1>
@@ -112,11 +115,11 @@ function ConfirmSignupForm() {
                 {...register("password")}
               />
               {errors.password ? (
-                <p className="mt-1 text-sm text-danger">{errors.password.message}</p>
+                <p className="mt-1 text-sm text-danger-ink">{errors.password.message}</p>
               ) : null}
             </div>
             {formError ? (
-              <p className="text-sm font-medium text-danger">{formError}</p>
+              <p role="alert" className="text-sm font-medium text-danger-ink">{formError}</p>
             ) : null}
             <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
               {isSubmitting ? "Confirming…" : "Create account"}
@@ -172,7 +175,7 @@ function SignupDone({
           <ul className="mt-1 space-y-0.5 text-sm text-ink/75">
             {notLinked.map((c) => (
               <li key={c.code}>
-                <span style={{ fontFamily: "var(--font-mono)" }}>{formatCode(c.code)}</span>: already
+                <span className="font-mono">{formatCode(c.code)}</span>: already
                 used or expired.
               </li>
             ))}
@@ -183,10 +186,8 @@ function SignupDone({
           </p>
         </div>
       ) : null}
-      <Link href={home ?? "/login"}>
-        <Button className="w-full" size="lg">
-          {home ? "Continue" : "Sign in"}
-        </Button>
+      <Link href={home ?? "/login"} className={buttonClass({ size: "lg", className: "w-full" })}>
+        {home ? "Continue" : "Sign in"}
       </Link>
     </div>
   );

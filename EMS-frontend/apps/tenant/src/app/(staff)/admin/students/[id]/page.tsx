@@ -61,9 +61,9 @@ const INVOICE_STATUS: Record<string, { label: string; variant: "success" | "warn
 function Stat({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
     <div className="rounded-[var(--radius-nb-sm)] border border-ink/25 bg-paper-card p-3">
-      <p className="text-xs text-ink/65">{label}</p>
+      <p className="text-xs text-ink/70">{label}</p>
       <div className="mt-1 text-lg font-bold">{children}</div>
-      {hint ? <p className="text-xs text-ink/60">{hint}</p> : null}
+      {hint ? <p className="text-xs text-ink/70">{hint}</p> : null}
     </div>
   );
 }
@@ -71,7 +71,7 @@ function Stat({ label, children, hint }: { label: string; children: ReactNode; h
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[7.5rem_1fr] gap-3 py-1.5 text-sm sm:grid-cols-[9rem_1fr]">
-      <dt className="text-ink/65">{label}</dt>
+      <dt className="text-ink/70">{label}</dt>
       <dd className="min-w-0 break-words">{children}</dd>
     </div>
   );
@@ -118,7 +118,7 @@ export default function StudentProfilePage() {
   if (profile.isError || !s) {
     return (
       <div className="space-y-3">
-        <p className="text-sm text-danger">{formatApiError(profile.error, "Student not found.")}</p>
+        <p className="text-sm text-danger-ink">{formatApiError(profile.error, "Student not found.")}</p>
         <Link href="/admin/students" className="text-sm font-semibold underline">Back to students</Link>
       </div>
     );
@@ -145,7 +145,7 @@ export default function StudentProfilePage() {
           .filter(Boolean)
           .join(" · ")}
       />
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Class">
@@ -186,7 +186,7 @@ export default function StudentProfilePage() {
             <dl className="divide-y divide-rule">
               <Row label="Date of birth">
                 {formatDate(s.date_of_birth)}
-                {years !== null ? <span className="text-ink/65"> · {years} years</span> : null}
+                {years !== null ? <span className="text-ink/70"> · {years} years</span> : null}
               </Row>
               <Row label="Gender">{s.gender ? s.gender[0].toUpperCase() + s.gender.slice(1) : "—"}</Row>
               <Row label="Admitted">{formatDate(s.admission_date)}</Row>
@@ -202,7 +202,7 @@ export default function StudentProfilePage() {
                 </span>
               </Row>
             </dl>
-            <p className="mt-3 text-xs text-ink/65">
+            <p className="mt-3 text-xs text-ink/70">
               Edit details or guardians from the <Link href="/admin/students" className="underline">Students</Link> list.
             </p>
           </CardBody>
@@ -220,11 +220,11 @@ export default function StudentProfilePage() {
                     <div className="min-w-0">
                       <p className="font-medium">
                         {g.guardian_full_name || g.user_email || "Guardian"}{" "}
-                        <span className="font-normal text-ink/65">
+                        <span className="font-normal text-ink/70">
                           · {RELATIONSHIP[g.relationship_to_student ?? "guardian"]}
                         </span>
                       </p>
-                      <p className="text-xs text-ink/65">
+                      <p className="text-xs text-ink/70">
                         {[g.guardian_phone_number, g.user_email || g.guardian_email].filter(Boolean).join(" · ") || "No contact yet"}
                       </p>
                     </div>
@@ -269,12 +269,12 @@ export default function StudentProfilePage() {
                   <TR key={t.term}>
                     <TD className="whitespace-nowrap">
                       {t.session_name} · {t.term_name}
-                      {t.is_current ? <span className="ml-1 text-xs text-ink/60">(current)</span> : null}
+                      {t.is_current ? <span className="ml-1 text-xs text-ink/70">(current)</span> : null}
                     </TD>
                     <TD>
                       {t.class_name ? `${t.class_name} ${t.arm_name ?? ""}` : "—"}
                       {t.enrollment_status && t.enrollment_status !== "active" ? (
-                        <span className="ml-1 text-xs text-ink/60">({t.enrollment_status})</span>
+                        <span className="ml-1 text-xs text-ink/70">({t.enrollment_status})</span>
                       ) : null}
                     </TD>
                     <TD className="text-right" style={{ fontFamily: "var(--font-mono)" }}>
@@ -285,7 +285,7 @@ export default function StudentProfilePage() {
                     </TD>
                     <TD>
                       {!t.results ? (
-                        <span className="text-sm text-ink/60">Not computed</span>
+                        <span className="text-sm text-ink/70">Not computed</span>
                       ) : t.results.is_published ? (
                         <Badge variant="success">Published</Badge>
                       ) : (
@@ -299,7 +299,7 @@ export default function StudentProfilePage() {
                           ? `${t.attendance.days_present}/${t.attendance.days_marked} days`
                           : "—"}
                       {t.attendance.days_absent ? (
-                        <div className="text-xs text-ink/60">{t.attendance.days_absent} absent</div>
+                        <div className="text-xs text-ink/70">{t.attendance.days_absent} absent</div>
                       ) : null}
                     </TD>
                     <TD className="text-right">
@@ -360,7 +360,7 @@ export default function StudentProfilePage() {
                     <TR key={inv.id}>
                       <TD className="whitespace-nowrap">
                         {inv.session_name} · {inv.term_name}
-                        <div className="text-xs text-ink/60">
+                        <div className="text-xs text-ink/70">
                           {(inv.line_items ?? []).map((l) => l.name).filter(Boolean).join(", ")}
                         </div>
                       </TD>
@@ -369,7 +369,7 @@ export default function StudentProfilePage() {
                       <TD className="text-right">
                         <Money amount={money(inv.outstanding_amount)} />
                         {money(inv.overpaid_amount) > 0 ? (
-                          <div className="text-xs text-danger">
+                          <div className="text-xs text-danger-ink">
                             Overpaid <Money amount={money(inv.overpaid_amount)} />
                           </div>
                         ) : null}
@@ -420,7 +420,7 @@ export default function StudentProfilePage() {
                   <span>{e.session_name} · {e.term_name} term</span>
                   <span>
                     {e.class_name} {e.arm_name}
-                    {e.status !== "active" ? <span className="ml-1 text-ink/60">({e.status})</span> : null}
+                    {e.status !== "active" ? <span className="ml-1 text-ink/70">({e.status})</span> : null}
                   </span>
                 </li>
               ))}

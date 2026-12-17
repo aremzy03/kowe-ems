@@ -124,7 +124,7 @@ export default function BellTimesPage() {
               value={d.name}
               onChange={(e) => update(d.key, (x) => ({ ...x, name: e.target.value }))}
             />
-            <p className="text-sm text-ink/65">
+            <p className="text-sm text-ink/70">
               {d.id
                 ? `Used by ${data.data?.schedules.find((s) => s.id === d.id)?.class_levels.map((l) => l.name).join(", ") || "no class levels"}`
                 : "New, not saved yet"}
@@ -175,7 +175,7 @@ export default function BellTimesPage() {
                       </TD>
                       <TD className="text-right">
                         {p.lessons ? (
-                          <span className="text-xs text-ink/60">
+                          <span className="text-xs text-ink/70">
                             {p.lessons} {p.lessons === 1 ? "lesson" : "lessons"}
                           </span>
                         ) : (
@@ -222,7 +222,7 @@ export default function BellTimesPage() {
               ) : null}
             </div>
             {errors[d.key] ? (
-              <p role="alert" className="text-sm text-danger">
+              <p role="alert" className="text-sm text-danger-ink">
                 {errors[d.key]}
               </p>
             ) : null}
@@ -261,7 +261,7 @@ export default function BellTimesPage() {
               ))}
             </ul>
             {levelError ? (
-              <p role="alert" className="text-sm text-danger">
+              <p role="alert" className="text-sm text-danger-ink">
                 {levelError}
               </p>
             ) : null}

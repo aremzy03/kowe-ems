@@ -1,0 +1,35 @@
+meta {
+  name: 07 Status
+  type: http
+  seq: 7
+  tags: [
+    signup
+  ]
+}
+
+get {
+  url: {{baseUrl}}/api/signup/status/
+  body: none
+  auth: none
+}
+
+headers {
+  X-Signup-Token: {{signupToken}}
+  Accept: application/json
+}
+
+script:post-response {
+  const url = (res.getBody() || {}).welcome_url || "";
+  const ticket = url.includes("ticket=") ? url.split("ticket=")[1] : "";
+  bru.setEnvVar("handoffTicket", decodeURIComponent(ticket));
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: isString
+}
+
+docs {
+  provisioning → ready (or failed). Once ready: school_url, and welcome_url with a fresh one-time
+  hand-off ticket (2 minutes) until one is used. A bad token is a 404.
+}

@@ -91,7 +91,7 @@ function PresetForm({ onDone, onCancel }: { onDone: (result: ClassPresetResult) 
         <p className="text-xs text-ink/70">You can add or rename arms on each class afterwards.</p>
       </fieldset>
       {error ? (
-        <p role="alert" className="text-sm font-medium text-danger">
+        <p role="alert" className="text-sm font-medium text-danger-ink">
           {error}
         </p>
       ) : null}

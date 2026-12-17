@@ -66,12 +66,14 @@ export function CardHeader({
   );
 }
 
+/** An h3 by default; pass `as="h2"` when the card sits straight under the page title. */
 export function CardTitle({
   className,
+  as: Heading = "h3",
   ...props
-}: HTMLAttributes<HTMLHeadingElement>) {
+}: HTMLAttributes<HTMLHeadingElement> & { as?: "h2" | "h3" | "h4" }) {
   return (
-    <h3
+    <Heading
       className={cn("font-heading text-lg font-bold", className)}
       {...props}
     />

@@ -275,10 +275,20 @@ class UnbilledFeesView(APIView):
             return Response({'detail': 'Term not found.'}, status=404)
         if term is None:
             return Response({'term': None, 'results': [], 'students': 0})
-        rows = svc.unbilled_fees(term)
+        # Optional class_level / arm: what one Generate run would bill (its preview).
+        try:
+            rows, students = svc.unbilled_fees(
+                term,
+                class_level_id=(request.query_params.get('class_level') or '').strip() or None,
+                arm_id=(request.query_params.get('arm') or '').strip() or None,
+                with_students=True,
+            )
+        except (DjangoValidationError, ValueError):
+            return Response({'detail': 'Class or arm not found.'}, status=400)
         return Response({
             'term': {'id': str(term.pk), 'name': str(term)},
             'results': [{**r, 'amount': f"{r['amount']:.2f}"} for r in rows],
+            'students': students,
         })
 
 

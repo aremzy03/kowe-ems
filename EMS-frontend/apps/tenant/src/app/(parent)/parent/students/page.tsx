@@ -1,11 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { Card, CardBody, EmptyState, PageHeader } from "@/components/ui";
+import {
+  buttonClass,
+  Card,
+  CardBody,
+  EmptyState,
+  PageHeader,
+  SectionError,
+} from "@/components/ui";
 import { useParentChildren } from "@/lib/parent/children";
 
 export default function ParentStudentsPage() {
-  const { children, isLoading, error } = useParentChildren();
+  const { children, isLoading, error, retry } = useParentChildren();
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4">
@@ -15,7 +22,7 @@ export default function ParentStudentsPage() {
         actions={
           <Link
             href="/link-student"
-            className="text-sm font-semibold text-accent-1 underline"
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-1-ink underline sm:min-h-0"
           >
             Link student
           </Link>
@@ -23,20 +30,18 @@ export default function ParentStudentsPage() {
       />
 
       {isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
-      {error ? (
-        <p className="text-sm text-danger">
-          {error instanceof Error ? error.message : "Failed to load"}
-        </p>
+      {error && !children.length ? (
+        <SectionError what="your linked students" error={error} onRetry={retry} />
       ) : null}
 
-      {!isLoading && children.length === 0 ? (
+      {!isLoading && !error && children.length === 0 ? (
         <EmptyState
           headline="No linked students"
           body="Redeem a school-issued linking code to connect your child."
           primaryAction={
             <Link
               href="/link-student"
-              className="nb-interactive inline-block border-2 border-ink bg-accent-1 px-3 py-1.5 text-sm font-semibold text-paper-card shadow-nb"
+              className={buttonClass({ size: "sm", className: "min-h-11" })}
             >
               Link student
             </Link>
@@ -49,15 +54,14 @@ export default function ParentStudentsPage() {
               <Card>
                 <CardBody>
                   <p
-                    className="font-bold"
-                    style={{ fontFamily: "var(--font-heading)" }}
+                    className="font-heading font-bold"
                   >
                     {child.name}
                   </p>
                   <p className="text-sm text-ink/70">
                     {child.className || "Not in a class this term"}
                     {child.admissionNumber ? (
-                      <span style={{ fontFamily: "var(--font-mono)" }}> · {child.admissionNumber}</span>
+                      <span className="font-mono"> · {child.admissionNumber}</span>
                     ) : null}
                   </p>
                   {child.formTeacher ? (

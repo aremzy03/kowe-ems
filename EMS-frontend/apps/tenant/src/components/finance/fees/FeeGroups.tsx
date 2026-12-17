@@ -213,7 +213,10 @@ export function FeeGroups({
         </p>
       ) : null}
 
-      <ul className="grid gap-4 lg:grid-cols-2">
+      <h2 id="fee-groups-title" className="sr-only">
+        Fees this term
+      </h2>
+      <ul aria-labelledby="fee-groups-title" className="grid gap-4 lg:grid-cols-2">
         {groups.map((group) => {
           const covered = new Set(group.fees.map((f) => f.class_level));
           const missing = covered.has(null) ? [] : levels.filter((l) => !covered.has(l.id));

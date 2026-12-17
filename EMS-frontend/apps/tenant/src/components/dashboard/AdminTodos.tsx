@@ -52,7 +52,7 @@ function TodoRow({ todo }: { todo: AdminTodo }) {
       {/* 44px tall hit area; on wide rows the negative margin keeps it level with the title. */}
       <Link
         href={todo.href}
-        className="-mx-2 inline-flex min-h-11 shrink-0 items-center gap-1 self-start whitespace-nowrap px-2 text-sm font-semibold text-accent-1 underline underline-offset-4 hover:no-underline sm:-my-3"
+        className="-mx-2 inline-flex min-h-11 shrink-0 items-center gap-1 self-start whitespace-nowrap px-2 text-sm font-semibold text-accent-1-ink underline underline-offset-4 hover:no-underline sm:-my-3"
       >
         Fix this
         <span className="sr-only">: {todo.title}</span>

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Space_Grotesk, Inter, JetBrains_Mono, Kalam } from "next/font/google";
 import "./globals.css";
+import { SIGNUP_OPEN } from "@/lib/site";
 
 const spaceGrotesk = Space_Grotesk({
   variable: "--font-heading",
@@ -27,7 +28,8 @@ const kalam = Kalam({
 
 const title = "Kowe: results, attendance and school fees for Nigerian schools";
 const description =
-  "Teachers enter marks once. Kowe works out totals and positions, builds report cards, tells parents on WhatsApp and keeps every naira of school fees on one ledger. Not live yet: join the waitlist to hear first when it opens.";
+  "Teachers enter marks once. Kowe works out totals and positions, builds report cards, tells parents on WhatsApp and keeps every naira of school fees on one ledger." +
+  (SIGNUP_OPEN ? " Set up your school in an afternoon." : " Not live yet: join the waitlist to hear first when it opens.");
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://kowe.app"),

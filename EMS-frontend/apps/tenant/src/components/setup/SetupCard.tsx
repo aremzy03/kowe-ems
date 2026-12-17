@@ -54,7 +54,7 @@ export function SetupCard() {
       </div>
       <Link
         href="/admin/setup"
-        className="inline-flex shrink-0 items-center justify-center self-start rounded-[var(--radius-nb-sm)] border-2 border-ink bg-accent-1 px-4 py-2 font-semibold text-paper-card shadow-nb-sm transition-shadow hover:shadow-nb focus-visible:outline-accent-1 sm:self-center"
+        className="inline-flex shrink-0 items-center justify-center self-start rounded-[var(--radius-nb-sm)] border-2 border-ink bg-accent-1 px-4 py-2 font-semibold text-cream shadow-nb-sm transition-shadow hover:shadow-nb focus-visible:outline-accent-1-ink sm:self-center"
       >
         Continue setup
       </Link>

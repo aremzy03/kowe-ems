@@ -11,16 +11,41 @@ class Tenant(TenantMixin):
     TenantMixin is abstract and does not define a primary key, so we use a UUID PK.
     """
 
+    class CreatedVia(models.TextChoices):
+        PLATFORM = 'platform', 'Platform'
+        SELF_SERVE = 'self_serve', 'Self-serve'
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     school_name = models.CharField(max_length=255)
     is_active = models.BooleanField(default=True)
+    # Who created the school: a platform admin, or its owner from kowe.app/start
+    # (EMS-Self-Serve-Signup-Playbook.md, D6).
+    created_via = models.CharField(
+        max_length=16, choices=CreatedVia.choices, default=CreatedVia.PLATFORM, db_index=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
+    # Finding a school by name on kowe.app/login
+    # (EMS-School-Name-Search-Playbook.md, D1): its state (one of
+    # platform_admin.states.NG_STATES, or empty), whether its admin lets it be
+    # found by name, and the name normalised for search (set in save()).
+    state = models.CharField(max_length=40, blank=True)
+    listed_by_name = models.BooleanField(default=True)
+    search_name = models.CharField(max_length=255, blank=True, editable=False)
 
     class Meta:
         ordering = ['school_name']
 
     def __str__(self):
         return self.school_name
+
+    def save(self, *args, **kwargs):
+        from platform_admin.search import normalise_for_search
+
+        self.search_name = normalise_for_search(self.school_name)
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None and 'school_name' in update_fields:
+            kwargs['update_fields'] = {*update_fields, 'search_name'}
+        super().save(*args, **kwargs)
 
 
 class Domain(DomainMixin):
@@ -281,3 +306,87 @@ class PlatformAuditLog(models.Model):
                 actor_email=getattr(actor, 'email', '') or '',
                 details={k: (str(v) if v is not None else None) for k, v in details.items()},
             )
+
+
+class SchoolSignup(models.Model):
+    """
+    A school owner's self-serve signup from kowe.app/start (public schema).
+
+    Holds everything before the school exists: who is signing up, the
+    hashed email code, and (once verified) the school they asked for.
+    No ``User`` is created until the email is proved and a password is
+    checked (EMS-Self-Serve-Signup-Playbook.md, D4/D5). ``ready`` rows are
+    kept as the record of who created which school; the rest are purged
+    after a day (``platform_admin.purge_stale_signups``).
+    """
+
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Waiting for email code'
+        VERIFIED = 'verified', 'Email confirmed'
+        PROVISIONING = 'provisioning', 'Creating the school'
+        READY = 'ready', 'School ready'
+        FAILED = 'failed', 'Failed'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField(db_index=True)
+    first_name = models.CharField(max_length=150)
+    last_name = models.CharField(max_length=150)
+    phone = models.CharField(max_length=20, help_text='E.164, Nigerian (+234…).')
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True,
+    )
+
+    # Email code: 6 digits, stored hashed, 15 minutes, 5 tries.
+    code_hash = models.CharField(max_length=128)
+    code_sent_at = models.DateTimeField()
+    code_expires_at = models.DateTimeField()
+    code_attempts = models.PositiveSmallIntegerField(default=0)
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+    # The school asked for (filled by the create step).
+    school_name = models.CharField(max_length=255, blank=True)
+    slug = models.CharField(max_length=40, blank=True, db_index=True)
+    sections = models.JSONField(default=list, blank=True)
+    state = models.CharField(max_length=40, blank=True)
+    terms_accepted_at = models.DateTimeField(null=True, blank=True)
+    user = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='school_signups',
+    )
+    tenant = models.ForeignKey(
+        Tenant,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='signups',
+    )
+    error_message = models.TextField(blank=True)
+
+    # One-time hand-off ticket to {slug}.kowe.app/welcome (D9), hashed.
+    handoff_hash = models.CharField(max_length=64, blank=True)
+    handoff_expires_at = models.DateTimeField(null=True, blank=True)
+    handoff_used_at = models.DateTimeField(null=True, blank=True)
+
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    # Statuses that hold ``slug`` so no one else can take it (D7).
+    HOLDING_STATUSES = (Status.VERIFIED, Status.PROVISIONING)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            # Two owners racing for one address: the second insert fails.
+            models.UniqueConstraint(
+                fields=['slug'],
+                condition=models.Q(status__in=['verified', 'provisioning']) & ~models.Q(slug=''),
+                name='uniq_schoolsignup_held_slug',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.email} ({self.get_status_display()})'

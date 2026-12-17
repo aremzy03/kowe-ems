@@ -22,7 +22,7 @@ export function IconButton({ path, tone = "ink", className, type = "button", ...
         "nb-interactive inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-nb-sm)] border-2 border-transparent",
         "hover:border-ink hover:shadow-nb-sm",
         "disabled:pointer-events-none disabled:opacity-50",
-        tone === "danger" ? "text-danger hover:bg-wash-danger" : "text-ink hover:bg-paper-card",
+        tone === "danger" ? "text-danger-ink hover:bg-wash-danger" : "text-ink hover:bg-paper-card",
         className,
       )}
       {...props}

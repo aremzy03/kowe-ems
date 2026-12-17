@@ -13,9 +13,11 @@ import {
   Label,
   Money,
   PageHeader,
+  Select,
 } from "@/components/ui";
 import { Modal, Toast } from "@/components/ui/client";
 import { DangerZone } from "@/components/tenants/DangerZone";
+import { NG_STATES } from "@/lib/ng-states";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
 import {
@@ -113,6 +115,7 @@ function TenantDetail() {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
+  const [stateName, setStateName] = useState("");
   const [confirmStatus, setConfirmStatus] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
@@ -138,12 +141,12 @@ function TenantDetail() {
   }
 
   const rename = useMutation({
-    mutationFn: (school_name: string) => updateTenant(id, { school_name }),
+    mutationFn: (changes: { school_name?: string; state?: string }) => updateTenant(id, changes),
     onSuccess: (next) => {
       afterChange(next);
       setEditing(false);
       setDialogError(null);
-      setToast("School name updated.");
+      setToast("School updated.");
     },
     onError: (err) => setDialogError(errorText(err, "Could not save")),
   });
@@ -178,7 +181,7 @@ function TenantDetail() {
   if (error || !tenant) {
     return (
       <div className="space-y-3">
-        <p className="text-sm text-danger">{errorText(error, "School not found.")}</p>
+        <p className="text-sm text-danger-ink">{errorText(error, "School not found.")}</p>
         <Link href="/tenants" className="text-sm font-semibold underline">
           Back to tenants
         </Link>
@@ -198,7 +201,7 @@ function TenantDetail() {
       </Link>
       <PageHeader
         title={tenant.school_name}
-        description={tenant.primary_domain ?? undefined}
+        description={[tenant.primary_domain, tenant.state].filter(Boolean).join(" · ") || undefined}
         actions={
           <>
             <Badge variant={tenant.is_active ? "success" : "warning"}>
@@ -209,11 +212,12 @@ function TenantDetail() {
               variant="secondary"
               onClick={() => {
                 setName(tenant.school_name);
+                setStateName(tenant.state ?? "");
                 setDialogError(null);
                 setEditing(true);
               }}
             >
-              Edit name
+              Edit school
             </Button>
             <Button
               size="sm"
@@ -387,7 +391,7 @@ function TenantDetail() {
             <p className="text-xs text-ink/65">
               Resending to the same email replaces the earlier invite.
             </p>
-            {inviteError ? <p className="text-sm text-danger">{inviteError}</p> : null}
+            {inviteError ? <p className="text-sm text-danger-ink">{inviteError}</p> : null}
           </form>
         </Section>
 
@@ -438,7 +442,11 @@ function TenantDetail() {
             <Button
               type="submit"
               form="edit-tenant"
-              disabled={busy || !name.trim() || name.trim() === tenant.school_name}
+              disabled={
+                busy ||
+                !name.trim() ||
+                (name.trim() === tenant.school_name && stateName === (tenant.state ?? ""))
+              }
             >
               {rename.isPending ? "Saving…" : "Save"}
             </Button>
@@ -450,7 +458,10 @@ function TenantDetail() {
           className="space-y-3 text-sm"
           onSubmit={(e) => {
             e.preventDefault();
-            rename.mutate(name.trim());
+            const changes: { school_name?: string; state?: string } = {};
+            if (name.trim() !== tenant.school_name) changes.school_name = name.trim();
+            if (stateName !== (tenant.state ?? "")) changes.state = stateName;
+            rename.mutate(changes);
           }}
         >
           <div className="space-y-1.5">
@@ -461,7 +472,19 @@ function TenantDetail() {
             Shown on report cards, invites and emails. The web address ({tenant.primary_domain})
             stays the same.
           </p>
-          {dialogError ? <p className="font-medium text-danger">{dialogError}</p> : null}
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-state">State</Label>
+            <Select id="edit-state" value={stateName} onChange={(e) => setStateName(e.target.value)}>
+              <option value="">Not set</option>
+              {NG_STATES.map((s) => (
+                <option key={s} value={s}>
+                  {s === "FCT" ? "FCT (Abuja)" : s}
+                </option>
+              ))}
+            </Select>
+            <p className="text-xs text-ink/65">Shown next to the name in kowe.app&apos;s school search.</p>
+          </div>
+          {dialogError ? <p className="font-medium text-danger-ink">{dialogError}</p> : null}
         </form>
       </Modal>
 
@@ -504,7 +527,7 @@ function TenantDetail() {
               again, and new Paystack payments are applied.
             </p>
           )}
-          {dialogError ? <p className="font-medium text-danger">{dialogError}</p> : null}
+          {dialogError ? <p className="font-medium text-danger-ink">{dialogError}</p> : null}
         </div>
       </Modal>
 

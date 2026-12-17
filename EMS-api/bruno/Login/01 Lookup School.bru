@@ -1,0 +1,32 @@
+meta {
+  name: 01 Lookup School
+  type: http
+  seq: 1
+  tags: [
+    login
+  ]
+}
+
+get {
+  url: {{baseUrl}}/api/schools/lookup/?slug={{tenantSlug}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+  res.body.slug: eq {{tenantSlug}}
+  res.body.school_name: isString
+  res.body.login_url: endsWith /login
+}
+
+docs {
+  kowe.app/login (EMS-Marketing-Login-Playbook.md, D3). Public: no auth, no X-Tenant-Slug.
+  Accepts a slug, a full domain or a schema name. login_url is the school's own frontend
+  (frontend_origin_for_tenant), so it is right locally, on staging and in production.
+  Throttled per IP (school_lookup, 60/min).
+}

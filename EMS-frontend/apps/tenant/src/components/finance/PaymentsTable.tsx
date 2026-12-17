@@ -1,5 +1,6 @@
 "use client";
 
+import { formatShortDay } from "@/lib/format-date";
 import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -32,9 +33,9 @@ function moneyAmount(value?: string | null): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/** "3 Dec 2026", in local time: slicing the UTC string can show the wrong day. */
 function formatWhen(iso?: string | null): string {
-  if (!iso) return "—";
-  return iso.slice(0, 10);
+  return formatShortDay(iso);
 }
 
 function methodLabel(payment: Payment): string {
@@ -175,8 +176,7 @@ export function PaymentsTable({
                 <div>{payment.student_name || "Student"}</div>
                 {payment.admission_number ? (
                   <div
-                    className="text-xs text-ink/70"
-                    style={{ fontFamily: "var(--font-mono)" }}
+                    className="font-mono text-xs text-ink/70"
                   >
                     {payment.admission_number}
                   </div>
@@ -192,21 +192,20 @@ export function PaymentsTable({
                 // Manual rows: the teller / transfer reference staff typed;
                 // the generated manual-<id> means nothing to a person.
                 payment.notes ? (
-                  <span style={{ fontFamily: "var(--font-mono)" }} className="text-xs">
+                  <span className="font-mono text-xs">
                     {payment.notes}
                   </span>
                 ) : (
-                  <span className="text-xs text-ink/60">No reference</span>
+                  <span className="text-xs text-ink/70">No reference</span>
                 )
               ) : (
-                <span style={{ fontFamily: "var(--font-mono)" }} className="text-xs">
+                <span className="font-mono text-xs">
                   {payment.reference}
                 </span>
               )}
               {payment.receipt_number ? (
                 <div
-                  className="text-xs font-semibold"
-                  style={{ fontFamily: "var(--font-mono)" }}
+                  className="font-mono text-xs font-semibold"
                 >
                   {payment.receipt_number}
                 </div>
@@ -233,7 +232,7 @@ export function PaymentsTable({
                     checks[payment.id].outcome === "paid"
                       ? "font-medium text-success-ink"
                       : checks[payment.id].outcome === "mismatch"
-                        ? "text-danger"
+                        ? "text-danger-ink"
                         : "text-ink/70"
                   }`}
                 >
@@ -339,7 +338,7 @@ export function PaymentsTable({
           <p>
             Reverse the <Money amount={moneyAmount(reversing.amount)} />{" "}
             {methodLabel(reversing).toLowerCase()} receipt{" "}
-            <span style={{ fontFamily: "var(--font-mono)" }}>{reversing.reference}</span>
+            <span className="font-mono">{reversing.reference}</span>
             {reversing.student_name ? ` for ${reversing.student_name}` : ""}?
           </p>
           <p className="text-ink/70">
@@ -358,7 +357,7 @@ export function PaymentsTable({
             />
           </div>
           {reverse.isError ? (
-            <p className="text-danger">{formatApiError(reverse.error, "Could not save")}</p>
+            <p role="alert" className="text-danger-ink">{formatApiError(reverse.error, "Could not save")}</p>
           ) : null}
         </div>
       ) : null}

@@ -32,6 +32,7 @@ import {
 import { assessmentApi, type AssessmentComponent } from "@/lib/api/assessment";
 import { formatApiError, partialBulkFailureMessage } from "@/lib/api/errors";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { confirmDiscard, useUnsavedChanges } from "@/lib/unsaved-changes";
 
 type SchemeComponent = AssessmentComponent & {
   weight_percentage?: string | number;
@@ -61,13 +62,20 @@ function assignmentLabel(assignment: ClassSubjectAssignment): string {
   return [subject, [level, arm].filter(Boolean).join(" "), term].join(" · ");
 }
 
+/** "80.00" → "80", "70.50" → "70.5"; anything else as it came. */
+function plainNumber(value: string | number | null | undefined): string {
+  if (value == null) return "";
+  const text = String(value).trim();
+  const n = Number(text);
+  return text !== "" && Number.isFinite(n) ? String(n) : text;
+}
+
 function componentMeta(component: SchemeComponent): string {
-  const weight = component.weight_percentage;
+  const weight = plainNumber(component.weight_percentage);
+  const max = plainNumber(component.max_score);
   const parts: string[] = [];
-  if (weight != null && String(weight) !== "") parts.push(`${weight}%`);
-  if (component.max_score != null && String(component.max_score) !== "") {
-    parts.push(`max ${component.max_score}`);
-  }
+  if (weight) parts.push(`${weight}%`);
+  if (max) parts.push(`out of ${max}`);
   return parts.join(" · ");
 }
 
@@ -83,6 +91,14 @@ function scoreError(raw: string, component: SchemeComponent): string | null {
   const max = Number(component.max_score);
   if (Number.isFinite(max) && Number(value) > max) return `Max is ${max}`;
   return null;
+}
+
+/** True when a typed score differs from the saved one ("80" matches "80.00"). */
+function scoreChanged(typed: string, saved: string): boolean {
+  const a = typed.trim();
+  const b = saved.trim();
+  if (!a || a === b) return false;
+  return !(b !== "" && Number(a) === Number(b));
 }
 
 /** Sticky first column so names stay put while scores scroll (item 11h). */
@@ -142,6 +158,8 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
   const locked = Boolean(sheet.data?.is_published);
   const className = [sheet.data?.class_level_name, sheet.data?.arm_name].filter(Boolean).join(" ") || "this class";
   const [scores, setScores] = useState<Record<string, string>>({});
+  // What the server holds, to tell typed-but-unsaved scores apart.
+  const [saved, setSaved] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const seeded = useRef(false);
@@ -153,11 +171,12 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
       for (const component of components.data ?? []) {
         const raw = row.cells?.[`comp_${component.id}`];
         if (raw != null && String(raw).trim() !== "") {
-          next[cellKey(row.student, component.id)] = String(raw);
+          next[cellKey(row.student, component.id)] = plainNumber(raw);
         }
       }
     }
     setScores(next);
+    setSaved(next);
     seeded.current = true;
   }, [sheet.isSuccess, sheet.data, components.isSuccess, components.data]);
 
@@ -176,6 +195,9 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
     return { filledCount: count, cellErrors: errors };
   }, [rows, scheme, scores]);
   const invalidCount = Object.keys(cellErrors).length;
+  // Cleared cells don't count: blanks are never sent, so nothing would be lost.
+  const dirty = Object.entries(scores).some(([key, raw]) => scoreChanged(raw, saved[key] ?? ""));
+  useUnsavedChanges(dirty && !locked, "scores");
 
   const save = useMutation({
     mutationFn: (entries: {
@@ -183,7 +205,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
       assessment_component_id: string;
       score: string;
     }[]) => assessmentApi.bulkUpsertScores({ entries }),
-    onSuccess: (data) => {
+    onSuccess: (data, entries) => {
       void qc.invalidateQueries({ queryKey: ["assessment", "broadsheet"] });
       void qc.invalidateQueries({ queryKey: ["assessment", "my-progress"] });
       const partial = partialBulkFailureMessage(data);
@@ -191,6 +213,11 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
         setError(partial);
         return;
       }
+      setSaved((current) => {
+        const next = { ...current };
+        for (const e of entries) next[cellKey(e.student_id, e.assessment_component_id)] = e.score;
+        return next;
+      });
       setError(null);
       setToast("Scores saved.");
     },
@@ -306,11 +333,10 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
           }
           onKeyDown={(event) => onKeyDown(event, rowIndex, compIndex)}
           onPaste={(event) => onPaste(event, rowIndex, compIndex)}
-          className="py-1.5 text-sm read-only:bg-ink/5 read-only:text-ink/70 aria-invalid:border-2 aria-invalid:border-danger aria-invalid:bg-wash-danger"
-          style={{ fontFamily: "var(--font-mono)" }}
+          className="py-1.5 text-sm read-only:bg-ink/5 read-only:text-ink/70 aria-invalid:border-2 aria-invalid:border-danger aria-invalid:bg-wash-danger font-mono"
         />
         {problem ? (
-          <span id={errorId} className="mt-1 block text-xs text-danger">
+          <span id={errorId} className="mt-1 block text-xs text-danger-ink">
             {problem}
           </span>
         ) : null}
@@ -345,15 +371,16 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
             </CardBody>
           ) : loadError ? (
             <CardBody>
-              <p className="text-sm text-danger" role="alert">
+              <p className="text-sm text-danger-ink" role="alert">
                 {formatApiError(loadError, "Could not load this class.")}
               </p>
             </CardBody>
           ) : scheme.length === 0 ? (
             <CardBody>
               <p className="text-sm text-ink/80">
-                This subject has no assessment components yet. Set the scheme
-                before entering marks.
+                {assignment.subject_name ?? "This subject"} in {className} has no assessment scheme yet, so
+                there is nothing to mark. A school admin sets it on Assessment scheme; this page opens
+                for marks once they do.
               </p>
             </CardBody>
           ) : rows.length === 0 ? (
@@ -369,7 +396,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                   <legend className="px-1 text-sm font-semibold">
                     {row.student_name}
                     {row.admission_number ? (
-                      <span className="ml-2 text-xs font-normal text-ink/60" style={{ fontFamily: "var(--font-mono)" }}>
+                      <span className="ml-2 text-xs font-normal text-ink/70 font-mono">
                         {row.admission_number}
                       </span>
                     ) : null}
@@ -379,7 +406,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                       <div key={component.id}>
                         <span className="mb-1 block text-xs text-ink/70">
                           {component.name}
-                          {component.max_score != null ? ` / ${Number(component.max_score)}` : ""}
+                          {plainNumber(component.max_score) ? ` / ${plainNumber(component.max_score)}` : ""}
                         </span>
                         {scoreInput(row, component, rowIndex, compIndex)}
                       </div>
@@ -398,7 +425,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                       <TH key={component.id}>
                         <span className="block">{component.name}</span>
                         {componentMeta(component) ? (
-                          <span className="mt-0.5 block text-xs font-normal text-ink/60">
+                          <span className="mt-0.5 block text-xs font-normal text-ink/70">
                             {componentMeta(component)}
                           </span>
                         ) : null}
@@ -413,8 +440,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
                         <span className="block">{row.student_name}</span>
                         {row.admission_number ? (
                           <span
-                            className="block text-xs text-ink/60"
-                            style={{ fontFamily: "var(--font-mono)" }}
+                            className="block text-xs text-ink/70 font-mono"
                           >
                             {row.admission_number}
                           </span>
@@ -431,7 +457,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
               </Table>
             </CardBody>
           )}
-          {!locked ? (
+          {!locked && ready_ ? (
             <div className="flex flex-wrap items-center gap-3 border-t border-ink/15 px-5 py-4">
               <Button
                 type="submit"
@@ -442,7 +468,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
               <p className="text-sm text-ink/70" aria-live="polite">
                 {filledCount} {filledCount === 1 ? "score" : "scores"} ready.
                 {invalidCount > 0 ? (
-                  <span className="font-medium text-danger">
+                  <span className="font-medium text-danger-ink">
                     {" "}
                     Fix {invalidCount} {invalidCount === 1 ? "cell" : "cells"} in red
                     to submit.
@@ -454,7 +480,7 @@ function MarksGrid({ assignment }: { assignment: ClassSubjectAssignment }) {
             </div>
           ) : null}
           {error ? (
-            <p className="px-5 pb-4 text-sm text-danger" role="alert">
+            <p className="px-5 pb-4 text-sm text-danger-ink" role="alert">
               {error}
             </p>
           ) : null}
@@ -499,16 +525,38 @@ export default function TeacherMarksPage() {
     queryKey: ["academics", "my-assignments"],
     queryFn: () => academicsApi.myAssignments(),
   });
+  // Same query as the home page, so it is usually cached already.
+  const progress = useQuery({
+    queryKey: ["assessment", "my-progress", "home"],
+    queryFn: () => assessmentApi.myProgress(),
+  });
   // Newest term first, so the current term is the default.
   const list = useMemo(() => [...(assignments.data ?? [])].reverse(), [assignments.data]);
   const [assignmentId, setAssignmentId] = useState("");
-  const selected =
-    list.find((assignment) => assignment.id === assignmentId) ?? list[0];
 
+  // With nothing picked, open on the first subject that still needs marks
+  // this term, rather than one with no scheme or already published.
+  const suggested = useMemo(() => {
+    const open = (progress.data?.assignments ?? []).filter((a) => a.components.length > 0 && !a.is_published);
+    const pick = open.find((a) => !a.is_complete) ?? open[0];
+    return pick ? list.find((assignment) => assignment.id === pick.assignment) : undefined;
+  }, [progress.data, list]);
+  const selected =
+    list.find((assignment) => assignment.id === assignmentId) ?? suggested ?? list[0];
+
+  // Read ?assignment= once on mount; choose() writes it back, so a reload
+  // or a shared link opens the same class.
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("assignment");
     if (wanted) setAssignmentId(wanted);
   }, []);
+
+  function choose(next: string) {
+    setAssignmentId(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("assignment", next);
+    window.history.replaceState(window.history.state, "", url);
+  }
 
   return (
     <div className="space-y-6">
@@ -520,7 +568,7 @@ export default function TeacherMarksPage() {
         <p className="text-sm text-ink/70">Loading your assignments…</p>
       ) : null}
       {assignments.isError ? (
-        <p className="text-sm text-danger" role="alert">
+        <p className="text-sm text-danger-ink" role="alert">
           {formatApiError(assignments.error, "Could not load assignments.")}
         </p>
       ) : null}
@@ -530,7 +578,7 @@ export default function TeacherMarksPage() {
           body="When an admin assigns you a subject, class, and term, mark entry shows up here."
         />
       ) : null}
-      {selected ? (
+      {selected && (assignmentId || !progress.isLoading) ? (
         <>
           <Card>
             <CardBody>
@@ -538,7 +586,7 @@ export default function TeacherMarksPage() {
               <SearchPicker
                 id="marks-assignment"
                 value={selected.id}
-                onChange={setAssignmentId}
+                onChange={(next) => confirmDiscard(() => choose(next))}
                 options={list.map((assignment) => ({ id: assignment.id, label: assignmentLabel(assignment) }))}
                 placeholder="Type a class or subject"
               />

@@ -10,7 +10,7 @@ import { AuthShell } from "@/components/layout/AuthShell";
 import { Button, Input, Label } from "@/components/ui";
 import { parentSignup } from "@/lib/api/auth";
 import { ApiRequestError } from "@/lib/api/client";
-import { mapDrfErrors } from "@/lib/api/errors";
+import { mapDrfErrors, formatApiError } from "@/lib/api/errors";
 import { formatCode, parseCodes } from "@/lib/parent/linking-codes";
 
 const schema = z.object({
@@ -53,9 +53,9 @@ function ParentSignupForm() {
         for (const [k, v] of Object.entries(mapped.fields)) {
           if (k in values) setError(k as keyof FormValues, { message: v });
         }
-        setFormError(mapped.form ?? err.message);
+        setFormError(mapped.form ?? formatApiError(err, "Could not create your account"));
       } else {
-        setFormError(err instanceof Error ? err.message : "Signup failed");
+        setFormError(formatApiError(err, "Could not create your account"));
       }
     }
   }
@@ -64,14 +64,12 @@ function ParentSignupForm() {
     <AuthShell>
       <div className="rounded-[var(--radius-nb-lg)] border-[3.5px] border-ink bg-paper-card p-6 shadow-nb-lg sm:p-8">
         <p
-          className="mb-1 text-sm text-accent-1"
-          style={{ fontFamily: "var(--font-accent)" }}
+          className="font-accent mb-1 text-sm text-accent-1-ink"
         >
           Parent account
         </p>
         <h1
-          className="text-3xl font-bold"
-          style={{ fontFamily: "var(--font-heading)" }}
+          className="font-heading text-3xl font-bold"
         >
           Parent signup
         </h1>
@@ -88,7 +86,7 @@ function ParentSignupForm() {
               Nothing arrived? Check spam, or{" "}
               <button
                 type="button"
-                className="font-semibold text-accent-1 underline"
+                className="font-semibold text-accent-1-ink underline"
                 onClick={() => setSentTo(null)}
               >
                 try again
@@ -108,8 +106,7 @@ function ParentSignupForm() {
               {codes.map((code) => (
                 <li
                   key={code}
-                  className="rounded-[var(--radius-nb)] border-2 border-ink bg-paper px-2 py-0.5 text-sm"
-                  style={{ fontFamily: "var(--font-mono)" }}
+                  className="font-mono rounded-[var(--radius-nb)] border-2 border-ink bg-paper px-2 py-0.5 text-sm"
                 >
                   {formatCode(code)}
                 </li>
@@ -128,32 +125,32 @@ function ParentSignupForm() {
             <Label htmlFor="first_name">First name</Label>
             <Input id="first_name" autoComplete="given-name" {...register("first_name")} />
             {errors.first_name ? (
-              <p className="mt-1 text-sm text-danger">{errors.first_name.message}</p>
+              <p className="mt-1 text-sm text-danger-ink">{errors.first_name.message}</p>
             ) : null}
           </div>
           <div>
             <Label htmlFor="last_name">Last name</Label>
             <Input id="last_name" autoComplete="family-name" {...register("last_name")} />
             {errors.last_name ? (
-              <p className="mt-1 text-sm text-danger">{errors.last_name.message}</p>
+              <p className="mt-1 text-sm text-danger-ink">{errors.last_name.message}</p>
             ) : null}
           </div>
           <div>
             <Label htmlFor="email">Email</Label>
             <Input id="email" type="email" autoComplete="email" {...register("email")} />
             {errors.email ? (
-              <p className="mt-1 text-sm text-danger">{errors.email.message}</p>
+              <p className="mt-1 text-sm text-danger-ink">{errors.email.message}</p>
             ) : null}
           </div>
           {formError ? (
-            <p className="text-sm font-medium text-danger">{formError}</p>
+            <p role="alert" className="text-sm font-medium text-danger-ink">{formError}</p>
           ) : null}
           <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
             {isSubmitting ? "Sending…" : "Email me a link"}
           </Button>
           {/* Analytics notice (playbook Prompt 8, D2). There is no privacy
               page on kowe.app yet; link it here once there is. */}
-          <p className="text-xs text-ink/65">
+          <p className="text-xs text-ink/70">
             Kowe records how the app is used, including your email so we can follow up on a problem. Student
             details stay hidden. You can turn this off in Account.
           </p>
@@ -163,7 +160,7 @@ function ParentSignupForm() {
 
         <p className="mt-5 text-center text-sm text-ink/70">
           Already have an account?{" "}
-          <Link href={loginHref} className="font-semibold text-accent-1 underline">
+          <Link href={loginHref} className="font-semibold text-accent-1-ink underline">
             Sign in
           </Link>
         </p>

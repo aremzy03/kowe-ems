@@ -2245,7 +2245,7 @@ export default function AdminAcademicsPage() {
                     A class is the level plus its arms. JSS1 with arm A is JSS1A. Open a class to see its arms or add one. Keep the list in school order, youngest first: at{" "}
                     <Link
                       href="/admin/rollover"
-                      className="text-accent-1 underline underline-offset-4 hover:no-underline"
+                      className="text-accent-1-ink underline underline-offset-4 hover:no-underline"
                     >
                       rollover
                     </Link>
@@ -2409,7 +2409,7 @@ export default function AdminAcademicsPage() {
                                 variant="ghost"
                                 size="sm"
                                 disabled={busy}
-                                className={level.subjects?.length ? undefined : "text-accent-1"}
+                                className={level.subjects?.length ? undefined : "text-accent-1-ink"}
                                 aria-label={`Subjects for ${level.name}: ${classSubjectsLabel(level)}`}
                                 onClick={() => setSubjectsFor(level.id)}
                               >
@@ -2696,7 +2696,7 @@ export default function AdminAcademicsPage() {
                     staff also adds any subject their file names:{" "}
                     <Link
                       href="/admin/staff/import"
-                      className="text-accent-1 underline underline-offset-4 hover:no-underline"
+                      className="text-accent-1-ink underline underline-offset-4 hover:no-underline"
                     >
                       import staff
                     </Link>

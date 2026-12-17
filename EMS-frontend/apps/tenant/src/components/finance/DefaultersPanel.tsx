@@ -93,14 +93,13 @@ function GuardianCell({ row }: { row: DefaulterRow }) {
           {g.phone ? (
             <a
               href={`tel:${g.phone}`}
-              className="ml-2 text-ink/70 underline decoration-dotted"
-              style={{ fontFamily: "var(--font-mono)" }}
+              className="-my-2.5 ml-2 inline-flex min-h-11 items-center font-mono text-ink/70 underline decoration-dotted sm:my-0 sm:min-h-0"
             >
               {g.phone}
             </a>
           ) : null}
           {!g.can_email ? (
-            <span className="ml-2 text-xs text-ink/55">no parent account</span>
+            <span className="ml-2 text-xs text-ink/70">no parent account</span>
           ) : null}
         </li>
       ))}
@@ -336,7 +335,7 @@ export function DefaultersPanel() {
       </Card>
 
       {list.isError ? (
-        <p className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(list.error, "Could not load fees owed")}
         </p>
       ) : null}
@@ -364,7 +363,7 @@ export function DefaultersPanel() {
       {list.data && list.data.by_class.length > 1 ? (
         <Card>
           <CardHeader>
-            <CardTitle>By class</CardTitle>
+            <CardTitle as="h2">By class</CardTitle>
           </CardHeader>
           <CardBody className="p-0 sm:p-0">
             <Table bare>
@@ -407,19 +406,21 @@ export function DefaultersPanel() {
               <Table bare>
                 <THead>
                   <TR>
-                    <TH className="w-10">
-                      <input
-                        type="checkbox"
-                        aria-label="Select everyone who can be reminded"
-                        className="h-4 w-4 accent-[var(--color-accent-1)]"
-                        checked={allSelected}
-                        disabled={reachableIds.length === 0}
-                        onChange={() =>
-                          setSelected(
-                            allSelected ? new Set() : new Set(reachableIds),
-                          )
-                        }
-                      />
+                    <TH className="w-12">
+                      <label className="-m-2 flex size-11 cursor-pointer items-center justify-center has-[:disabled]:cursor-not-allowed">
+                        <input
+                          type="checkbox"
+                          aria-label="Select everyone on this page who can be reminded"
+                          className="size-5 accent-accent-1"
+                          checked={allSelected}
+                          disabled={reachableIds.length === 0}
+                          onChange={() =>
+                            setSelected(
+                              allSelected ? new Set() : new Set(reachableIds),
+                            )
+                          }
+                        />
+                      </label>
                     </TH>
                     <TH>Student</TH>
                     <TH>Class</TH>
@@ -433,19 +434,23 @@ export function DefaultersPanel() {
                   {rows.map((row) => (
                     <TR key={row.invoice_id}>
                       <TD>
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${row.student_name}`}
-                          className="h-4 w-4 accent-[var(--color-accent-1)]"
-                          checked={selected.has(row.invoice_id)}
-                          disabled={!row.reachable}
-                          title={
-                            row.reachable
-                              ? undefined
-                              : "No parent account to message"
-                          }
-                          onChange={() => toggle(row.invoice_id)}
-                        />
+                        <label
+                          className="-m-2 flex size-11 cursor-pointer items-center justify-center has-[:disabled]:cursor-not-allowed"
+                          title={row.reachable ? undefined : "No parent account to message"}
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label={
+                              row.reachable
+                                ? `Select ${row.student_name}`
+                                : `${row.student_name}: can't be reminded, no parent account to message`
+                            }
+                            className="size-5 accent-accent-1"
+                            checked={selected.has(row.invoice_id)}
+                            disabled={!row.reachable}
+                            onChange={() => toggle(row.invoice_id)}
+                          />
+                        </label>
                       </TD>
                       <TD>
                         <Link
@@ -454,10 +459,7 @@ export function DefaultersPanel() {
                         >
                           {row.student_name}
                         </Link>
-                        <div
-                          className="text-xs text-ink/60"
-                          style={{ fontFamily: "var(--font-mono)" }}
-                        >
+                        <div className="font-mono text-xs text-ink/70">
                           {row.admission_number}
                         </div>
                       </TD>
@@ -467,7 +469,7 @@ export function DefaultersPanel() {
                           amount={Number(row.balance)}
                           className="font-semibold"
                         />
-                        <div className="text-xs text-ink/60">
+                        <div className="text-xs text-ink/70">
                           of {formatNaira(Number(row.invoice_total))}
                           {row.fee_names ? ` · ${row.fee_names}` : ""}
                         </div>
@@ -476,7 +478,7 @@ export function DefaultersPanel() {
                         {row.last_payment_at ? (
                           formatDay(row.last_payment_at)
                         ) : (
-                          <span className="text-ink/55">None yet</span>
+                          <span className="text-ink/70">None yet</span>
                         )}
                       </TD>
                       <TD>
@@ -488,14 +490,14 @@ export function DefaultersPanel() {
                             {formatDay(row.last_reminded_at)}
                             {row.reminder_available_at &&
                             new Date(row.reminder_available_at) > new Date() ? (
-                              <div className="text-xs text-ink/55">
+                              <div className="text-xs text-ink/70">
                                 again from{" "}
                                 {formatDay(row.reminder_available_at)}
                               </div>
                             ) : null}
                           </>
                         ) : (
-                          <span className="text-ink/55">Never</span>
+                          <span className="text-ink/70">Never</span>
                         )}
                       </TD>
                     </TR>
@@ -555,7 +557,7 @@ export function DefaultersPanel() {
             <p className="text-ink/70">Checking who can be reached…</p>
           ) : null}
           {preview.isError ? (
-            <p className="text-danger">
+            <p role="alert" className="text-danger-ink">
               {formatApiError(preview.error, "Could not check recipients")}
             </p>
           ) : null}
@@ -591,7 +593,7 @@ export function DefaultersPanel() {
           ) : null}
 
           <div className="rounded-[var(--radius-nb-sm)] border-[1.5px] border-dashed border-ink/40 bg-paper px-3 py-2 text-ink/80">
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink/60">
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink/70">
               What parents get
             </p>
             <p className="mt-1">
@@ -602,7 +604,7 @@ export function DefaultersPanel() {
             </p>
           </div>
           {send.isError ? (
-            <p className="text-danger">
+            <p role="alert" className="text-danger-ink">
               {formatApiError(send.error, "Could not send reminders")}
             </p>
           ) : null}

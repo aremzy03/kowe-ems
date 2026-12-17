@@ -152,7 +152,7 @@ export function AttendanceOverview({
       {/* Phone: one card per class instead of a seven-column table. */}
       <ul className="space-y-2 sm:hidden" aria-label="Attendance by class">
         {classes.length === 0 ? (
-          <li className="rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card p-4 text-sm text-ink/65">
+          <li className="rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card p-4 text-sm text-ink/70">
             No classes in this overview.
           </li>
         ) : (
@@ -173,14 +173,14 @@ export function AttendanceOverview({
               </div>
               <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                 <div>
-                  <dt className="text-ink/65">Enrolled</dt>
+                  <dt className="text-ink/70">Enrolled</dt>
                   <dd className="font-mono mt-0.5 text-sm tabular-nums">
                     {row.enrolled_count ?? 0}
                   </dd>
                 </div>
                 {isDateMode ? (
                   <div>
-                    <dt className="text-ink/65">Marked</dt>
+                    <dt className="text-ink/70">Marked</dt>
                     <dd className="font-mono mt-0.5 text-sm tabular-nums">
                       {row.marked_count ?? 0}
                     </dd>
@@ -188,13 +188,13 @@ export function AttendanceOverview({
                 ) : (
                   <>
                     <div>
-                      <dt className="text-ink/65">Days marked</dt>
+                      <dt className="text-ink/70">Days marked</dt>
                       <dd className="font-mono mt-0.5 text-sm tabular-nums">
                         {daysMarked(row)}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-ink/65">Last marked</dt>
+                      <dt className="text-ink/70">Last marked</dt>
                       <dd className="font-mono mt-0.5 text-sm">
                         {formatShortDay(row.last_marked_date)}
                       </dd>
@@ -202,7 +202,7 @@ export function AttendanceOverview({
                   </>
                 )}
                 <div className="min-w-0">
-                  <dt className="text-ink/65">Form teacher</dt>
+                  <dt className="text-ink/70">Form teacher</dt>
                   <dd className="mt-0.5 text-sm [overflow-wrap:anywhere]">{teacherLabel(row)}</dd>
                 </div>
               </dl>
@@ -236,7 +236,7 @@ export function AttendanceOverview({
           <TBody>
             {classes.length === 0 ? (
               <TR>
-                <TD colSpan={isDateMode ? 5 : 7} className="text-sm text-ink/65">
+                <TD colSpan={isDateMode ? 5 : 7} className="text-sm text-ink/70">
                   No classes in this overview.
                 </TD>
               </TR>

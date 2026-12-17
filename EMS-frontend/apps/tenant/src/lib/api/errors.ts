@@ -54,10 +54,27 @@ function bulkEntryMessages(data: unknown): string[] {
   return lines;
 }
 
+/**
+ * A sentence for people, never a transport message. "API error 500" and the
+ * browser's "Failed to fetch" become the fallback plus what to do next.
+ */
+function unhelpful(err: unknown, fallback: string): string | null {
+  const base = fallback.replace(/[.\s]+$/, "");
+  if (err instanceof TypeError) return `${base}. Check your internet connection and try again.`;
+  if (err instanceof ApiRequestError) {
+    if (err.status === 0 && !err.detail) return `${base}. Check your internet connection and try again.`;
+    if (err.status >= 500) return `${base}. Something went wrong on our side; try again in a moment.`;
+    if (/^API error \d+$/.test(err.message)) return `${base}.`;
+  }
+  return null;
+}
+
 /** DRF body or per-entry bulk-upsert failures, via mapDrfErrors. */
 export function formatApiError(err: unknown, fallback: string): string {
+  const plain = unhelpful(err, fallback);
+  if (plain) return plain;
   if (!(err instanceof ApiRequestError)) {
-    return err instanceof Error ? err.message : fallback;
+    return err instanceof Error && err.message ? err.message : fallback;
   }
   const summary = fieldSummary(err.data);
   const bulk = bulkEntryMessages(err.data);

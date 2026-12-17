@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnalyticsPreferenceCard } from "@/components/account/AnalyticsPreferenceCard";
+import { AppearanceCard } from "@/components/account/AppearanceCard";
 import { ChangePasswordCard } from "@/components/account/ChangePasswordCard";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, Label, PageHeader } from "@/components/ui";
 import { Toast } from "@/components/ui/client";
@@ -80,7 +81,7 @@ export default function ParentAccountPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Name</CardTitle>
+          <CardTitle as="h2">Name</CardTitle>
         </CardHeader>
         <CardBody>
           <form
@@ -110,7 +111,7 @@ export default function ParentAccountPage() {
                 />
               </div>
             </div>
-            {nameError ? <p className="text-sm text-danger">{nameError}</p> : null}
+            {nameError ? <p role="alert" className="text-sm text-danger-ink">{nameError}</p> : null}
             <Button
               type="submit"
               size="sm"
@@ -124,13 +125,13 @@ export default function ParentAccountPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Phone and messages</CardTitle>
+          <CardTitle as="h2">Phone and messages</CardTitle>
         </CardHeader>
         <CardBody className="space-y-4">
           {contact.isLoading ? (
             <p className="text-sm text-ink/70">Loading…</p>
           ) : contact.isError ? (
-            <p role="alert" className="text-sm text-danger">
+            <p role="alert" className="text-sm text-danger-ink">
               {formatApiError(contact.error, "Could not load your details")}
             </p>
           ) : data ? (
@@ -148,11 +149,10 @@ export default function ParentAccountPage() {
                     id="acct-phone"
                     type="tel"
                     autoComplete="tel"
-                    className="max-w-xs"
+                    className="font-mono max-w-xs"
                     placeholder="0803 123 4567"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    style={{ fontFamily: "var(--font-mono)" }}
                   />
                   <Button
                     type="submit"
@@ -163,23 +163,25 @@ export default function ParentAccountPage() {
                     Save number
                   </Button>
                 </div>
-                <p className="text-xs text-ink/65">The school also uses this number to reach you.</p>
+                <p className="text-xs text-ink/70">The school also uses this number to reach you.</p>
               </form>
 
               <fieldset className="space-y-2">
                 <legend className="text-sm font-medium">Send me fee, result and school messages by</legend>
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm has-[:disabled]:cursor-wait">
                   <input
                     type="checkbox"
+                    className="size-5 accent-accent-1"
                     checked={data.notify_email}
                     disabled={saveContact.isPending}
                     onChange={(e) => saveContact.mutate({ notify_email: e.target.checked })}
                   />
                   Email ({profile?.email})
                 </label>
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm has-[:disabled]:cursor-wait">
                   <input
                     type="checkbox"
+                    className="size-5 accent-accent-1"
                     checked={data.notify_whatsapp}
                     disabled={saveContact.isPending}
                     onChange={(e) => saveContact.mutate({ notify_whatsapp: e.target.checked })}
@@ -193,7 +195,7 @@ export default function ParentAccountPage() {
                 ) : null}
               </fieldset>
               {contactError ? (
-                <p role="alert" id="contact-error" className="text-sm text-danger">
+                <p role="alert" id="contact-error" className="text-sm text-danger-ink">
                   {contactError}
                 </p>
               ) : null}
@@ -203,6 +205,7 @@ export default function ParentAccountPage() {
       </Card>
 
       <ChangePasswordCard />
+      <AppearanceCard />
       <AnalyticsPreferenceCard />
       <Toast open={toast !== null} onClose={() => setToast(null)} message={toast ?? ""} />
     </div>

@@ -63,7 +63,7 @@ function StepNumber({ step, index, current }: { step: SetupStep; index: number; 
       className={cn(
         "flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-nb-sm)] border font-heading text-lg font-bold",
         done && "border-ink bg-success text-paper-card",
-        !done && current && "border-ink bg-accent-1 text-paper-card shadow-nb-sm",
+        !done && current && "border-ink bg-accent-1 text-cream shadow-nb-sm",
         !done && !current && !step.locked && "border-ink/40 bg-paper-field text-ink/75",
         step.locked && "border-dashed border-ink/50 bg-transparent text-ink/75",
       )}
@@ -143,11 +143,11 @@ function StepRow({
             href={step.href}
             onClick={() => track("setup_step_opened", { step: step.key })}
             className={cn(
-              "font-semibold focus-visible:outline-accent-1",
+              "font-semibold focus-visible:outline-accent-1-ink",
               step.state === "done"
-                ? "py-2 text-accent-1 underline underline-offset-4 hover:no-underline"
+                ? "py-2 text-accent-1-ink underline underline-offset-4 hover:no-underline"
                 : "inline-flex items-center justify-center rounded-[var(--radius-nb-sm)] border-2 border-ink px-4 py-2 transition-shadow",
-              step.state !== "done" && current && "bg-accent-1 text-paper-card shadow-nb hover:shadow-nb-lg",
+              step.state !== "done" && current && "bg-accent-1 text-cream shadow-nb hover:shadow-nb-lg",
               step.state !== "done" && !current && "bg-paper-card text-ink shadow-nb-sm hover:shadow-nb",
             )}
           >
@@ -257,7 +257,7 @@ export default function SchoolSetupPage() {
           </ol>
 
           {actionError ? (
-            <p role="alert" className="text-danger">
+            <p role="alert" className="text-danger-ink">
               {formatApiError(actionError, "That didn't work. Try again.")}
             </p>
           ) : null}

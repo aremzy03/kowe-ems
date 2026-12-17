@@ -222,7 +222,7 @@ export default function StudentImportPage() {
                 </option>
               ))}
             </Select>
-            <p className="mt-1 text-xs text-ink/65">
+            <p className="mt-1 text-xs text-ink/70">
               Rows with a class (and arm) are enrolled into this term.
             </p>
           </div>
@@ -246,7 +246,7 @@ export default function StudentImportPage() {
 
       {preview.isFetching && !plan ? <p className="text-sm text-ink/70">Checking the file…</p> : null}
       {preview.isError ? (
-        <p className="text-sm text-danger">{formatApiError(preview.error, "Could not read the file")}</p>
+        <p className="text-sm text-danger-ink">{formatApiError(preview.error, "Could not read the file")}</p>
       ) : null}
 
       {plan ? (
@@ -269,7 +269,7 @@ export default function StudentImportPage() {
                 ] as const
               ).map(([label, value]) => (
                 <div key={label} className="rounded-[var(--radius-nb-sm)] border border-ink/25 p-2">
-                  <p className="text-xs text-ink/65">{label}</p>
+                  <p className="text-xs text-ink/70">{label}</p>
                   <p className="text-lg font-bold" style={{ fontFamily: "var(--font-mono)" }}>{value}</p>
                 </div>
               ))}
@@ -329,14 +329,14 @@ export default function StudentImportPage() {
                       <TD>{r.class_name ? `${r.class_name} ${r.arm_name ?? ""}` : "—"}</TD>
                       <TD className="text-sm">
                         {r.status === "error" ? (
-                          <ul className="list-disc pl-4 text-danger">
+                          <ul className="list-disc pl-4 text-danger-ink">
                             {r.errors.map((e) => <li key={e}>{e}</li>)}
                           </ul>
                         ) : (
                           <Badge variant="success">Ready</Badge>
                         )}
                         {r.warnings.map((w) => (
-                          <p key={w} className="text-xs text-ink/65">{w}</p>
+                          <p key={w} className="text-xs text-ink/70">{w}</p>
                         ))}
                       </TD>
                     </TR>
@@ -395,7 +395,7 @@ export default function StudentImportPage() {
               <p className="text-ink/70">{plan.totals.errors} rows with errors will be skipped.</p>
             ) : null}
             <p className="text-ink/70">All rows are added together or not at all.</p>
-            {run.isError ? <p className="text-danger">{formatApiError(run.error, "Import failed")}</p> : null}
+            {run.isError ? <p className="text-danger-ink">{formatApiError(run.error, "Import failed")}</p> : null}
           </div>
         ) : null}
       </Modal>

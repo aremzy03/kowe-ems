@@ -204,16 +204,28 @@ def _validate_slug_format(slug: str) -> str:
     return schema_name
 
 
-def validate_new_slug(slug: str) -> str:
-    """Return the schema name for a new school slug, or raise ValidationError."""
-    from platform_admin.models import Domain, Tenant
+def validate_new_slug(slug: str, *, held_by=None) -> str:
+    """
+    Return the schema name for a new school slug, or raise ValidationError.
+
+    A slug held by a self-serve signup that is still being created is taken
+    too (EMS-Self-Serve-Signup-Playbook.md, D7); ``held_by`` is the signup
+    allowed to use its own hold.
+    """
+    from platform_admin.models import Domain, SchoolSignup, Tenant
 
     schema_name = _validate_slug_format(slug)
     domain = f'{slug}.{tenant_root_domain()}'
+    held = SchoolSignup.objects.filter(
+        slug=slug, status__in=SchoolSignup.HOLDING_STATUSES,
+    )
+    if held_by is not None:
+        held = held.exclude(pk=held_by.pk)
     if (
         Tenant.objects.filter(schema_name=schema_name).exists()
         or schema_exists(schema_name)
         or Domain.objects.filter(domain__iexact=domain).exists()
+        or held.exists()
     ):
         raise ValidationError({'slug': 'A school already uses this address.'})
     return schema_name
@@ -276,28 +288,50 @@ def _send_admin_invite(tenant, *, email, invited_by):
     return invite, sent
 
 
-def provision_tenant(*, school_name, slug, admin_email, invited_by):
-    """
-    Create a school: schema (with tenant migrations), primary domain, and an
-    emailed invite for its first admin.
+def clean_state(state) -> str:
+    """A state from NG_STATES, or '' for none (EMS-School-Name-Search-Playbook.md, D1)."""
+    from platform_admin.states import NG_STATES
 
-    The operator never sets a school user's password; the admin accepts the
-    invite and chooses their own. Returns ``(tenant, invite_sent)``.
-    """
-    from django.contrib.auth import get_user_model
+    state = (state or '').strip()
+    if state and state not in NG_STATES:
+        raise ValidationError({'state': 'Choose a state.'})
+    return state
 
-    from platform_admin.models import Domain, Tenant
 
+def _clean_school_name(school_name) -> str:
     school_name = (school_name or '').strip()
     if not school_name:
         raise ValidationError({'school_name': 'Enter the school name.'})
-    slug = normalize_slug(slug)
-    schema_name = validate_new_slug(slug)
-    admin_email = get_user_model().objects.normalize_email((admin_email or '').strip())
-    if not admin_email:
-        raise ValidationError({'admin_email': 'Enter the first admin\'s email.'})
+    return school_name
 
-    tenant = Tenant(schema_name=schema_name, school_name=school_name, is_active=True)
+
+def create_school(
+    *, school_name, slug, actor, created_via, state='', audit_details=None, signup=None,
+):
+    """
+    Create a school: schema (with tenant migrations) and primary domain
+    ``{slug}.{TENANT_ROOT_DOMAIN}``. Audited and sent to analytics with
+    ``source = created_via`` (plus ``audit_details``). Returns the tenant.
+
+    Shared by the platform path (``provision_tenant``, which then invites the
+    first admin) and self-serve signup (which makes the owner admin itself).
+    On failure the partial tenant is dropped and the error re-raised.
+    ``signup`` is the self-serve signup holding ``slug``, if any.
+    """
+    from platform_admin.models import Domain, Tenant
+
+    if created_via not in Tenant.CreatedVia.values:
+        raise ValueError(f'Unknown created_via: {created_via!r}')
+    created_via = Tenant.CreatedVia(created_via).value
+    school_name = _clean_school_name(school_name)
+    state = clean_state(state)
+    slug = normalize_slug(slug)
+    schema_name = validate_new_slug(slug, held_by=signup)
+
+    tenant = Tenant(
+        schema_name=schema_name, school_name=school_name, is_active=True, created_via=created_via,
+        state=state,
+    )
     try:
         # auto_create_schema: creates the schema and runs tenant migrations.
         tenant.save()
@@ -310,16 +344,47 @@ def provision_tenant(*, school_name, slug, admin_email, invited_by):
             tenant.delete(force_drop=True)
         raise
 
-    _invite, sent = _send_admin_invite(tenant, email=admin_email, invited_by=invited_by)
-    _audit('PROVISIONED', tenant, invited_by, address=_primary_domain(tenant), admin_email=admin_email)
+    _audit(
+        'PROVISIONED', tenant, actor,
+        address=_primary_domain(tenant), source=created_via, **(audit_details or {}),
+    )
     # Runs on the public schema: name the new school's group explicitly.
     analytics.group_identify_school(tenant)
     analytics.capture_actor_on_commit(
         'school_provisioned',
-        actor=invited_by,
-        properties={'slug': slug},
+        actor=actor,
+        properties={'slug': slug, 'source': created_via},
         groups={analytics.SCHOOL_GROUP: slug},
     )
+    return tenant
+
+
+def provision_tenant(*, school_name, slug, admin_email, invited_by, state=''):
+    """
+    Platform path: create a school (``create_school``) and email an invite to
+    its first admin.
+
+    The operator never sets a school user's password; the admin accepts the
+    invite and chooses their own. Returns ``(tenant, invite_sent)``.
+    """
+    from django.contrib.auth import get_user_model
+
+    from platform_admin.models import Tenant
+
+    # Check every field before creating anything, as before the split.
+    school_name = _clean_school_name(school_name)
+    state = clean_state(state)
+    slug = normalize_slug(slug)
+    validate_new_slug(slug)
+    admin_email = get_user_model().objects.normalize_email((admin_email or '').strip())
+    if not admin_email:
+        raise ValidationError({'admin_email': 'Enter the first admin\'s email.'})
+
+    tenant = create_school(
+        school_name=school_name, slug=slug, actor=invited_by, state=state,
+        created_via=Tenant.CreatedVia.PLATFORM, audit_details={'admin_email': admin_email},
+    )
+    _invite, sent = _send_admin_invite(tenant, email=admin_email, invited_by=invited_by)
     return tenant, sent
 
 
@@ -334,7 +399,7 @@ def invite_tenant_admin(tenant, *, email, invited_by):
     return result
 
 
-def update_tenant(tenant, *, school_name=None, is_active=None, actor=None):
+def update_tenant(tenant, *, school_name=None, is_active=None, state=None, actor=None):
     fields = []
     events = []
     if school_name is not None:
@@ -345,6 +410,10 @@ def update_tenant(tenant, *, school_name=None, is_active=None, actor=None):
             events.append(('RENAMED', {'from': tenant.school_name, 'to': school_name}))
         tenant.school_name = school_name
         fields.append('school_name')
+    if state is not None:
+        # For finding the school by name (EMS-School-Name-Search-Playbook.md, D5).
+        tenant.state = clean_state(state)
+        fields.append('state')
     if is_active is not None and bool(is_active) != tenant.is_active:
         tenant.is_active = bool(is_active)
         fields.append('is_active')

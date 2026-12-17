@@ -14,7 +14,7 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { formatNaira } from "@/lib/format-money";
+import { formatNairaTotal } from "@/lib/format-money";
 
 /** Bucket fields shared by overall and by_class rows from collections API. */
 export type CollectionsBucket = {
@@ -102,13 +102,13 @@ export function collectionsPencilNote(
     );
     const owed = moneyNumber(top.outstanding_total);
     const share = Math.round((owed / outstanding) * 100);
-    return `${share}% of what's still owed sits with ${top.class_level_name ?? "one class"} (${formatNaira(owed)}).`;
+    return `${share}% of what's still owed sits with ${top.class_level_name ?? "one class"} (${formatNairaTotal(owed)}).`;
   }
   if (outstanding > 0 && unpaid > 0) {
-    return `${formatNaira(outstanding)} is still outstanding on ${countPhrase(unpaid, "unpaid invoice", "unpaid invoices")}.`;
+    return `${formatNairaTotal(outstanding)} is still outstanding on ${countPhrase(unpaid, "unpaid invoice", "unpaid invoices")}.`;
   }
   if (outstanding > 0) {
-    return `${formatNaira(outstanding)} is still outstanding this term.`;
+    return `${formatNairaTotal(outstanding)} is still outstanding this term.`;
   }
   return `${countPhrase(unpaid, "unpaid invoice remains", "unpaid invoices remain")} this term.`;
 }
@@ -147,7 +147,7 @@ export function CollectionsDashboard({
   return (
     <div className="space-y-4">
       {termLabel ? (
-        <p className="text-sm text-ink/65">
+        <p className="text-sm text-ink/70">
           Term{" "}
           <span className="font-mono">{termLabel}</span>
         </p>
@@ -160,18 +160,18 @@ export function CollectionsDashboard({
         <KpiCard
           className={MONEY_KPI}
           label="Invoiced"
-          value={formatNaira(moneyNumber(data.invoiced_total))}
+          value={formatNairaTotal(moneyNumber(data.invoiced_total))}
         />
         <KpiCard
           className={MONEY_KPI}
           label="Collected"
-          value={formatNaira(moneyNumber(data.collected_total))}
+          value={formatNairaTotal(moneyNumber(data.collected_total))}
           tone="green"
         />
         <KpiCard
           className={MONEY_KPI}
           label="Outstanding"
-          value={formatNaira(moneyNumber(data.outstanding_total))}
+          value={formatNairaTotal(moneyNumber(data.outstanding_total))}
           tone="coral"
         />
         <KpiCard
@@ -192,7 +192,7 @@ export function CollectionsDashboard({
       {/* Phone: one compact card per class instead of a six-column table. */}
       <ul className="space-y-2 sm:hidden" aria-label="Collections by class">
         {byClass.length === 0 ? (
-          <li className="rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card p-4 text-sm text-ink/65">
+          <li className="rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card p-4 text-sm text-ink/70">
             No invoices for this term yet.
           </li>
         ) : (
@@ -216,15 +216,15 @@ export function CollectionsDashboard({
                 </div>
                 <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
                   <div>
-                    <dt className="text-ink/65">Invoiced</dt>
+                    <dt className="text-ink/70">Invoiced</dt>
                     <dd className="mt-0.5 text-sm [overflow-wrap:anywhere]"><Money amount={moneyNumber(row.invoiced_total)} /></dd>
                   </div>
                   <div>
-                    <dt className="text-ink/65">Collected</dt>
+                    <dt className="text-ink/70">Collected</dt>
                     <dd className="mt-0.5 text-sm text-success-ink [overflow-wrap:anywhere]"><Money amount={moneyNumber(row.collected_total)} /></dd>
                   </div>
                   <div>
-                    <dt className="text-ink/65">Outstanding</dt>
+                    <dt className="text-ink/70">Outstanding</dt>
                     <dd className="mt-0.5 text-sm text-accent-2-ink [overflow-wrap:anywhere]"><Money amount={moneyNumber(row.outstanding_total)} /></dd>
                   </div>
                 </dl>
@@ -249,7 +249,7 @@ export function CollectionsDashboard({
             <TBody>
               {byClass.length === 0 ? (
                 <TR>
-                  <TD colSpan={6} className="text-sm text-ink/65">
+                  <TD colSpan={6} className="text-sm text-ink/70">
                     No invoices for this term yet.
                   </TD>
                 </TR>

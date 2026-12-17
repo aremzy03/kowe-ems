@@ -202,6 +202,27 @@ class UnbilledFeesTests(_Base):
         self.assertEqual(self.api.get('/api/finance/fee-structures/unbilled/').data['results'], [])
 
 
+    def test_class_and_arm_narrow_it_to_one_generate_run(self):
+        from academics.models import Arm
+
+        self.api.force_authenticate(user=self.bursar)
+        url = '/api/finance/fee-structures/unbilled/'
+        whole = self.api.get(url).data
+        self.assertEqual(whole['students'], 3)
+
+        mine = self.api.get(url, {'class_level': str(self.class_level.pk), 'arm': str(self.arm.pk)}).data
+        self.assertEqual(mine['students'], 3)
+        self.assertEqual({r['name'] for r in mine['results']}, {'PTA Levy', 'Sports Fee', 'Tuition'})
+
+        # Nobody is enrolled in JSS2 or in a second JSS1 arm: nothing to bill.
+        other_arm = Arm.objects.create(class_level=self.class_level, name='B')
+        for params in ({'class_level': str(self.other_class_level.pk)}, {'arm': str(other_arm.pk)}):
+            data = self.api.get(url, params).data
+            self.assertEqual((data['results'], data['students']), ([], 0))
+
+        self.assertEqual(self.api.get(url, {'class_level': 'not-a-uuid'}).status_code, 400)
+
+
 class FinanceStudentSearchTests(_Base):
     def test_bursar_finds_placed_students(self):
         self.api.force_authenticate(user=self.bursar)

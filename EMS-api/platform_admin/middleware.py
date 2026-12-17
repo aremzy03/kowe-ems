@@ -35,6 +35,10 @@ _PUBLIC_PATH_PREFIXES = (
     '/api/webhooks/',
     '/api/platform/',
     '/api/auth/',
+    # Self-serve school signup (kowe.app/start): no school exists yet.
+    '/api/signup/',
+    # kowe.app/login school lookup: public, picks no school by header.
+    '/api/schools/',
 )
 
 # Pre-login endpoints pick the school from ``X-Tenant-Slug`` only. A stale
@@ -52,6 +56,8 @@ _HEADER_ONLY_PATH_PREFIXES = (
     '/api/auth/password/reset/',
     '/api/memberships/parents/signup/',
     '/api/memberships/invites/accept/',
+    # Self-serve signup hand-off: the ticket names its school; so must the header.
+    '/api/auth/handoff/',
 )
 
 _MISSING_DETAIL = 'Tenant identification required'

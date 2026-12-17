@@ -1,0 +1,50 @@
+meta {
+  name: 01 Start
+  type: http
+  seq: 1
+  tags: [
+    signup
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/signup/start/
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "first_name": "Bruno",
+    "last_name": "Owner",
+    "email": "{{signupEmail}}",
+    "phone": "0803 123 4567",
+    "turnstile_token": ""
+  }
+}
+
+script:pre-request {
+  const id = Date.now().toString(36);
+  bru.setEnvVar("signupEmail", `owner.${id}@example.com`);
+  bru.setEnvVar("signupSlug", `bruno-${id}`);
+}
+
+script:post-response {
+  bru.setEnvVar("signupId", (res.getBody() || {}).signup_id || "");
+}
+
+assert {
+  res.status: eq 202
+  res.body.signup_id: isString
+}
+
+docs {
+  Self-serve signup, step 1 (EMS-Self-Serve-Signup-Playbook.md, D3). Emails a 6-digit code.
+  Locally the email lands in the API console: copy the code into the signupCode env var before 03 Verify.
+  Turnstile is skipped while TURNSTILE_SECRET_KEY is empty. No X-Tenant-Slug: /api/signup/ is public.
+}

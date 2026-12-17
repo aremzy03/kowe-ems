@@ -61,7 +61,7 @@ function ComponentsTable({ assignment }: { assignment: ClassSubjectAssignment })
   }
   if (components.isError) {
     return (
-      <p className="p-4 text-sm text-danger" role="alert">
+      <p className="p-4 text-sm text-danger-ink" role="alert">
         {formatApiError(components.error, "Could not load components.")}
       </p>
     );
@@ -94,11 +94,11 @@ function ComponentsTable({ assignment }: { assignment: ClassSubjectAssignment })
           {(components.data ?? []).map((c) => (
             <TR key={c.id}>
               <TD>{c.name}</TD>
-              <TD style={{ fontFamily: "var(--font-mono)" }}>
-                {String(c.weight_percentage)}
+              <TD className="font-mono">
+                {Number.isFinite(Number(c.weight_percentage)) ? Number(c.weight_percentage) : String(c.weight_percentage)}
               </TD>
-              <TD style={{ fontFamily: "var(--font-mono)" }}>
-                {c.max_score != null ? String(c.max_score) : "—"}
+              <TD className="font-mono">
+                {c.max_score != null ? (Number.isFinite(Number(c.max_score)) ? Number(c.max_score) : String(c.max_score)) : "—"}
               </TD>
             </TR>
           ))}
@@ -128,8 +128,7 @@ export default function TeacherComponentsPage() {
       <Card>
         <CardBody className="space-y-2">
           <p
-            className="text-sm font-semibold text-ink"
-            style={{ fontFamily: "var(--font-heading)" }}
+            className="text-sm font-semibold text-ink font-heading"
           >
             Scheme editing is admin-only
           </p>
@@ -145,7 +144,7 @@ export default function TeacherComponentsPage() {
         <p className="text-sm text-ink/70">Loading your assignments…</p>
       ) : null}
       {assignments.isError ? (
-        <p className="text-sm text-danger" role="alert">
+        <p className="text-sm text-danger-ink" role="alert">
           {formatApiError(assignments.error, "Could not load assignments.")}
         </p>
       ) : null}

@@ -21,13 +21,27 @@ import { assessmentApi } from "@/lib/api/assessment";
 import { formatApiError } from "@/lib/api/errors";
 import { teacherClasses, teacherClassLabel } from "@/lib/teacher/classes";
 import { SearchPicker } from "@/components/ui/client";
+import { cn } from "@/lib/cn";
 
 type BroadsheetColumn = {
   key: string;
   kind?: string;
   label?: string;
+  subject?: string;
   subject_name?: string;
 };
+
+/** Runs of neighbouring columns that share a subject, for the header's top row. */
+function subjectGroups(columns: BroadsheetColumn[]) {
+  const groups: { key: string; name: string; span: number }[] = [];
+  for (const col of columns) {
+    const id = col.subject ?? col.subject_name ?? col.key;
+    const last = groups[groups.length - 1];
+    if (last && last.key === id) last.span += 1;
+    else groups.push({ key: id, name: col.subject_name ?? "", span: 1 });
+  }
+  return groups;
+}
 
 type BroadsheetRow = {
   student?: string;
@@ -150,6 +164,7 @@ export default function TeacherBroadsheetPage() {
                   setPicked(next);
                   setSubject("");
                   setDone(false);
+                  setError(null);
                 }}
                 disabled={options.length === 1}
                 options={options.map((c) => ({ id: c.key, label: teacherClassLabel(c) }))}
@@ -162,7 +177,10 @@ export default function TeacherBroadsheetPage() {
                 <SearchPicker
                   id="bs-subject"
                   value={subject}
-                  onChange={setSubject}
+                  onChange={(next) => {
+                    setSubject(next);
+                    setError(null);
+                  }}
                   allLabel={selected.isFormClass ? "All subjects" : "All my subjects"}
                   options={selected.subjects.map((s) => ({ id: s.id, label: s.name }))}
                   placeholder="Type a subject"
@@ -182,7 +200,7 @@ export default function TeacherBroadsheetPage() {
           >
             {recompute.isPending ? "Recomputing…" : "Recompute"}
           </Button>
-          <p className="text-xs text-ink/65">
+          <p className="text-xs text-ink/70">
             {payload?.is_published
               ? "Results for this class are published, so they can't be recomputed."
               : "Recompute works out averages and positions for the whole class."}
@@ -195,7 +213,7 @@ export default function TeacherBroadsheetPage() {
         </div>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {error}
         </p>
       ) : null}
@@ -203,7 +221,7 @@ export default function TeacherBroadsheetPage() {
       {!selected ? null : sheet.isLoading ? (
         <p className="text-sm text-ink/70">Loading broadsheet…</p>
       ) : sheet.error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(sheet.error, "Could not load the broadsheet")}
         </p>
       ) : rows.length === 0 ? (
@@ -213,7 +231,7 @@ export default function TeacherBroadsheetPage() {
       ) : (
         <Card>
           <CardBody className="space-y-3 p-0 pt-3">
-            <p className="px-4 text-sm text-ink/65">
+            <p className="px-4 text-sm text-ink/70">
               {[
                 [payload?.class_level_name, payload?.arm_name].filter(Boolean).join(" "),
                 payload?.term_name,
@@ -225,22 +243,41 @@ export default function TeacherBroadsheetPage() {
             <Table bare>
               <THead>
                 <TR>
-                  <TH className={`${STICKY} bg-kraft`}>Student</TH>
-                  {columns.map((col) => (
+                  <TH rowSpan={2} className={`${STICKY} bg-kraft align-bottom`}>
+                    Student
+                  </TH>
+                  {subjectGroups(columns).map((group) => (
                     <TH
-                      key={col.key}
-                      title={col.subject_name}
-                      className={col.kind === "subject_total" ? "text-right" : "text-right font-normal"}
+                      key={group.key}
+                      colSpan={group.span}
+                      scope="colgroup"
+                      className="border-l border-rule text-center"
                     >
-                      {col.label ?? col.key}
+                      {group.name}
                     </TH>
                   ))}
-                  <TH className="text-right" title="Average across every assessed subject, from the last Recompute">
+                  <TH rowSpan={2} className="border-l border-rule text-right align-bottom">
                     Average
                   </TH>
-                  <TH className="text-right" title="Class position, from the last Recompute">
+                  <TH rowSpan={2} className="text-right align-bottom">
                     Position
                   </TH>
+                </TR>
+                <TR>
+                  {columns.map((col, index) => (
+                    <TH
+                      key={col.key}
+                      scope="col"
+                      className={cn(
+                        "text-right",
+                        col.kind !== "subject_total" && "font-normal",
+                        (index === 0 || columns[index - 1].subject !== col.subject) && "border-l border-rule",
+                      )}
+                    >
+                      {col.kind === "subject_total" ? "Total" : (col.label ?? col.key)}
+                      {col.subject_name ? <span className="sr-only">, {col.subject_name}</span> : null}
+                    </TH>
+                  ))}
                 </TR>
               </THead>
               <TBody>
@@ -248,31 +285,36 @@ export default function TeacherBroadsheetPage() {
                   <TR key={row.student ?? row.admission_number}>
                     <TD className={`${STICKY} min-w-36 font-medium`}>
                       <span className="block whitespace-nowrap">{row.student_name ?? "—"}</span>
-                      <span className="block text-xs font-normal text-ink/60" style={{ fontFamily: "var(--font-mono)" }}>
+                      <span className="block text-xs font-normal text-ink/70 font-mono">
                         {row.admission_number}
                       </span>
                     </TD>
-                    {columns.map((col) => (
+                    {columns.map((col, index) => (
                       <TD
                         key={col.key}
-                        className={`whitespace-nowrap text-right ${col.kind === "subject_total" ? "font-semibold" : ""}`}
-                        style={{ fontFamily: "var(--font-mono)" }}
+                        className={cn(
+                          "font-mono",
+                          "whitespace-nowrap text-right",
+                          col.kind === "subject_total" && "font-semibold",
+                          (index === 0 || columns[index - 1].subject !== col.subject) && "border-l border-rule",
+                        )}
                       >
                         {cellValue(row.cells?.[col.key])}
                       </TD>
                     ))}
-                    <TD className="whitespace-nowrap text-right font-semibold" style={{ fontFamily: "var(--font-mono)" }}>
+                    <TD className="whitespace-nowrap border-l border-rule text-right font-semibold font-mono">
                       {cellValue(row.overall_average)}
                     </TD>
-                    <TD className="whitespace-nowrap text-right font-semibold" style={{ fontFamily: "var(--font-mono)" }}>
+                    <TD className="whitespace-nowrap text-right font-semibold font-mono">
                       {row.class_position ? ordinal(row.class_position) : "—"}
                     </TD>
                   </TR>
                 ))}
               </TBody>
             </Table>
-            <p className="px-4 pb-3 text-xs text-ink/60">
+            <p className="px-4 pb-3 text-xs text-ink/70">
               {payload?.stale_hint ? `${payload.stale_hint} ` : ""}
+              Average covers every assessed subject; Position is the place in the class.{" "}
               {recomputedLabel(payload?.computed_at)}
             </p>
           </CardBody>

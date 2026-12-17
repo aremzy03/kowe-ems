@@ -10,7 +10,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
         ref={ref}
         className={cn(
           "w-full appearance-none rounded-[var(--radius-nb-sm)] border border-ink bg-paper-field px-3 py-2 text-ink",
-          "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[3px] focus-visible:outline-accent-1",
+          "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[3px] focus-visible:outline-accent-1-ink",
           "disabled:cursor-not-allowed disabled:opacity-50",
           className,
         )}

@@ -19,7 +19,16 @@ export function UnbilledFeesNotice({ termId }: { termId?: string }) {
     queryKey: ["finance", "unbilled", termId ?? "current"],
     queryFn: () => financeApi.unbilledFees(termId),
   });
-  const rows = unbilled.data?.results ?? [];
+  // One line per fee, not per fee per class: "Bus fare: 47 students in JSS1, JSS2…".
+  const fees = new Map<string, { name: string; students: number; classes: string[]; everyone: boolean }>();
+  for (const r of unbilled.data?.results ?? []) {
+    const fee = fees.get(r.name) ?? { name: r.name, students: 0, classes: [], everyone: false };
+    fee.students += r.students;
+    if (r.class_level_name) fee.classes.push(r.class_level_name);
+    else fee.everyone = true;
+    fees.set(r.name, fee);
+  }
+  const rows = [...fees.values()];
   if (rows.length === 0) return null;
   return (
     <div
@@ -31,11 +40,11 @@ export function UnbilledFeesNotice({ termId }: { termId?: string }) {
       </p>
       <ul className="space-y-0.5">
         {rows.map((r) => (
-          <li key={r.fee_structure_id}>
-            {r.name}
+          <li key={r.name}>
+            <span className="font-medium">{r.name}</span>: {plural(r.students, "student")} not billed
             <span className="text-ink/70">
               {" "}
-              ({r.class_level_name ?? "all classes"}): {plural(r.students, "student")} not billed
+              ({r.everyone ? "all classes" : r.classes.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(", ")})
             </span>
           </li>
         ))}

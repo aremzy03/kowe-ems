@@ -113,12 +113,12 @@ export default function PlatformRevenuePage() {
             Showing: <span className="font-medium text-ink">{periodLabel(period)}</span>
             {isFetching && !isLoading ? " · updating…" : null}
           </p>
-          {formError ? <p className="mt-2 text-sm text-danger">{formError}</p> : null}
+          {formError ? <p className="mt-2 text-sm text-danger-ink">{formError}</p> : null}
         </CardBody>
       </Card>
 
       {isLoading ? <p className="text-sm text-ink/70">Loading revenue…</p> : null}
-      {error ? <p className="text-sm text-danger">{errorText(error)}</p> : null}
+      {error ? <p className="text-sm text-danger-ink">{errorText(error)}</p> : null}
 
       {data ? (
         <>

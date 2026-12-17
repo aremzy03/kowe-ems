@@ -364,19 +364,25 @@ def add_invoice_line(invoice, *, actor, description, amount, reason):
 # --- fees not yet billed -------------------------------------------------------
 
 
-def unbilled_fees(term):
+def unbilled_fees(term, *, class_level_id=None, arm_id=None, with_students=False):
     """
     For each fee in ``term``: active students it applies to who have no line
     for it (the same rule Generate uses, so the count is what Generate would
     bill). ``[{fee_structure_id, name, class_level_name, amount, students}]``.
+
+    ``class_level_id`` / ``arm_id`` narrow it to the students one Generate run
+    for that class (or arm) would bill, so it doubles as Generate's preview.
+    With ``with_students`` it returns ``(rows, distinct_student_count)``.
     """
     from academics.models import Enrollment
 
-    enrolled = list(
-        Enrollment.objects.filter(term=term, status=Enrollment.Status.ACTIVE)
-        .values_list('student_id', 'class_level_id')
-        .distinct()
-    )
+    enrollments = Enrollment.objects.filter(term=term, status=Enrollment.Status.ACTIVE)
+    if class_level_id:
+        enrollments = enrollments.filter(class_level_id=class_level_id)
+    if arm_id:
+        enrollments = enrollments.filter(arm_id=arm_id)
+    enrolled = list(enrollments.values_list('student_id', 'class_level_id').distinct())
+    everyone = set()
     billed = set(
         InvoiceLineItem.objects.filter(invoice__term=term, fee_structure__isnull=False)
         .values_list('invoice__student_id', 'fee_structure_id')
@@ -389,6 +395,7 @@ def unbilled_fees(term):
             and (sid, fee.pk) not in billed
         }
         if students:
+            everyone |= students
             out.append({
                 'fee_structure_id': str(fee.pk),
                 'name': fee.name,
@@ -397,4 +404,4 @@ def unbilled_fees(term):
                 'amount': fee.amount,
                 'students': len(students),
             })
-    return out
+    return (out, len(everyone)) if with_students else out

@@ -250,7 +250,7 @@ export function EntitySearchField({
             }}
             className={cn(
               "flex min-h-[2.5rem] w-full items-center rounded-[var(--radius-nb-sm)] border border-ink bg-paper-field px-3 py-2 text-left",
-              "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[3px] focus-visible:outline-accent-1",
+              "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[3px] focus-visible:outline-accent-1-ink",
               disabled && "cursor-not-allowed opacity-50",
             )}
             aria-haspopup="listbox"
@@ -308,9 +308,9 @@ export function EntitySearchField({
           className="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-[var(--radius-nb-sm)] border border-ink bg-paper-card shadow-nb-sm"
         >
           {loading ? (
-            <li className="px-3 py-2 text-sm text-ink/65">Loading…</li>
+            <li className="px-3 py-2 text-sm text-ink/70">Loading…</li>
           ) : filtered.length === 0 ? (
-            <li className="px-3 py-2 text-sm text-ink/65">{emptyMessage}</li>
+            <li className="px-3 py-2 text-sm text-ink/70">{emptyMessage}</li>
           ) : (
             filtered.map((option, index) => {
               const active = index === highlight;

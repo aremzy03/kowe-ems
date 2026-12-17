@@ -64,7 +64,7 @@ export default function ForgotPasswordPage() {
               <Label htmlFor="email">Email</Label>
               <Input id="email" type="email" autoComplete="username" {...register("email")} />
               {errors.email ? (
-                <p className="mt-1 text-sm text-danger">{errors.email.message}</p>
+                <p className="mt-1 text-sm text-danger-ink">{errors.email.message}</p>
               ) : null}
             </div>
             {formError ? (

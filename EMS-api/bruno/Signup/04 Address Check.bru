@@ -1,0 +1,29 @@
+meta {
+  name: 04 Address Check
+  type: http
+  seq: 4
+  tags: [
+    signup
+  ]
+}
+
+get {
+  url: {{baseUrl}}/api/signup/address-check/?slug={{signupSlug}}
+  body: none
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+  res.body.available: eq true
+}
+
+docs {
+  Public and throttled (signup_check). Returns {slug, available, reason}; reason explains a refusal
+  (taken, reserved, too short) in words the page shows as is.
+}

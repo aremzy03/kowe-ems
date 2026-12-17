@@ -17,11 +17,11 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "border-ink bg-accent-1 text-paper-card shadow-nb hover:shadow-nb-lg",
+    "border-ink bg-accent-1 text-cream shadow-nb hover:shadow-nb-lg",
   secondary:
     "border-ink bg-paper-card text-ink shadow-nb hover:shadow-nb-lg",
   inverted:
-    "border-ink bg-ink text-paper-card shadow-nb hover:shadow-nb-lg",
+    "border-ink bg-ink text-paper-card shadow-nb hover:shadow-nb-lg dark:shadow-[4px_4px_0_0_var(--color-accent-1)] dark:hover:shadow-[7px_7px_0_0_var(--color-accent-1)]",
   destructive:
     "border-ink bg-danger-ink text-paper-card shadow-nb hover:shadow-nb-lg",
   ghost:

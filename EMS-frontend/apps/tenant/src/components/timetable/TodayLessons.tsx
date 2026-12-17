@@ -11,8 +11,8 @@ function List({ rows, href, empty }: { rows: Row[]; href: string; empty: string 
   return (
     <Card>
       <CardHeader className="flex items-center justify-between gap-2">
-        <CardTitle>Today&apos;s lessons</CardTitle>
-        <Link href={href} className="text-sm font-semibold text-accent-1 underline-offset-2 hover:underline">
+        <CardTitle as="h2">Today&apos;s lessons</CardTitle>
+        <Link href={href} className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-1-ink underline-offset-2 hover:underline sm:min-h-0">
           Whole week
         </Link>
       </CardHeader>
@@ -23,7 +23,7 @@ function List({ rows, href, empty }: { rows: Row[]; href: string; empty: string 
           <ol className="divide-y divide-ink/15">
             {rows.map((r) => (
               <li key={r.key} className="flex items-baseline gap-3 py-1.5 text-sm">
-                <span className="w-24 shrink-0 text-xs text-ink/65" style={{ fontFamily: "var(--font-mono)" }}>
+                <span className="w-24 shrink-0 text-xs text-ink/70 font-mono">
                   {r.start}–{r.end}
                 </span>
                 <span className="font-semibold">{r.title}</span>

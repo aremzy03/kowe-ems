@@ -181,7 +181,7 @@ export function AddFeeForm({
             onChange={(e) => setAmount(e.target.value)}
           />
           {amount && !amountOk ? (
-            <p id="fee-amount-error" className="mt-1 text-sm font-medium text-danger-ink">
+            <p id="fee-amount-error" role="alert" className="mt-1 text-sm font-medium text-danger-ink">
               Enter an amount above zero, like 150000 or 150,000.
             </p>
           ) : null}

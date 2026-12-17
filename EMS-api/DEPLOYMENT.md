@@ -71,6 +71,7 @@ required reviewers to `production` as a second gate. Every name below is set in
 | `DOKPLOY_APP_PDF_WORKER` | deploy | " | " |
 | `DOKPLOY_APP_TENANT` | deploy | " | " |
 | `DOKPLOY_APP_PLATFORM` | deploy | " | " |
+| `NEXT_PUBLIC_MARKETING_URL` | tenant build (optional): the login page's "Not your school? Find yours" link → `{url}/login` | leave unset (no staging marketing site) | `https://kowe.app` |
 | `NEXT_PUBLIC_POSTHOG_KEY` | tenant and platform builds (optional; empty = PostHog off) | the project token `phc_...` | same token |
 | `POSTHOG_PROJECT_ID` | tenant and platform builds: source-map upload (optional) | `388270` | `388270` |
 
@@ -141,9 +142,14 @@ does not read GitHub Environments, so these are set here, not in GitHub:
 | Variable | Value |
 |---|---|
 | `NEXT_PUBLIC_SCHOOL_DOMAIN` | `kowe.app` |
-| `NEXT_PUBLIC_TALLY_FORM_URL` | Tally embed URL (empty shows a placeholder) |
-| `NEXT_PUBLIC_WHATSAPP_NUMBER` | `234…` (no `+`) |
-| `NEXT_PUBLIC_CONTACT_EMAIL` | contact address |
+| `NEXT_PUBLIC_TALLY_FORM_URL` | Tally embed URL, `https://tally.so/embed/…`. **Required on `main` while sign-up is closed:** the production build fails without it, so kowe.app never ships a waitlist with nowhere to sign up. Preview builds show a placeholder, or WhatsApp in its place when the number is set |
+| `NEXT_PUBLIC_SIGNUP_OPEN` | `true` opens self-serve sign-up: every waitlist button becomes **Get started** → `/start`. Unset keeps the waitlist site, and `/start` only says sign-up isn't open yet. See [Self-serve school sign-up](#self-serve-school-sign-up) before turning it on |
+| `NEXT_PUBLIC_API_URL` | `https://api.kowe.app`; `/start` calls the signup API here. **Required (https) on `main` when sign-up is open** |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Turnstile site key for `/start`. **Required on `main` when sign-up is open**; unset skips the check |
+| `NEXT_PUBLIC_TERMS_URL`, `NEXT_PUBLIC_PRIVACY_URL` | The Terms and Privacy Policy that `/start`'s required "I agree" box links to (opened in a new tab): a path on kowe.app such as `/terms`, or an `https://` link. **Required on `main` when sign-up is open**; unset shows the words without links |
+| `NEXT_PUBLIC_WHATSAPP_NUMBER` | `234…` (no `+`). Adds a prefilled WhatsApp link to the hero and the closing section ("join the waitlist", or "a question before I sign up" when sign-up is open) |
+| `NEXT_PUBLIC_CONTACT_EMAIL` | contact address. `/start` shows it (with the WhatsApp link) when a build is slow, fails or times out. **On `main` with sign-up open, set this or `NEXT_PUBLIC_WHATSAPP_NUMBER`**, or the build stops |
+| `NEXT_PUBLIC_SCHOOLS_LIVE` | `true` once schools can log in: shows the nav "Log in" link, the footer's "Find your school" block and the `/login` page. `NEXT_PUBLIC_SIGNUP_OPEN=true` turns all three on as well, so set this only to open logins while sign-up stays closed. With both unset, `/login` only says logins open at launch |
 | `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project token `phc_...` (web analytics; empty = off) |
 
 They apply to every branch, so preview builds of other branches also point at
@@ -162,6 +168,41 @@ Rollback: Deployments tab → pick an earlier version → **Rollback**.
 
 Do not run `wrangler deploy` for this Worker from GitHub Actions as well; two
 pipelines deploying the same Worker race each other.
+
+## Self-serve school sign-up
+
+Owners create their own school at `kowe.app/start` (`EMS-Self-Serve-Signup-Playbook.md`).
+It ships dark: nothing changes until the marketing build has
+`NEXT_PUBLIC_SIGNUP_OPEN=true`.
+
+**Turnstile (bot check on the first screen).** Cloudflare dashboard →
+Turnstile → Add widget: name `kowe-signup`, hostnames `kowe.app` and
+`localhost`, mode Managed. Put the **site key** in the marketing build variable
+`NEXT_PUBLIC_TURNSTILE_SITE_KEY` and the **secret key** in Dokploy as
+`TURNSTILE_SECRET_KEY` on `api`. An empty secret skips the check, so never
+leave it empty in production.
+
+**API (`api` in Dokploy)**, see `.env.production.example`:
+
+| Variable | Value |
+|---|---|
+| `CORS_ALLOWED_ORIGINS` | add `https://kowe.app` (the school regex doesn't match the apex). Signup calls send no credentials |
+| `TURNSTILE_SECRET_KEY` | Turnstile secret key |
+| `PLATFORM_SIGNUP_NOTIFY_EMAIL` | comma-separated addresses told about each new self-serve school |
+| `SIGNUP_MAX_SCHOOLS_PER_OWNER` | default `3` |
+| `SIGNUP_CODE_TTL_MINUTES`, `SIGNUP_CODE_MAX_ATTEMPTS`, `SIGNUP_RESEND_COOLDOWN_SECONDS`, `SIGNUP_TOKEN_MAX_AGE_SECONDS` | defaults `15`, `5`, `60`, `3600` |
+| `SIGNUP_CHECK_THROTTLE_RATE`, `SIGNUP_CREATE_THROTTLE_RATE` | defaults `60/min`, `5/day` per IP |
+| `SCHOOL_LOOKUP_THROTTLE_RATE` | default `60/min` per IP: the public `/api/schools/lookup/` that kowe.app/login uses to find a school by its address |
+| `SCHOOL_SEARCH_THROTTLE_RATE` | default `40/min` per IP: the public `/api/schools/search/` behind kowe.app/login's as-you-type school name search (about one request per word typed) |
+
+Schools are built by the `default`-queue `worker`, so it must be running; the
+`purge-stale-signups` beat task clears abandoned sign-ups after 24 hours.
+
+**Before turning it on in production:** the Terms and Privacy pages exist
+(the `/start` checkbox links to them; playbook D12), both Turnstile keys are
+set, and a staging run went from code email to `/admin/setup` on a phone.
+The platform app's Tenants list shows each school's **Source** (Self-serve or
+Platform) and filters on it.
 
 ## PostHog (errors, replay, analytics)
 

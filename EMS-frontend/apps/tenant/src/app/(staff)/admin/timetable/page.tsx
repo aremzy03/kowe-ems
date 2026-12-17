@@ -201,7 +201,7 @@ export default function AdminTimetablePage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {error}
         </p>
       ) : null}
@@ -235,7 +235,7 @@ export default function AdminTimetablePage() {
         ) : grid.isLoading ? (
           <p className="text-sm text-ink/70">Loading…</p>
         ) : grid.isError ? (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-danger-ink">
             {formatApiError(grid.error, "Could not load the timetable")}
           </p>
         ) : g ? (
@@ -244,7 +244,7 @@ export default function AdminTimetablePage() {
               <CardHeader className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle>
                   {g.class.name}
-                  <span className="ml-2 text-sm font-normal text-ink/60">{g.schedule ? `${g.schedule.name} bell times` : ""}</span>
+                  <span className="ml-2 text-sm font-normal text-ink/70">{g.schedule ? `${g.schedule.name} bell times` : ""}</span>
                 </CardTitle>
                 <div className="flex flex-wrap gap-2">
                   {g.cells.length === 0 && previousTerm ? (
@@ -324,7 +324,7 @@ export default function AdminTimetablePage() {
                           <TR key={s.subject}>
                             <TD>
                               <span className="font-medium">{s.name}</span>
-                              <span className="block text-xs text-ink/60">{s.teacher_name}</span>
+                              <span className="block text-xs text-ink/70">{s.teacher_name}</span>
                             </TD>
                             <TD
                               className={cn(
@@ -358,7 +358,7 @@ export default function AdminTimetablePage() {
                   )}
                 </CardBody>
               </Card>
-              <p className="text-xs text-ink/60">Targets apply to every arm of the class level, in every term.</p>
+              <p className="text-xs text-ink/70">Targets apply to every arm of the class level, in every term.</p>
             </div>
           </div>
         ) : null
@@ -394,7 +394,7 @@ export default function AdminTimetablePage() {
                         {t.per_day.map((n, i) => (
                           <TD
                             key={i}
-                            className={cn("text-right", n > 6 && "font-bold text-danger")}
+                            className={cn("text-right", n > 6 && "font-bold text-danger-ink")}
                             style={{ fontFamily: "var(--font-mono)" }}
                           >
                             {n}
@@ -428,7 +428,7 @@ export default function AdminTimetablePage() {
               </CardBody>
             </Card>
           ) : (
-            <p className="text-sm text-ink/65">Pick a teacher to see their week. More than 6 lessons in a day shows in red.</p>
+            <p className="text-sm text-ink/70">Pick a teacher to see their week. More than 6 lessons in a day shows in red.</p>
           )}
         </div>
       )}
@@ -468,7 +468,7 @@ export default function AdminTimetablePage() {
                     )}
                   >
                     <span className="block font-semibold">{s.name}</span>
-                    <span className="block text-xs text-ink/65">
+                    <span className="block text-xs text-ink/70">
                       {s.teacher_name} · {s.placed}
                       {s.target != null ? ` of ${s.target}` : ""} a week
                     </span>
@@ -480,7 +480,7 @@ export default function AdminTimetablePage() {
             <p className="text-sm">No subjects are assigned to this class this term.</p>
           )}
           {pickError ? (
-            <p role="alert" className="text-sm text-danger">
+            <p role="alert" className="text-sm text-danger-ink">
               {pickError}
             </p>
           ) : null}

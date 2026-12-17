@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge, Button } from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { confirmDiscard } from "@/lib/unsaved-changes";
 import {
   STAFF_NAV,
   STAFF_NAV_COLLAPSIBLE,
@@ -15,6 +16,7 @@ import {
 import { useAppSession } from "@/lib/auth/use-app-session";
 import { useSchoolSetup } from "@/components/setup/use-school-setup";
 import { KoweMark } from "./KoweMark";
+import { ThemeSwitch } from "@/components/ui/theme-switch";
 import { StaffNavIcon } from "./StaffNavIcon";
 
 function isNavActive(pathname: string, href: string, items: StaffNavItem[]) {
@@ -32,7 +34,7 @@ function isNavActive(pathname: string, href: string, items: StaffNavItem[]) {
 }
 
 const FOCUS =
-  "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-accent-1";
+  "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-accent-1-ink";
 
 /** Section labels share the mono stamp voice used on badges and KPI labels. */
 const SECTION_LABEL =
@@ -157,7 +159,7 @@ export function StaffSidebar({ onNavigate, className }: StaffSidebarProps) {
   }
 
   function handleLogout() {
-    void logout();
+    confirmDiscard(() => void logout());
   }
 
   return (
@@ -249,6 +251,7 @@ export function StaffSidebar({ onNavigate, className }: StaffSidebarProps) {
             Profile
           </Link>
         </div>
+        <ThemeSwitch className="mt-3" />
         <Button
           variant="ghost"
           size="sm"

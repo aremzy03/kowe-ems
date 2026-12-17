@@ -1,0 +1,35 @@
+meta {
+  name: 08 Retry Not Failed
+  type: http
+  seq: 8
+  tags: [
+    signup
+  ]
+}
+
+post {
+  url: {{baseUrl}}/api/signup/retry/
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "signup_token": "{{signupToken}}"
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.signup_token: isString
+}
+
+docs {
+  Retry only applies to a failed signup; on one that is provisioning or ready it is refused.
+  On a failed one it returns 202 {status: provisioning} and queues the build again.
+}

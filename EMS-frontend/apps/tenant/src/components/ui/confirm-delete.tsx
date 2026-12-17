@@ -53,7 +53,7 @@ export function ConfirmDeleteModal({
     >
       <p className="text-sm text-ink/80">{description}</p>
       {error ? (
-        <p role="alert" className="mt-3 text-sm font-medium" style={{ color: "#8B2424" }}>
+        <p role="alert" className="mt-3 text-sm font-medium text-danger-ink">
           {error}
         </p>
       ) : null}

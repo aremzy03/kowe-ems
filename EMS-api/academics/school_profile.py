@@ -1,6 +1,11 @@
 """
 School profile: contact details, motto, logo and principal's signature.
 
+``state`` and ``listed_by_name`` are not stored on ``SchoolProfile``: they live
+on the school's ``Tenant`` (public schema), where kowe.app's name search reads
+them (EMS-School-Name-Search-Playbook.md, D5). They are not printed, so
+changing them does not regenerate report cards.
+
 GET    /api/academics/school-profile/                 any active member
 PATCH  /api/academics/school-profile/                 admin (text fields)
 GET    /api/academics/school-profile/logo/            any active member (image bytes)
@@ -27,6 +32,7 @@ import logging
 import uuid
 
 from django.core.cache import cache
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import connection, transaction
 from django.http import HttpResponse
 from django.utils import timezone
@@ -189,11 +195,18 @@ class SchoolProfileSerializer(serializers.ModelSerializer):
     school_name = serializers.SerializerMethodField()
     has_logo = serializers.SerializerMethodField()
     has_signature = serializers.SerializerMethodField()
+    # On the school's Tenant, not SchoolProfile (see the module docstring).
+    # write_only here; to_representation adds them from the tenant.
+    state = serializers.CharField(max_length=40, required=False, allow_blank=True, write_only=True)
+    listed_by_name = serializers.BooleanField(required=False, write_only=True)
+    TENANT_FIELDS = ('state', 'listed_by_name')
 
     class Meta:
         model = SchoolProfile
         fields = (
             'school_name',
+            'state',
+            'listed_by_name',
             'address',
             'phone',
             'email',
@@ -217,6 +230,34 @@ class SchoolProfileSerializer(serializers.ModelSerializer):
 
     def get_school_name(self, obj):
         return school_name()
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        tenant = connection.tenant
+        data['state'] = getattr(tenant, 'state', '')
+        data['listed_by_name'] = getattr(tenant, 'listed_by_name', True)
+        return data
+
+    def validate_state(self, value):
+        from platform_admin.services import clean_state
+
+        try:
+            return clean_state(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.message_dict['state']) from exc
+
+    def update(self, instance, validated_data):
+        from platform_admin.models import Tenant
+
+        tenant_fields = {
+            key: validated_data.pop(key) for key in self.TENANT_FIELDS if key in validated_data
+        }
+        if tenant_fields:
+            tenant = connection.tenant
+            Tenant.objects.filter(pk=tenant.pk).update(**tenant_fields)
+            for key, value in tenant_fields.items():
+                setattr(tenant, key, value)
+        return super().update(instance, validated_data)
 
     def get_has_logo(self, obj):
         return bool(obj.logo_key)

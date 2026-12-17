@@ -52,7 +52,7 @@ class ProvisionEventTests(AnalyticsCaptureMixin, TenantTestCase):
         self.assert_event(
             'school_provisioned',
             distinct_id=self.operator.pk,
-            properties={'slug': 'green-field'},
+            properties={'slug': 'green-field', 'source': 'platform'},
             school='green-field',
         )
         self.sdk.group_identify.assert_called_once()

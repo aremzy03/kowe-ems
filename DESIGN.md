@@ -147,6 +147,38 @@ Borrowed from a pencil-on-paper study, then held to this system. These are inter
 
 **A mark, only with a series.** A KPI draws a dotted ink stroke, last point in coral, only when the API returns a trend. One attendance chart may use a 45° graphite hatch on flat paper; the peak bar is coral. No chart stands in for a number that has no series. The chart card has no offset shadow.
 
+## 12. Dark theme — "ink sheet"
+
+Taken from the waitlist card: the charcoal ink becomes the desk and cream becomes the ink. Same system, same intensity dial, same fonts and radii; only the stock flips. Hairlines, text and hard offset shadows turn cream, so a primary button reads as an indigo block with a cream shadow.
+
+**Switching.** `data-theme="light" | "dark"` on `<html>`, set by an inline script in `<head>` before first paint (`lib/theme.ts`). The choice is Light / Dark / Auto, stored per browser under `kowe-theme`; Auto (the default) follows the device live. The switch (`ThemeSwitch`) sits in the staff sidebar footer, the platform header, and an Appearance card on the staff profile and parent account pages. Use the `dark:` variant for the few places a token can't carry it.
+
+| Token | Light | Dark |
+|---|---|---|
+| `--color-ink` | `#211F26` | `#F4EEE2` |
+| `--color-paper` | `#FBF6EC` | `#211F26` |
+| `--color-paper-tint` | `#F3EBDA` | `#312D38` |
+| `--color-paper-card` | `#F7F1E4` | `#29262F` |
+| `--color-kraft` | `#EAE3D2` | `#36323E` |
+| `--color-paper-field` | `#FFFDF9` | `#1B1A20` |
+| `--color-rule` | `#D8D2C5` | `#3F3B47` |
+| `--color-accent-1` | `#5B3DE8` | `#5B3DE8` (fill never changes) |
+| `--color-accent-1-ink` | `#5B3DE8` | `#A898FF` |
+| `--color-accent-2-ink` | `#9A4030` | `#FF9B73` |
+| `--color-success` / `-ink` | `#1C9C7C` / `#0E6E54` | `#2BB592` / `#62D6B1` |
+| `--color-danger` / `-ink` | `#E14B4B` / `#8B2424` | `#E85656` / `#FF8F8F` |
+| `--color-cream` | `#FBF6EC` | `#FBF6EC` (fixed) |
+| `--color-charcoal` | `#211F26` | `#211F26` (fixed) |
+
+Rules:
+
+- **Indigo as text is `accent-1-ink`.** `text-`, `outline-` and focus rings use `accent-1-ink`; `#5B3DE8` as text is only 2:1 on charcoal. `bg-accent-1` stays the brand indigo.
+- **Text on a fixed fill uses a fixed colour.** `bg-accent-1 text-cream`, `bg-warning text-charcoal`. `text-paper-card` belongs only on `bg-ink` and the `-ink` fills, which flip together.
+- **Inverted button** (cream fill on dark) takes an indigo offset shadow, like the waitlist chips; every other shadow stays ink (cream).
+- **Scrims** are `bg-charcoal/40–50`, `bg-black/60` on dark. Never `bg-ink/…` for a backdrop: on dark that's a cream wash.
+- **Logo.** `KoweMark` and `KoweLockup` swap to the reversed kit files (cream tile, indigo ring, cream wordmark) on dark.
+- **Paper field.** The 24px ruling stays, at 55% rule strength; the grain drops to 6% opacity. `color-scheme` follows the theme so native checkboxes, dates and scrollbars match.
+
 ---
 
 ## Tailwind (`src/app/globals.css`)

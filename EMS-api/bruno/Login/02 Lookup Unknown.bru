@@ -1,0 +1,28 @@
+meta {
+  name: 02 Lookup Unknown
+  type: http
+  seq: 2
+  tags: [
+    login
+  ]
+}
+
+get {
+  url: {{baseUrl}}/api/schools/lookup/?slug=no-such-school
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 404
+  res.body.detail: eq We couldn't find a school at that address.
+}
+
+docs {
+  Unknown, inactive, empty and malformed addresses all get this same 404, so a paused school
+  looks exactly like a misspelt one.
+}

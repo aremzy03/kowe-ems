@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 /** How long each role stays up before the tour moves on. */
-const DWELL = 7000;
+const DWELL = 10000;
 
 type Screen = {
   src: string;
@@ -11,6 +11,8 @@ type Screen = {
   caption: string;
   width: number;
   height: number;
+  /** Size of the phone crop (public/screens/*-phone.webp), so its space is held before it loads. */
+  phoneSize: [number, number];
   phone?: boolean;
 };
 
@@ -41,6 +43,7 @@ const ROLES: Role[] = [
       caption: "Mark entry",
       width: 1548,
       height: 1104,
+      phoneSize: [620, 679],
     },
   },
   {
@@ -57,10 +60,11 @@ const ROLES: Role[] = [
     ],
     screen: {
       src: "/screens/admin-dashboard.jpg",
-      alt: "Kowe admin dashboard: a to-do list asking to publish results for SS1 B, an outstanding-fees note, and collections for the term.",
+      alt: "Kowe admin dashboard: a to-do list asking to publish results for SS1 B and to finish the school profile.",
       caption: "Admin dashboard",
       width: 1548,
       height: 1104,
+      phoneSize: [640, 402],
     },
   },
   {
@@ -77,10 +81,11 @@ const ROLES: Role[] = [
     ],
     screen: {
       src: "/screens/bursar-owed.jpg",
-      alt: "Kowe fees owed screen: 47 students owing ₦2,508,750 this term, broken down by class, with a Send reminder button.",
+      alt: "Kowe fees owed screen: 47 students owing ₦2,508,750 this term.",
       caption: "Fees owed",
       width: 1548,
       height: 1104,
+      phoneSize: [640, 360],
     },
   },
   {
@@ -101,6 +106,7 @@ const ROLES: Role[] = [
       caption: "Parent app",
       width: 780,
       height: 1520,
+      phoneSize: [560, 1091],
       phone: true,
     },
   },
@@ -118,7 +124,10 @@ export function RoleTabs() {
   const [inView, setInView] = useState(false);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setAuto(false);
+    // No tour on touch screens or phones: nothing pauses it while a thumb
+    // rests on the text, and a phone reader needs longer than one dwell.
+    const tourFits = window.matchMedia("(hover: hover) and (min-width: 768px)").matches;
+    if (!tourFits || window.matchMedia("(prefers-reduced-motion: reduce)").matches) setAuto(false);
     const el = box.current;
     if (!el) return;
     const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0.4 });
@@ -126,15 +135,14 @@ export function RoleTabs() {
     return () => io.disconnect();
   }, []);
 
-  // Warm the other screenshots once the section is near, so a rotation never
-  // lands on a blank frame.
+  // Warm only the screenshot the tour shows next, so a rotation never lands
+  // on a blank frame. No tour (phones, touch, reduced motion), no preloading:
+  // a tapped tab loads its own image.
   useEffect(() => {
-    if (!inView) return;
-    ROLES.forEach((r) => {
-      const img = new Image();
-      img.src = r.screen.src;
-    });
-  }, [inView]);
+    if (!inView || !auto) return;
+    const img = new Image();
+    img.src = webp(ROLES[(active + 1) % ROLES.length].screen.src);
+  }, [inView, auto, active]);
 
   const running = auto && inView && !held;
   const choose = (i: number) => {
@@ -256,16 +264,37 @@ export function RoleTabs() {
   );
 }
 
+const webp = (src: string) => src.replace(/\.jpg$/, ".webp");
+const phoneCrop = (src: string) => src.replace(/\.jpg$/, "-phone.webp");
+
 function Screenshot({ screen }: { screen: Screen }) {
   return (
-    <figure className={`self-start ${screen.phone ? "mx-auto w-full max-w-[280px]" : ""}`}>
+    <figure
+      className={`self-start ${
+        // On desktop the parent's phone is sized to the same height as the
+        // other screens, so the panel doesn't grow when the tour reaches it.
+        screen.phone ? "mx-auto w-full max-w-[280px] lg:max-w-[256px]" : ""
+      }`}
+    >
       <div
         className={`overflow-hidden border-2 border-ink bg-paper shadow-nb-lg ${
           screen.phone ? "rounded-[22px] border-[3px] p-1.5" : "rounded-nb-lg"
         }`}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element -- static export */}
-        <img
+        {/* Phones get a crop of one region at about half scale, so the app's
+            text stays readable; wider screens get the whole screen. WebP
+            first, the JPEG for anything that can't read it. */}
+        <picture>
+          <source
+            media="(max-width: 767px)"
+            type="image/webp"
+            srcSet={phoneCrop(screen.src)}
+            width={screen.phoneSize[0]}
+            height={screen.phoneSize[1]}
+          />
+          <source type="image/webp" srcSet={webp(screen.src)} />
+          {/* eslint-disable-next-line @next/next/no-img-element -- static export */}
+          <img
           src={screen.src}
           alt={screen.alt}
           width={screen.width}
@@ -273,7 +302,8 @@ function Screenshot({ screen }: { screen: Screen }) {
           loading="lazy"
           decoding="async"
           className={`block h-auto w-full ${screen.phone ? "rounded-[16px]" : ""}`}
-        />
+          />
+        </picture>
       </div>
       <figcaption className="mt-3 flex items-center justify-between gap-3 text-sm">
         <span className="font-medium">{screen.caption}</span>

@@ -56,9 +56,14 @@ function lookupError(err: unknown): string {
   if (err instanceof ApiRequestError) {
     if (err.status === 429) return "Too many checks in a short time. Try again in a few minutes.";
     const mapped = mapDrfErrors(err.data);
-    return mapped.fields.account_number ?? mapped.fields.bank_code ?? mapped.form ?? err.message;
+    return (
+      mapped.fields.account_number ??
+      mapped.fields.bank_code ??
+      mapped.form ??
+      formatApiError(err, "Could not check the account")
+    );
   }
-  return err instanceof Error ? err.message : "Could not check the account.";
+  return formatApiError(err, "Could not check the account");
 }
 
 export function PaymentAccountPanel() {
@@ -160,10 +165,10 @@ export function PaymentAccountPanel() {
             mapped.fields.totp_code ??
             mapped.fields.account_name ??
             mapped.fields.account_number ??
-            err.message,
+            formatApiError(err, "Could not save the payment account"),
         );
       } else {
-        setError(err instanceof Error ? err.message : "Save failed");
+        setError(formatApiError(err, "Could not save the payment account"));
       }
     },
   });
@@ -232,7 +237,7 @@ export function PaymentAccountPanel() {
     ) : numberComplete && lookup.isFetching ? (
       <p className="text-ink/70">Checking the account with {bankName ?? "the bank"}…</p>
     ) : numberComplete && lookup.isError ? (
-      <p className="text-danger">{lookupError(lookup.error)}</p>
+      <p role="alert" className="text-danger-ink">{lookupError(lookup.error)}</p>
     ) : null;
 
   return (
@@ -261,7 +266,7 @@ export function PaymentAccountPanel() {
         <CardBody className="space-y-5">
           {query.isLoading ? <p className="text-sm text-ink/70">Loading…</p> : null}
           {query.isError ? (
-            <p className="text-sm text-danger">
+            <p role="alert" className="text-sm text-danger-ink">
               Could not load the payment account.{" "}
               <button
                 type="button"
@@ -283,8 +288,7 @@ export function PaymentAccountPanel() {
                   {account.bank_name}
                   {account.bank_code ? (
                     <span
-                      className="ml-2 text-xs text-ink/60"
-                      style={{ fontFamily: "var(--font-mono)" }}
+                      className="font-mono ml-2 text-xs text-ink/70"
                     >
                       {account.bank_code}
                     </span>
@@ -292,9 +296,9 @@ export function PaymentAccountPanel() {
                 </Row>
                 <Row label="Account number">
                   {account.account_number ? (
-                    <span style={{ fontFamily: "var(--font-mono)" }}>{account.account_number}</span>
+                    <span className="font-mono">{account.account_number}</span>
                   ) : (
-                    <span className="text-ink/60">
+                    <span className="text-ink/70">
                       Not on record (added before Kowe kept the last four digits)
                     </span>
                   )}
@@ -323,7 +327,7 @@ export function PaymentAccountPanel() {
                     <p className="[overflow-wrap:anywhere]">
                       <span className="font-semibold">{replacement.account_name}</span>,{" "}
                       {replacement.bank_name}{" "}
-                      <span style={{ fontFamily: "var(--font-mono)" }}>
+                      <span className="font-mono">
                         {replacement.account_number}
                       </span>
                     </p>
@@ -354,7 +358,7 @@ export function PaymentAccountPanel() {
                     </div>
                   ) : null}
                   {withdrawChange.isError ? (
-                    <p className="text-danger">
+                    <p role="alert" className="text-danger-ink">
                       {formatApiError(withdrawChange.error, "Could not withdraw")}
                     </p>
                   ) : null}
@@ -383,8 +387,7 @@ export function PaymentAccountPanel() {
             <form onSubmit={submit} noValidate className="space-y-5">
               {replacing ? (
                 <h2
-                  className="text-lg font-semibold"
-                  style={{ fontFamily: "var(--font-heading)" }}
+                  className="font-heading text-lg font-semibold"
                 >
                   New bank account
                 </h2>
@@ -417,7 +420,7 @@ export function PaymentAccountPanel() {
                   debounceMs={0}
                 />
                 {banks.isError ? (
-                  <p className="mt-1.5 text-sm text-danger">
+                  <p role="alert" className="mt-1.5 text-sm text-danger-ink">
                     {formatApiError(banks.error, "Could not load the list of banks.")}{" "}
                     <button
                       type="button"
@@ -446,8 +449,7 @@ export function PaymentAccountPanel() {
                   placeholder="10 digits"
                   aria-describedby="pa-number-status"
                   aria-invalid={(numberComplete && lookup.isError) || undefined}
-                  className="tabular-nums"
-                  style={{ fontFamily: "var(--font-mono)" }}
+                  className="font-mono tabular-nums"
                 />
                 <div id="pa-number-status" aria-live="polite" className="mt-1.5 text-sm empty:mt-0">
                   {numberStatus}
@@ -458,8 +460,7 @@ export function PaymentAccountPanel() {
                 <div className="rounded-[var(--radius-nb-sm)] border border-ink/25 bg-paper-tint p-4">
                   <p className="text-sm text-ink/70">Name on this account</p>
                   <p
-                    className="mt-0.5 text-lg font-semibold [overflow-wrap:anywhere]"
-                    style={{ fontFamily: "var(--font-heading)" }}
+                    className="font-heading mt-0.5 text-lg font-semibold [overflow-wrap:anywhere]"
                   >
                     {resolvedName}
                   </p>
@@ -511,8 +512,7 @@ export function PaymentAccountPanel() {
                     maxLength={CODE_DIGITS}
                     placeholder="6-digit code"
                     aria-describedby="pa-totp-help"
-                    className="max-w-[12rem] tabular-nums tracking-[0.2em]"
-                    style={{ fontFamily: "var(--font-mono)" }}
+                    className="font-mono max-w-[12rem] tabular-nums tracking-[0.2em]"
                   />
                   <p id="pa-totp-help" className="mt-1.5 text-xs leading-relaxed text-ink/70">
                     From the authenticator app you use to sign in. Required to change where fees
@@ -522,7 +522,7 @@ export function PaymentAccountPanel() {
               )}
 
               {error ? (
-                <p role="alert" className="text-sm text-danger">
+                <p role="alert" className="text-sm text-danger-ink">
                   {error}
                 </p>
               ) : null}
@@ -588,7 +588,7 @@ export function PaymentAccountPanel() {
             />
           </div>
           {requestChange.isError ? (
-            <p className="text-danger">
+            <p role="alert" className="text-danger-ink">
               {formatApiError(requestChange.error, "Could not send the request")}
             </p>
           ) : null}

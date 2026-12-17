@@ -1,10 +1,18 @@
 /* eslint-disable @next/next/no-img-element -- static export serves the brand SVGs as files */
 import { Relay } from "@/components/Relay";
 import { RoleTabs } from "@/components/RoleTabs";
-import { WaitlistForm } from "@/components/WaitlistForm";
-import { SchoolFinder } from "@/components/SchoolFinder";
+import { WaitlistForm, WhatsAppButton } from "@/components/WaitlistForm";
 import { ScrollReveal } from "@/components/ScrollReveal";
-import { CONTACT_EMAIL, WHATSAPP_NUMBER, whatsappHref } from "@/lib/site";
+import { CONTACT_EMAIL, LOGIN_OPEN, SIGNUP_OPEN, TALLY_FORM_URL, WHATSAPP_NUMBER, whatsappHref } from "@/lib/site";
+
+/*
+ * The one call to action. With sign-up open (NEXT_PUBLIC_SIGNUP_OPEN) every
+ * button goes to /start; otherwise to the waitlist below. Flag off, the page
+ * renders exactly as before.
+ */
+const CTA = SIGNUP_OPEN
+  ? { href: "/start", event: "get_started_clicked", label: "Get started" }
+  : { href: "#waitlist", event: "waitlist_cta_clicked", label: "Join the waitlist" };
 
 const NAV = [
   { href: "#what-changes", label: "What changes" },
@@ -57,27 +65,15 @@ function SiteNav() {
           ))}
         </ul>
         <div className="flex items-center gap-3 sm:gap-4">
-          {/* Kept in place but switched off until schools are live. */}
-          <span
-            aria-disabled="true"
-            title="School logins open when Kowe launches"
-            className="inline-flex cursor-not-allowed select-none items-center gap-2 text-[15px] font-medium text-ink/45"
-          >
-            <span>
+          {LOGIN_OPEN && (
+            <a href="/login" className="text-[15px] font-medium decoration-accent-1 hover:underline">
               Log in<span className="hidden sm:inline"> to your school</span>
-            </span>
-            <span className="hidden rounded-nb-sm border border-ink/30 px-1.5 py-px font-mono text-[11px] uppercase tracking-wide text-ink/60 sm:inline">
-              Soon
-            </span>
-          </span>
-          <a
-            href="#waitlist"
-            data-ph-event="waitlist_cta_clicked"
-            data-ph-location="nav"
-            className="nb-interactive rounded-nb border-2 border-ink bg-accent-1 px-3.5 py-2 font-heading text-[15px] font-bold text-white shadow-nb hover:shadow-nb-lg sm:px-4"
-          >
-            Join the waitlist
-          </a>
+            </a>
+          )}
+          <PrimaryCta
+            location="nav"
+            className="shrink-0 whitespace-nowrap rounded-nb border-2 border-ink bg-accent-1 px-3 py-2 font-heading text-[15px] font-bold text-white shadow-nb hover:shadow-nb-lg min-[360px]:px-3.5 sm:px-4"
+          />
         </div>
       </nav>
     </header>
@@ -87,35 +83,49 @@ function SiteNav() {
 function SiteFooter() {
   return (
     <footer className="bg-ink text-paper">
-      <div className="mx-auto grid max-w-[88rem] gap-12 px-5 py-14 sm:px-8 md:grid-cols-[1.2fr_1fr] md:py-20">
-        <div id="school-login" className="scroll-mt-24">
-          <SchoolFinder />
-        </div>
-        <div className="md:justify-self-end md:text-right">
+      <div
+        className={`mx-auto grid max-w-[88rem] gap-12 px-5 py-14 sm:px-8 md:py-20 ${LOGIN_OPEN ? "md:grid-cols-[1.2fr_1fr]" : ""}`}
+      >
+        {LOGIN_OPEN && (
+          <div id="school-login" className="scroll-mt-24">
+            <p className="font-heading text-lg font-bold">Log in to your school</p>
+            <p className="mt-1 max-w-sm text-paper/85">For staff, parents and owners of schools already on Kowe.</p>
+            <a
+              href="/login"
+              className="mt-4 inline-flex items-center gap-2 rounded-nb border-2 border-paper bg-accent-2 px-4 py-2.5 font-heading text-[15px] font-bold text-ink transition-colors hover:bg-[#ff8f63]"
+            >
+              Find your school
+              <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true">
+                <path d="M3 9h11M10 4.5 14.5 9 10 13.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </a>
+          </div>
+        )}
+        <div className={LOGIN_OPEN ? "md:justify-self-end md:text-right" : ""}>
           <img
             src="/brand/kowe-horizontal-reversed.svg"
             alt="Kowe"
             width={135}
             height={40}
-            className="h-10 w-auto md:ml-auto"
+            className={`h-10 w-auto ${LOGIN_OPEN ? "md:ml-auto" : ""}`}
           />
-          <p className="mt-4 max-w-sm text-paper/85 md:ml-auto">
+          <p className={`mt-4 max-w-sm text-paper/85 ${LOGIN_OPEN ? "md:ml-auto" : ""}`}>
             Kowe takes its name from the Yoruba <span lang="yo">kọ́ wé</span>: to write, to record.
           </p>
-          <ContactLinks dark />
-          <p className="mt-8 font-mono text-xs text-paper/70">© 2026 Kowe · Built in Nigeria for Nigerian schools</p>
+          <ContactLinks dark alignEnd={LOGIN_OPEN} />
+          <p className="mt-8 text-pretty font-mono text-xs text-paper/70">© 2026 Kowe · Built in Nigeria for Nigerian schools</p>
         </div>
       </div>
     </footer>
   );
 }
 
-function ContactLinks({ dark = false }: { dark?: boolean }) {
+function ContactLinks({ dark = false, alignEnd = false }: { dark?: boolean; alignEnd?: boolean }) {
   const wa = whatsappHref();
   if (!wa && !CONTACT_EMAIL) return null;
   const link = dark ? "text-paper decoration-accent-2" : "text-ink decoration-accent-1";
   return (
-    <ul className={`mt-4 flex flex-col gap-1.5 ${dark ? "md:items-end" : ""}`}>
+    <ul className={`mt-4 flex flex-col gap-1.5 ${alignEnd ? "md:items-end" : ""}`}>
       {wa && (
         <li>
           <a
@@ -153,7 +163,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className={`scroll-mt-20 ${className}`}>
+    <section id={id} className={className}>
       <div className="mx-auto max-w-[88rem] px-5 sm:px-8">{children}</div>
     </section>
   );
@@ -170,19 +180,50 @@ function H2({ children, className = "" }: { children: React.ReactNode; className
   );
 }
 
-function WaitlistButton({ className = "", location }: { className?: string; location: string }) {
+/** Get started (→ /start) or Join the waitlist (→ #waitlist), per CTA. Each place brings its own look. */
+function PrimaryCta({
+  location,
+  className,
+  arrow,
+}: {
+  location: string;
+  className: string;
+  arrow?: number;
+}) {
   return (
-    <a
-      href="#waitlist"
-      data-ph-event="waitlist_cta_clicked"
-      data-ph-location={location}
-      className={`nb-interactive inline-flex items-center gap-2 rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg ${className}`}
-    >
-      Join the waitlist
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-        <path d="M3 9h11M10 4.5 14.5 9 10 13.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+    <a href={CTA.href} data-ph-event={CTA.event} data-ph-location={location} className={`nb-interactive ${className}`}>
+      {CTA.label}
+      {arrow ? (
+        <svg width={arrow} height={arrow} viewBox="0 0 18 18" aria-hidden="true">
+          <path d="M3 9h11M10 4.5 14.5 9 10 13.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      ) : null}
     </a>
+  );
+}
+
+const BIG_CTA =
+  "inline-flex items-center gap-2 rounded-nb border-2 border-ink bg-accent-1 px-6 py-3.5 font-heading text-lg font-bold text-white shadow-nb hover:shadow-nb-lg";
+
+/** A quiet second way in, for visitors who arrived from a WhatsApp link. */
+function HeroWhatsApp() {
+  const wa = whatsappHref();
+  if (!wa) return null;
+  return (
+    <p className="mt-4 text-[15px]">
+      Or{" "}
+      <a
+        href={wa}
+        data-ph-event="whatsapp_cta_clicked"
+        data-ph-location="hero"
+        target="_blank"
+        rel="noopener"
+        className="font-medium underline decoration-accent-1 decoration-2 underline-offset-[3px]"
+      >
+        message us on WhatsApp
+      </a>{" "}
+      {SIGNUP_OPEN ? "if you'd like to talk first." : "to join."}
+    </p>
   );
 }
 
@@ -190,7 +231,7 @@ function Hero() {
   return (
     <Section className="pb-12 pt-10 sm:pt-14 lg:pb-16">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-end lg:gap-16">
-        <h1 className="text-balance font-heading text-[3.1rem] font-bold leading-[0.95] tracking-[-0.035em] sm:text-7xl xl:text-[6rem]">
+        <h1 className="text-balance font-heading text-[2.6rem] font-bold min-[360px]:text-[3.1rem] leading-[0.95] tracking-[-0.035em] sm:text-7xl xl:text-[6rem]">
           One mark. Four desks.{" "}
           <span className="mt-2 inline-block whitespace-nowrap rounded-nb border-2 border-ink bg-accent-2 px-2 pb-1 leading-[1.02] sm:mt-3 sm:px-3">
             No re-typing.
@@ -202,9 +243,12 @@ function Hero() {
             once; Kowe does the totals, report cards, parent messages and fees.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <WaitlistButton location="hero" />
-            <span className="text-[15px] font-medium">Not live yet. Be the first to know when it opens.</span>
+            <PrimaryCta location="hero" className={BIG_CTA} arrow={18} />
+            <span className="text-[15px] font-medium">
+              {SIGNUP_OPEN ? "Set up your school in an afternoon." : "Not live yet. Waitlist schools get in first."}
+            </span>
           </div>
+          <HeroWhatsApp />
         </div>
       </div>
       <div className="mt-10 lg:mt-14">
@@ -272,15 +316,15 @@ function WhatChanges() {
               <tr key={c.area} className="block border-b border-rule last:border-b-0 md:table-row">
                 <th
                   scope="row"
-                  className="block pb-1 pl-14 pr-5 pt-6 align-top font-heading text-xl font-bold sm:pl-20 md:table-cell md:py-6 md:pl-16 md:text-2xl"
+                  className="block pb-1 pl-11 pr-5 pt-6 align-top font-heading text-xl font-bold sm:pl-20 md:table-cell md:py-6 md:pl-16 md:text-2xl"
                 >
                   {c.area}
                 </th>
-                <td className="block pb-2 pl-14 pr-5 align-top text-ink/80 sm:pl-20 md:table-cell md:px-6 md:py-6">
+                <td className="block pb-2 pl-11 pr-5 align-top text-ink/80 sm:pl-20 md:table-cell md:px-6 md:py-6">
                   <span className="stamp mb-1 block text-ink/70 md:hidden">Today</span>
                   {c.today}
                 </td>
-                <td className="block pb-6 pl-14 pr-5 align-top font-medium sm:pl-20 md:table-cell md:px-6 md:py-6">
+                <td className="block pb-6 pl-11 pr-5 align-top font-medium sm:pl-20 md:table-cell md:px-6 md:py-6">
                   <span className="stamp mb-1 block text-accent-1 md:hidden">With Kowe</span>
                   {c.kowe}
                 </td>
@@ -311,18 +355,18 @@ function Roles() {
 
 const LEDGER = [
   { time: "08:14", who: "Tobi Adeyemi", cls: "JSS 2A", how: "Paid online", amount: "₦30,000", rct: "RCT-2025-0142" },
-  { time: "09:02", who: "Zainab Bello", cls: "SSS 1B", how: "Cash", amount: "₦45,000", rct: "RCT-2025-0143" },
+  { time: "09:02", who: "Zainab Bello", cls: "SS 1B", how: "Cash", amount: "₦45,000", rct: "RCT-2025-0143" },
   { time: "10:37", who: "Grace Okon", cls: "JSS 1A", how: "Bank transfer", amount: "₦50,000", rct: "RCT-2025-0144" },
   { time: "11:20", who: "Ibrahim Musa", cls: "JSS 2A", how: "Paid online", amount: "₦90,000", rct: "RCT-2025-0145" },
 ];
 
 function Fees() {
   return (
-    <section id="fees" className="scroll-mt-20 border-y border-ink bg-accent-1 text-white">
+    <section id="fees" className="border-y border-ink bg-accent-1 text-white">
       <div className="mx-auto grid max-w-[88rem] gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[1fr_minmax(0,600px)] lg:gap-16 lg:py-28">
         <div>
           <H2>Every naira lands on one ledger.</H2>
-          <p className="mt-5 max-w-[52ch] text-lg leading-relaxed text-white/90">
+          <p className="mt-5 max-w-[52ch] text-pretty text-lg leading-relaxed text-white/90">
             Online payments, cash at the bursary and bank transfers all end up in the same place, each with a numbered
             receipt. The list of who still owes keeps itself.
           </p>
@@ -337,6 +381,12 @@ function Fees() {
               </li>
             ))}
           </ul>
+          {/* The page's high point, and the longest way from either other button. */}
+          <PrimaryCta
+            location="fees"
+            arrow={16}
+            className="mt-8 inline-flex items-center gap-2 rounded-nb border-2 border-ink bg-paper-field px-5 py-3 font-heading font-bold text-ink shadow-nb hover:shadow-nb-lg"
+          />
         </div>
 
         <figure
@@ -378,7 +428,7 @@ function Fees() {
 
 const TRUST = [
   {
-    title: "Each school has its own database",
+    title: "Each school's records are kept apart",
     body: "Your records sit in their own part of the database, never mixed with another school's.",
   },
   {
@@ -473,52 +523,87 @@ function Setup() {
 }
 
 function Waitlist() {
+  if (SIGNUP_OPEN) return <GetStarted />;
   const wa = whatsappHref();
-  const hasContact = Boolean(wa || CONTACT_EMAIL);
   return (
-    <Section id="waitlist" className="py-20 lg:py-28">
+    // Every "Join the waitlist" button lands here. On a phone the form comes
+    // straight after the heading and one line, so it's on screen when the
+    // visitor lands; the rest of the copy and the other ways in follow it.
+    <Section id="waitlist" className="pb-20 pt-6 sm:pt-12 lg:py-28">
       <div data-reveal="sheet" className="overflow-hidden rounded-nb-lg border-[3px] border-ink bg-paper-card shadow-nb-xl">
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
-          <div className="border-b border-ink p-6 sm:p-10 lg:border-b-0 lg:border-r">
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)] lg:grid-rows-[auto_1fr]">
+          <div className="border-b border-ink p-6 pb-5 sm:p-10 sm:pb-8 lg:border-b-0 lg:pb-0">
             <H2>Join the waitlist.</H2>
-            <p className="mt-5 max-w-[48ch] text-pretty text-xl leading-relaxed">
-              Kowe isn&apos;t open to schools yet. Join the waitlist and we&apos;ll tell you as soon as it is.
+            <p className="mt-4 max-w-[48ch] text-pretty text-xl leading-relaxed sm:mt-5">
+              Kowe isn&apos;t open to schools yet. Waitlist schools are the first we open to, and we&apos;ll help
+              you set up your classes, students and fees.
             </p>
-            <p className="mt-4 max-w-[52ch] leading-relaxed text-ink/85">
+          </div>
+          <div className="border-b border-ink bg-paper-field p-4 sm:p-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-b-0 lg:border-l">
+            <WaitlistForm />
+          </div>
+          <div className="p-6 sm:p-10 lg:pt-4">
+            <p className="max-w-[52ch] leading-relaxed text-ink/85">
               Tell us about your school: its name, where it is, and roughly how many pupils you have. We&apos;ll get in
               touch when Kowe opens.
             </p>
-            {(wa || CONTACT_EMAIL) && (
+            {/* WhatsApp is a way to join, not a fallback: most visitors arrive from it.
+                Without a form it takes the form's place instead (WaitlistForm). */}
+            {wa && TALLY_FORM_URL && (
               <div className="mt-8 border-t border-rule pt-6">
-                <p className="font-medium">Rather talk first?</p>
-                <div className="mt-3 flex flex-wrap gap-3">
-                  {wa && (
-                    <a
-                      href={wa}
-                      data-ph-event="whatsapp_cta_clicked"
-                      data-ph-location="waitlist"
-                      target="_blank"
-                      rel="noopener"
-                      className="nb-interactive inline-flex items-center gap-2 rounded-nb border-2 border-ink bg-paper-field px-4 py-2.5 font-heading font-bold shadow-nb"
-                    >
-                      Message us on WhatsApp
-                    </a>
-                  )}
-                  {CONTACT_EMAIL && (
-                    <a
-                      href={`mailto:${CONTACT_EMAIL}`}
-                      className="inline-flex items-center px-1 py-2.5 font-medium underline decoration-accent-1"
-                    >
-                      {CONTACT_EMAIL}
-                    </a>
-                  )}
-                </div>
+                <p className="font-medium">Prefer WhatsApp? One message is enough to join.</p>
+                <WhatsAppButton href={wa} location="waitlist" className="mt-3" />
               </div>
             )}
+            {CONTACT_EMAIL && (
+              <p className={`${wa && TALLY_FORM_URL ? "mt-4" : "mt-8 border-t border-rule pt-6"} text-ink/85`}>
+                Or email{" "}
+                <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium underline decoration-accent-1 underline-offset-2">
+                  {CONTACT_EMAIL}
+                </a>
+                .
+              </p>
+            )}
           </div>
-          <div className="bg-paper-field p-4 sm:p-8">
-            <WaitlistForm hasContact={hasContact} />
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+/** Sign-up open: the closing band sends owners to /start. Keeps the #waitlist anchor for old links. */
+function GetStarted() {
+  const wa = whatsappHref();
+  return (
+    <Section id="waitlist" className="pb-20 pt-6 sm:pt-12 lg:py-28">
+      <div data-reveal="sheet" className="overflow-hidden rounded-nb-lg border-[3px] border-ink bg-paper-card shadow-nb-xl">
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+          <div className="p-6 sm:p-10 lg:py-14">
+            <H2>Ready when you are.</H2>
+            <p className="mt-4 max-w-[48ch] text-pretty text-xl leading-relaxed sm:mt-5">
+              Create your school in about three minutes: confirm your email, name the school and choose its web
+              address. Classes, staff and fees come after, at your own pace.
+            </p>
+            <PrimaryCta location="get_started" className={`mt-8 ${BIG_CTA}`} arrow={18} />
           </div>
+          {(wa || CONTACT_EMAIL) && (
+            <div className="border-t border-ink bg-paper-field p-6 sm:p-10 lg:border-l lg:border-t-0 lg:py-14">
+              <p className="font-heading text-xl font-bold">Prefer to talk first?</p>
+              <p className="mt-2 max-w-[40ch] leading-relaxed text-ink/85">
+                Ask us anything about Kowe before you start. We&apos;ll answer on WhatsApp or by email.
+              </p>
+              {wa && <WhatsAppButton href={wa} location="get_started" className="mt-5" />}
+              {CONTACT_EMAIL && (
+                <p className="mt-4 text-ink/85">
+                  {wa ? "Or email " : "Email "}
+                  <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium underline decoration-accent-1 underline-offset-2">
+                    {CONTACT_EMAIL}
+                  </a>
+                  .
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </Section>

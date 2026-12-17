@@ -1,5 +1,6 @@
 "use client";
 
+import { formatShortDay } from "@/lib/format-date";
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -136,7 +137,7 @@ export function CollectionsReport() {
       {report.isLoading ? (
         <p className="text-sm text-ink/70">Loading…</p>
       ) : report.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-ink">
           {formatApiError(report.error, "Could not load the report")}
         </p>
       ) : data ? (
@@ -250,16 +251,16 @@ export function CollectionsReport() {
                         {data.payments.map((p) => (
                           <TR key={p.id}>
                             <TD className="whitespace-nowrap">
-                              {single ? time(p.paid_at) : `${p.paid_at.slice(0, 10)} ${time(p.paid_at)}`}
+                              {single ? time(p.paid_at) : `${formatShortDay(p.paid_at)}, ${time(p.paid_at)}`}
                             </TD>
-                            <TD style={{ fontFamily: "var(--font-mono)" }} className="text-xs">
+                            <TD className="font-mono text-xs">
                               {p.receipt_number ?? "—"}
                             </TD>
                             <TD>
                               <Link href={`${base}/invoices/${p.invoice_id}`} className="underline-offset-2 hover:underline">
                                 {p.student_name}
                               </Link>
-                              <span className="block text-xs text-ink/65">{p.term_name}</span>
+                              <span className="block text-xs text-ink/70">{p.term_name}</span>
                             </TD>
                             <TD>{p.method_label}</TD>
                             <TD className="text-right"><Money amount={n(p.amount)} /></TD>
@@ -284,7 +285,7 @@ export function CollectionsReport() {
                           <span>
                             {r.student_name} · {r.method_label}
                             {r.reference ? ` (${r.reference})` : ""}
-                            <span className="block text-xs text-ink/65">
+                            <span className="block text-xs text-ink/70">
                               {r.reason} · {r.recorded_by_name}
                             </span>
                           </span>
@@ -297,7 +298,7 @@ export function CollectionsReport() {
               ) : null}
             </>
           )}
-          <p className="text-xs text-ink/60">
+          <p className="text-xs text-ink/70">
             Successful payments by the date they were paid. Reversed receipts and overpayments carried
             between invoices are not counted.
           </p>

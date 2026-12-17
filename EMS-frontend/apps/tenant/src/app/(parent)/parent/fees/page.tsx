@@ -6,10 +6,12 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Badge,
   Button,
+  buttonClass,
   Card,
   CardBody,
   Money,
   PageHeader,
+  SectionError,
 } from "@/components/ui";
 import {
   financeApi,
@@ -18,6 +20,7 @@ import {
   type Payment,
 } from "@/lib/api/finance";
 import { formatDateTime } from "@/lib/format-date";
+import { formatNaira } from "@/lib/format-money";
 import { useParentChildren } from "@/lib/parent/children";
 import { CheckGatewayButton } from "@/components/finance/CheckGatewayButton";
 import { ReceiptButton } from "@/components/finance/ReceiptButton";
@@ -59,9 +62,9 @@ function PaymentRows({
                   {STATUS_LABEL[payment.status] ?? payment.status}
                 </span>{" "}
                 · {methodLabel(payment)}
-                <span className="block text-xs text-ink/60">{formatDateTime(when)}</span>
+                <span className="block text-xs text-ink/70">{formatDateTime(when)}</span>
               </span>
-              <span className="flex items-center gap-2" style={{ fontFamily: "var(--font-mono)" }}>
+              <span className="flex items-center gap-2 font-mono">
                 <Money amount={Number(payment.amount ?? 0)} />
                 {payment.receipt_number ? (
                   <ReceiptButton
@@ -89,7 +92,7 @@ function PaymentRows({
                 </div>
                 <p className="mt-2 text-xs text-ink/70">
                   Still not confirmed? Give the bursar this reference:{" "}
-                  <span style={{ fontFamily: "var(--font-mono)" }}>{payment.reference}</span>
+                  <span className="font-mono">{payment.reference}</span>
                 </p>
               </div>
             ) : null}
@@ -139,10 +142,13 @@ const INVOICE_STATUS: Record<string, string> = {
 
 export default function ParentFeesPage() {
   const { selected, children } = useParentChildren();
-  const { data: allInvoices = [], isLoading, error } = useQuery({
+  const { data, isLoading, error: fetchError, refetch } = useQuery({
     queryKey: ["finance", "my-invoices"],
     queryFn: () => financeApi.myInvoices(),
   });
+  const allInvoices = useMemo(() => data ?? [], [data]);
+  // Only when there's nothing to show: a failed refresh keeps the last list.
+  const error = data === undefined ? fetchError : null;
   // Follow the child chip, with an "All children" option (item 12h).
   const [everyone, setEveryone] = useState(false);
   const several = children.length > 1;
@@ -185,7 +191,10 @@ export default function ParentFeesPage() {
         description={
           (several && !everyone && selected
             ? `Invoices for ${selected.name}. `
-            : "Invoices for your linked children. ") + "Tick more than one to pay them together."
+            : "Invoices for your linked children. ") +
+          (openInvoices.length > 1
+            ? "Pay one now, or tick several to pay them in one go."
+            : "")
         }
       />
       {several ? (
@@ -203,34 +212,10 @@ export default function ParentFeesPage() {
         <p className="text-sm text-ink/70">Loading invoices…</p>
       ) : null}
       {error ? (
-        <p className="text-sm text-danger">
-          {error instanceof Error ? error.message : "Failed to load invoices"}
-        </p>
+        <SectionError what="your invoices" error={error} onRetry={() => void refetch()} />
       ) : null}
 
-      {selectedInvoices.length > 0 ? (
-        <Card>
-          <CardBody className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm text-ink/70">
-                {selectedInvoices.length === 1
-                  ? "1 invoice selected"
-                  : `${selectedInvoices.length} invoices selected`}
-              </p>
-              <p className="text-lg font-bold">
-                <Money amount={selectedTotal} />
-              </p>
-            </div>
-            <Link href={payHref}>
-              <Button size="sm">
-                {selectedInvoices.length > 1 ? "Pay together" : "Pay selected"}
-              </Button>
-            </Link>
-          </CardBody>
-        </Card>
-      ) : null}
-
-      {!isLoading && invoices.length === 0 ? (
+      {isLoading || error ? null : invoices.length === 0 ? (
         <Card>
           <CardBody>
             <p className="text-ink/75">No invoices for your linked children.</p>
@@ -250,7 +235,7 @@ export default function ParentFeesPage() {
                   <CardBody className="space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <p className="font-bold" style={{ fontFamily: "var(--font-heading)" }}>
+                        <p className="font-heading font-bold">
                           {inv.student_name ?? "Student"}
                         </p>
                         <p className="text-sm text-ink/70">
@@ -285,14 +270,27 @@ export default function ParentFeesPage() {
                         </p>
                       </div>
                       {balance > 0 ? (
-                        <label className="flex items-center gap-2 text-sm font-medium">
-                          <input
-                            type="checkbox"
-                            checked={picked.includes(inv.id)}
-                            onChange={() => toggle(inv.id)}
-                          />
-                          Include
-                        </label>
+                        <div className="flex flex-col items-end gap-1">
+                          <Link
+                            href={`/parent/fees/pay?invoice=${inv.id}`}
+                            aria-label={`Pay ${formatNaira(balance)} for ${chargeName || "this invoice"}, ${inv.student_name ?? "your child"}`}
+                            className={buttonClass({ size: "sm", className: "min-h-11 whitespace-nowrap" })}
+                          >
+                            Pay <Money amount={balance} />
+                          </Link>
+                          {openInvoices.length > 1 ? (
+                            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+                              <input
+                                type="checkbox"
+                                className="size-5 accent-accent-1"
+                                checked={picked.includes(inv.id)}
+                                aria-label={`Add ${chargeName || "this invoice"} for ${inv.student_name ?? "your child"} to one payment`}
+                                onChange={() => toggle(inv.id)}
+                              />
+                              Pay with others
+                            </label>
+                          ) : null}
+                        </div>
                       ) : null}
                     </div>
                     {(inv.payments ?? []).length > 0 ? (
@@ -311,6 +309,35 @@ export default function ParentFeesPage() {
           })}
         </ul>
       )}
+
+      {/* Pinned above the phone tab bar, so ticking an invoice never moves the list. */}
+      {selectedInvoices.length > 0 ? (
+        <div
+          role="region"
+          aria-label="One payment"
+          aria-live="polite"
+          className="sticky bottom-20 z-20 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-nb)] border-2 border-ink bg-paper-card px-4 py-3 shadow-nb lg:bottom-4"
+        >
+          <div>
+            <p className="text-sm text-ink/70">
+              {selectedInvoices.length === 1
+                ? "1 invoice ticked"
+                : `${selectedInvoices.length} invoices ticked`}
+            </p>
+            <p className="text-lg font-bold">
+              <Money amount={selectedTotal} />
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setPicked([])}>
+              Clear
+            </Button>
+            <Link href={payHref} className={buttonClass({ size: "sm", className: "min-h-11" })}>
+              {selectedInvoices.length > 1 ? "Pay together" : "Pay this one"}
+            </Link>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -44,7 +44,7 @@ export function TwoFactorCard() {
     return (
       <Card>
         <CardBody>
-          <p className="text-sm text-danger">
+          <p className="text-sm text-danger-ink">
             {formatApiError(status.error, "Could not load two-factor status")}
           </p>
         </CardBody>
@@ -109,7 +109,7 @@ export function TwoFactorCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Two-factor sign-in</CardTitle>
+        <CardTitle as="h2">Two-factor sign-in</CardTitle>
       </CardHeader>
       <CardBody className="space-y-4">
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -150,7 +150,7 @@ export function TwoFactorCard() {
               {s.enrolled ? "Set up again" : "Set up now"}
             </Button>
             {s.enrolled ? (
-              <p className="text-xs text-ink/65">
+              <p className="text-xs text-ink/70">
                 Use this when moving to a new phone. Lost your phone? Ask another admin to reset
                 your two-factor sign-in from the Staff page.
               </p>
@@ -174,19 +174,18 @@ export function TwoFactorCard() {
               {s.enrolled ? (
                 <div>
                   <Label htmlFor="tf-old">Code from your current app</Label>
-                  <Input
+                  <Input className="font-mono"
                     id="tf-old"
                     inputMode="numeric"
                     maxLength={6}
                     placeholder="123456"
                     value={oldCode}
                     onChange={(e) => setOldCode(digits(e.target.value))}
-                    style={{ fontFamily: "var(--font-mono)" }}
                   />
                 </div>
               ) : null}
             </div>
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
             <div className="flex gap-2">
               <Button
                 type="submit"
@@ -218,8 +217,7 @@ export function TwoFactorCard() {
                 </p>
                 <p className="text-ink/70">Or enter this key:</p>
                 <code
-                  className="inline-block rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-paper px-2 py-1 leading-relaxed"
-                  style={{ fontFamily: "var(--font-mono)" }}
+                  className="font-mono inline-block rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-paper px-2 py-1 leading-relaxed"
                 >
                   {setup.secret.match(/.{1,4}/g)?.join(" ")}
                 </code>
@@ -227,17 +225,16 @@ export function TwoFactorCard() {
             </div>
             <div className="max-w-xs">
               <Label htmlFor="tf-new">Code from the new app</Label>
-              <Input
+              <Input className="font-mono"
                 id="tf-new"
                 inputMode="numeric"
                 maxLength={6}
                 placeholder="123456"
                 value={newCode}
                 onChange={(e) => setNewCode(digits(e.target.value))}
-                style={{ fontFamily: "var(--font-mono)" }}
               />
             </div>
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error ? <p className="text-sm text-danger-ink">{error}</p> : null}
             <div className="flex gap-2">
               <Button type="submit" disabled={busy || newCode.length !== 6}>
                 {busy ? "Confirming…" : "Confirm new app"}
