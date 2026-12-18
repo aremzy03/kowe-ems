@@ -14,13 +14,14 @@ import { Button } from "@/components/ui";
 import {
   applyAuthSuccess,
   navigateAfterAuth,
+  NOT_A_SCHOOL_ACCOUNT,
   verify2fa,
 } from "@/lib/api/auth";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
 import { track } from "@/lib/analytics";
 import { useAuth } from "@/lib/auth/auth-provider";
-import { getPreAuthToken, getRole } from "@/lib/auth/token-store";
+import { clearSchoolSession, getPreAuthToken, getRole, isSchoolRole } from "@/lib/auth/token-store";
 
 function TwoFaVerifyForm() {
   const router = useRouter();
@@ -63,7 +64,12 @@ function TwoFaVerifyForm() {
     setError(null);
     try {
       const data = await verify2fa(preAuth, code);
-      if (data.access && data.role) {
+      if (data.access && data.role && !isSchoolRole(data.role)) {
+        clearSchoolSession();
+        setError(NOT_A_SCHOOL_ACCOUNT);
+        return;
+      }
+      if (data.access && isSchoolRole(data.role)) {
         applyAuthSuccess(data);
         setSession(data.access, data.role, data.me);
         navigateAfterAuth(data.role, router);

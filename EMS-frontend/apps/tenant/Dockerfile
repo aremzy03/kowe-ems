@@ -7,7 +7,6 @@
 #     --build-arg NEXT_PUBLIC_TENANT_API_URL=https://api.kowe.app \
 #     --build-arg NEXT_PUBLIC_ROOT_DOMAIN=kowe.app \
 #     --build-arg NEXT_PUBLIC_PLATFORM_HOST=platform.kowe.app \
-#     --build-arg NEXT_PUBLIC_PLATFORM_ORIGIN=https://platform.kowe.app \
 #     -t kowe-tenant .
 #
 # NEXT_PUBLIC_* values are compiled into the JavaScript at build time, so
@@ -42,7 +41,6 @@ COPY . .
 ARG NEXT_PUBLIC_TENANT_API_URL
 ARG NEXT_PUBLIC_ROOT_DOMAIN
 ARG NEXT_PUBLIC_PLATFORM_HOST
-ARG NEXT_PUBLIC_PLATFORM_ORIGIN
 ARG NEXT_PUBLIC_USE_MOCKS=false
 ARG NEXT_PUBLIC_POSTHOG_KEY=
 # Optional: kowe.app, for the login page's "Not your school?" link. Empty hides it.
@@ -53,7 +51,6 @@ ARG POSTHOG_PROJECT_ID=
 ENV NEXT_PUBLIC_TENANT_API_URL=$NEXT_PUBLIC_TENANT_API_URL \
     NEXT_PUBLIC_ROOT_DOMAIN=$NEXT_PUBLIC_ROOT_DOMAIN \
     NEXT_PUBLIC_PLATFORM_HOST=$NEXT_PUBLIC_PLATFORM_HOST \
-    NEXT_PUBLIC_PLATFORM_ORIGIN=$NEXT_PUBLIC_PLATFORM_ORIGIN \
     NEXT_PUBLIC_USE_MOCKS=$NEXT_PUBLIC_USE_MOCKS \
     NEXT_PUBLIC_POSTHOG_KEY=$NEXT_PUBLIC_POSTHOG_KEY \
     NEXT_PUBLIC_MARKETING_URL=$NEXT_PUBLIC_MARKETING_URL \
@@ -66,8 +63,7 @@ ENV NEXT_TELEMETRY_DISABLED=1 \
 # code's localhost defaults), so fail the build instead.
 RUN test -n "$NEXT_PUBLIC_TENANT_API_URL" || { echo "Missing --build-arg NEXT_PUBLIC_TENANT_API_URL" >&2; exit 1; }; \
     test -n "$NEXT_PUBLIC_ROOT_DOMAIN" || { echo "Missing --build-arg NEXT_PUBLIC_ROOT_DOMAIN" >&2; exit 1; }; \
-    test -n "$NEXT_PUBLIC_PLATFORM_HOST" || { echo "Missing --build-arg NEXT_PUBLIC_PLATFORM_HOST" >&2; exit 1; }; \
-    test -n "$NEXT_PUBLIC_PLATFORM_ORIGIN" || { echo "Missing --build-arg NEXT_PUBLIC_PLATFORM_ORIGIN" >&2; exit 1; }
+    test -n "$NEXT_PUBLIC_PLATFORM_HOST" || { echo "Missing --build-arg NEXT_PUBLIC_PLATFORM_HOST" >&2; exit 1; }
 # The secret file exists only during this RUN. Without it the key is empty
 # and next.config.ts skips the source-map upload.
 RUN --mount=type=secret,id=posthog_personal_api_key,required=false \

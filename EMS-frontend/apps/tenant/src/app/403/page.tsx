@@ -7,8 +7,7 @@ import { useAppSession } from "@/lib/auth/use-app-session";
 
 export default function ForbiddenPage() {
   const { role } = useAppSession();
-  // Platform admins live in apps/platform, so they get no in-app home here.
-  const home = role && role !== "platform_admin" ? ROLE_HOME[role] : null;
+  const home = role ? ROLE_HOME[role] : null;
 
   return (
     <main

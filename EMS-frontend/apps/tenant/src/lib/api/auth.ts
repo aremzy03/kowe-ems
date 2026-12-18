@@ -1,20 +1,27 @@
 import { apiFetch } from "@/lib/api/client";
-import { PLATFORM_ORIGIN } from "@/lib/api/config";
 import { setCsrfToken } from "@/lib/api/csrf";
 import {
   clearSchoolSession,
+  isSchoolRole,
   setAccessToken,
   setPreAuthToken,
   setRole,
   type SchoolRole,
 } from "@/lib/auth/token-store";
 
+/** Roles the API can return; "platform_admin" only off a school host. */
+export type ApiRole = SchoolRole | "platform_admin";
+
+/** Shown when a platform account signs in to the school app. */
+export const NOT_A_SCHOOL_ACCOUNT =
+  "This account can't sign in to a school. Use your school account.";
+
 export type MeResponse = {
   id: string;
   email: string;
   first_name: string;
   last_name: string;
-  role: SchoolRole | null;
+  role: ApiRole | null;
   membership_id: string | null;
   is_active: boolean;
   tenant_schema: string;
@@ -24,7 +31,7 @@ export type MeResponse = {
 
 export type LoginResponse = {
   access?: string;
-  role?: SchoolRole;
+  role?: ApiRole;
   requires_2fa?: boolean;
   pre_auth_token?: string;
   enrollment_required?: boolean;
@@ -41,10 +48,10 @@ export function schoolNameFromMe(me: MeResponse): string {
   return (me.school_name ?? "").trim() || "School";
 }
 
-/** In-app homes for school roles. Platform UI lives in apps/platform (absolute origin). */
+/** In-app homes for school roles. */
 export type RoleHome = "/admin" | "/teacher" | "/bursar" | "/parent";
 
-export const ROLE_HOME: Record<Exclude<SchoolRole, "platform_admin">, RoleHome> =
+export const ROLE_HOME: Record<SchoolRole, RoleHome> =
   {
     admin: "/admin",
     teacher: "/teacher",
@@ -52,21 +59,12 @@ export const ROLE_HOME: Record<Exclude<SchoolRole, "platform_admin">, RoleHome> 
     parent: "/parent",
   };
 
-/**
- * After school-app login/2FA: school roles stay in-app; platform_admin goes to apps/platform.
- * Prefer this over ROLE_HOME[role] so platform_admin never hits removed /platform routes.
- */
+/** After school-app login/2FA: go to ?next= (same-origin path) or the role's home. */
 export function navigateAfterAuth(
   role: SchoolRole,
   router: { push: (href: string) => void },
   next?: string | null,
 ): void {
-  if (role === "platform_admin") {
-    if (typeof window !== "undefined") {
-      window.location.assign(PLATFORM_ORIGIN);
-    }
-    return;
-  }
   const dest =
     next && next.startsWith("/") && !next.startsWith("//")
       ? next
@@ -334,17 +332,21 @@ export async function confirmParentSignup(payload: ConfirmParentSignupPayload) {
 
 /** Persist successful school session after login / 2FA. */
 export function applyAuthSuccess(data: LoginResponse): SchoolRole | null {
+  if (!isSchoolRole(data.role)) {
+    clearSchoolSession();
+    return null;
+  }
   if (data.csrfToken) setCsrfToken(data.csrfToken);
   if (data.access) setAccessToken(data.access);
-  if (data.role) setRole(data.role);
+  setRole(data.role);
   setPreAuthToken(null);
-  return data.role ?? null;
+  return data.role;
 }
 
 export function applyPreAuthChallenge(data: LoginResponse): void {
   if (data.csrfToken) setCsrfToken(data.csrfToken);
   if (data.pre_auth_token) setPreAuthToken(data.pre_auth_token);
-  if (data.role) setRole(data.role);
+  if (isSchoolRole(data.role)) setRole(data.role);
   setAccessToken(null);
 }
 
@@ -364,7 +366,7 @@ export function startSignupSession(
     applyPreAuthChallenge(session);
     return session.enrollment_required ? "/2fa/setup" : "/2fa/verify";
   }
-  if (session.access && session.role && session.role !== "platform_admin") {
+  if (session.access && isSchoolRole(session.role)) {
     applyAuthSuccess(session);
     setSession(session.access, session.role, session.me);
     return ROLE_HOME[session.role];

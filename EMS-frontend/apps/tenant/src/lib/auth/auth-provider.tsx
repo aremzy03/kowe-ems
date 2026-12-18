@@ -22,6 +22,7 @@ import {
   getRole,
   hasSessionHint,
   isPublicAuthPath,
+  isSchoolRole,
   setAccessToken,
   setRole,
   type SchoolRole,
@@ -47,16 +48,6 @@ type AuthContextValue = {
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-function isSchoolRole(value: string | null | undefined): value is SchoolRole {
-  return (
-    value === "admin" ||
-    value === "teacher" ||
-    value === "bursar" ||
-    value === "parent" ||
-    value === "platform_admin"
-  );
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [accessToken, setAccess] = useState<string | null>(null);

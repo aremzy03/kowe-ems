@@ -26,7 +26,6 @@ NEXT_PUBLIC_TENANT_API_URL=http://localhost:8000
 NEXT_PUBLIC_PLATFORM_API_URL=http://localhost:8000
 NEXT_PUBLIC_ROOT_DOMAIN=localhost
 NEXT_PUBLIC_PLATFORM_HOST=platform.localhost
-NEXT_PUBLIC_PLATFORM_ORIGIN=http://platform.localhost:3001
 # NEXT_PUBLIC_USE_MOCKS=true
 ```
 
@@ -64,7 +63,6 @@ docker build -f apps/tenant/Dockerfile \
   --build-arg NEXT_PUBLIC_TENANT_API_URL=https://api.kowe.app \
   --build-arg NEXT_PUBLIC_ROOT_DOMAIN=kowe.app \
   --build-arg NEXT_PUBLIC_PLATFORM_HOST=platform.kowe.app \
-  --build-arg NEXT_PUBLIC_PLATFORM_ORIGIN=https://platform.kowe.app \
   -t kowe-tenant .
 ```
 
