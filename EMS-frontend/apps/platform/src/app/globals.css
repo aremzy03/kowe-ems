@@ -36,6 +36,11 @@
   --color-cream: #fbf6ec;
   --color-charcoal: #211f26;
 
+  /* Ink for small decoration in dense data: badge shadows and pencil hatching.
+     Same as ink on paper; stepped down on charcoal, where a cream mark reads
+     far louder than a charcoal one does on cream. */
+  --color-ink-soft: #211f26;
+
   --shadow-nb-sm: 2px 2px 0 0 var(--color-ink);
   --shadow-nb: 4px 4px 0 0 var(--color-ink);
   --shadow-nb-lg: 7px 7px 0 0 var(--color-ink);
@@ -76,6 +81,7 @@
   --color-danger: #e85656;
   --color-danger-ink: #ff8f8f;
   --color-rule: #4a4553;
+  --color-ink-soft: color-mix(in srgb, var(--color-ink) 45%, var(--color-paper));
 
   --color-wash-success: color-mix(in srgb, var(--color-success) 20%, var(--color-paper-card));
   --color-wash-warning: color-mix(in srgb, var(--color-warning) 18%, var(--color-paper-card));
@@ -178,6 +184,7 @@
     --color-danger: #e14b4b;
     --color-danger-ink: #8b2424;
     --color-rule: #d8d2c5;
+    --color-ink-soft: #211f26;
     --color-wash-success: color-mix(in srgb, var(--color-success) 18%, var(--color-paper-card));
     --color-wash-warning: color-mix(in srgb, var(--color-warning) 32%, var(--color-paper-card));
     --color-wash-danger: color-mix(in srgb, var(--color-danger) 16%, var(--color-paper-card));

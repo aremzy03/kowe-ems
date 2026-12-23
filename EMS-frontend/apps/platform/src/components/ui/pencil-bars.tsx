@@ -42,7 +42,7 @@ export function PencilBars({ points, className }: PencilBarsProps) {
                   height: `${height}%`,
                   backgroundImage: isPeak
                     ? "repeating-linear-gradient(45deg, var(--color-accent-2) 0, var(--color-accent-2) 1.5px, transparent 0, transparent 4px)"
-                    : "repeating-linear-gradient(45deg, var(--color-ink) 0, var(--color-ink) 1px, transparent 0, transparent 4px)",
+                    : "repeating-linear-gradient(45deg, var(--color-ink-soft) 0, var(--color-ink-soft) 1px, transparent 0, transparent 4px)",
                 }}
               />
             </div>

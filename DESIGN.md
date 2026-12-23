@@ -167,6 +167,7 @@ Taken from the waitlist card: the charcoal ink becomes the desk and cream become
 | `--color-accent-2-ink` | `#9A4030` | `#FF9B73` |
 | `--color-success` / `-ink` | `#1C9C7C` / `#0E6E54` | `#2BB592` / `#62D6B1` |
 | `--color-danger` / `-ink` | `#E14B4B` / `#8B2424` | `#E85656` / `#FF8F8F` |
+| `--color-ink-soft` | `#211F26` (= ink) | ink 45% over paper |
 | `--color-cream` | `#FBF6EC` | `#FBF6EC` (fixed) |
 | `--color-charcoal` | `#211F26` | `#211F26` (fixed) |
 
@@ -179,6 +180,7 @@ Rules:
 - **Logo.** `KoweMark` and `KoweLockup` swap to the reversed kit files (cream tile, indigo ring, cream wordmark) on dark.
 - **Paper stays paper.** Anything that ends up printed previews on `bg-cream` with charcoal text in both themes: the school logo and signature wells on `/admin/school` today. Printing always uses the light tokens (`@media print` in `globals.css`), because browsers drop backgrounds and dark tokens would print cream on white.
 - **Indigo fills on charcoal.** Native checkboxes take `accent-accent-1 dark:accent-accent-1-ink`; a progress fill that sits on kraft uses `dark:bg-accent-1-ink` inside an `border-ink/50` track. Brand indigo on charcoal is only 2.3:1.
+- **The dial stays down in dense data.** A cream mark on charcoal reads louder than a charcoal one on cream, so badges take a `var(--color-ink-soft)` shadow and pencil-bar hatching uses `ink-soft`. Identical to ink in light; stepped down on dark. Buttons, cards and modals keep the full cream shadow.
 - **Opacity floors.** Text or glyphs that carry information (an empty-cell "—", an unmarked day, an add "+") are at least `ink/55`. Tile and chip outlines at `border-ink/25` add `dark:border-ink/40`. Table row hover is `ink/[0.04]`, `ink/[0.08]` on dark.
 - **Paper field.** The 24px ruling stays, at 55% rule strength; the grain drops to 6% opacity. `color-scheme` follows the theme so native checkboxes, dates and scrollbars match.
 
