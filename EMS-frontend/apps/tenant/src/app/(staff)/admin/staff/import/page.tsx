@@ -59,7 +59,7 @@ function ClassesCell({ row }: { row: StaffImportRow }) {
 function NewSubjects({ subjects, done = false }: { subjects: StaffImportResult["new_subjects"]; done?: boolean }) {
   if (!subjects.length) return null;
   return (
-    <div className="rounded-[var(--radius-nb-sm)] border border-ink/25 bg-wash-info px-3 py-2 text-sm">
+    <div className="rounded-[var(--radius-nb-sm)] border border-ink/25 dark:border-ink/40 bg-wash-info px-3 py-2 text-sm">
       <p className="font-semibold">
         {done ? `${plural(subjects.length, "new subject")} added:` : `${plural(subjects.length, "new subject")} will be added:`}
       </p>
@@ -314,7 +314,7 @@ export default function StaffImportPage() {
                   ["With errors", plan.totals.errors],
                 ] as const
               ).map(([label, value]) => (
-                <div key={label} className="rounded-[var(--radius-nb-sm)] border border-ink/25 p-2">
+                <div key={label} className="rounded-[var(--radius-nb-sm)] border border-ink/25 dark:border-ink/40 p-2">
                   <p className="text-xs text-ink/70">{label}</p>
                   <p className="text-lg font-bold" style={{ fontFamily: "var(--font-mono)" }}>
                     {value}

@@ -34,7 +34,7 @@ export function TBody({
   return (
     <tbody
       className={cn(
-        "[&_tr]:border-b [&_tr]:border-rule [&_tr:last-child]:border-b-0 [&_tr:hover]:bg-ink/[0.03]",
+        "[&_tr]:border-b [&_tr]:border-rule [&_tr:last-child]:border-b-0 [&_tr:hover]:bg-ink/[0.04] dark:[&_tr:hover]:bg-ink/[0.08]",
         className,
       )}
       {...props}

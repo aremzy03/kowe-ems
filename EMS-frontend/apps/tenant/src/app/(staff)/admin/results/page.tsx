@@ -360,7 +360,7 @@ export default function AdminPublishResultsPage() {
                   ["Published", data.published_count],
                 ] as const
               ).map(([label, value]) => (
-                <div key={label} className="rounded-[var(--radius-nb-sm)] border border-ink/25 p-3">
+                <div key={label} className="rounded-[var(--radius-nb-sm)] border border-ink/25 dark:border-ink/40 p-3">
                   <p className="text-xs text-ink/70">{label}</p>
                   <p className="text-xl font-bold" style={{ fontFamily: "var(--font-mono)" }}>{value}</p>
                 </div>

@@ -268,14 +268,14 @@ export default function StudentImportPage() {
                   ["Will be enrolled", plan.totals.will_enroll],
                 ] as const
               ).map(([label, value]) => (
-                <div key={label} className="rounded-[var(--radius-nb-sm)] border border-ink/25 p-2">
+                <div key={label} className="rounded-[var(--radius-nb-sm)] border border-ink/25 dark:border-ink/40 p-2">
                   <p className="text-xs text-ink/70">{label}</p>
                   <p className="text-lg font-bold" style={{ fontFamily: "var(--font-mono)" }}>{value}</p>
                 </div>
               ))}
             </div>
             {missingArms.length ? (
-              <div className="space-y-2 rounded-[var(--radius-nb-sm)] border border-ink/25 bg-paper-card p-3 text-sm">
+              <div className="space-y-2 rounded-[var(--radius-nb-sm)] border border-ink/25 dark:border-ink/40 bg-paper-card p-3 text-sm">
                 <p className="font-semibold">
                   This file uses {describeSetup(plan.missing.classes, missingArms).replace(/new /g, "")} the
                   school hasn&apos;t set up yet:

@@ -184,7 +184,7 @@ function InvoicesList() {
           <label className="flex min-h-11 items-center gap-2 pb-1 text-sm">
             <input
               type="checkbox"
-              className="size-5 accent-accent-1"
+              className="size-5 accent-accent-1 dark:accent-accent-1-ink"
               checked={owingOnly}
               onChange={(e) => list.setFilter("balance", e.target.checked ? "outstanding" : "")}
             />

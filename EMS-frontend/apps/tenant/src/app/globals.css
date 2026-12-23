@@ -68,16 +68,17 @@
   --color-kraft: #36323e;
   --color-paper-field: #1b1a20;
 
-  --color-accent-1-ink: #a898ff;
+  /* Lifted so indigo text clears 4.5:1 on every dark wash, not just the card. */
+  --color-accent-1-ink: #b4a6ff;
   --color-accent-2-ink: #ff9b73;
   --color-success: #2bb592;
   --color-success-ink: #62d6b1;
   --color-danger: #e85656;
   --color-danger-ink: #ff8f8f;
-  --color-rule: #3f3b47;
+  --color-rule: #4a4553;
 
   --color-wash-success: color-mix(in srgb, var(--color-success) 20%, var(--color-paper-card));
-  --color-wash-warning: color-mix(in srgb, var(--color-warning) 22%, var(--color-paper-card));
+  --color-wash-warning: color-mix(in srgb, var(--color-warning) 18%, var(--color-paper-card));
   --color-wash-danger: color-mix(in srgb, var(--color-danger) 20%, var(--color-paper-card));
   --color-wash-info: color-mix(in srgb, var(--color-accent-1) 26%, var(--color-paper-card));
 
@@ -220,5 +221,38 @@ main:has(#setup-step-banner) [data-page-root] > * {
   .welcome-fill {
     animation: none;
     transform: scaleX(0.6);
+  }
+}
+
+/*
+ * Print is always paper. Browsers drop backgrounds when printing, so dark
+ * tokens would print as cream text on white: put the light stock back.
+ */
+@media print {
+  :root,
+  :root[data-theme="dark"] {
+    color-scheme: light;
+    --color-ink: #211f26;
+    --color-paper: #fbf6ec;
+    --color-paper-tint: #f3ebda;
+    --color-paper-card: #f7f1e4;
+    --color-kraft: #eae3d2;
+    --color-paper-field: #fffdf9;
+    --color-accent-1-ink: #5b3de8;
+    --color-accent-2-ink: #9a4030;
+    --color-success: #1c9c7c;
+    --color-success-ink: #0e6e54;
+    --color-danger: #e14b4b;
+    --color-danger-ink: #8b2424;
+    --color-rule: #d8d2c5;
+    --color-wash-success: color-mix(in srgb, var(--color-success) 18%, var(--color-paper-card));
+    --color-wash-warning: color-mix(in srgb, var(--color-warning) 32%, var(--color-paper-card));
+    --color-wash-danger: color-mix(in srgb, var(--color-danger) 16%, var(--color-paper-card));
+    --color-wash-info: color-mix(in srgb, var(--color-accent-1) 14%, var(--color-paper-card));
+    --paper-ruling: transparent;
+  }
+  body,
+  :root[data-theme="dark"] body {
+    background-image: none;
   }
 }

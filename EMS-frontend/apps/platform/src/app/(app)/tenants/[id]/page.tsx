@@ -88,7 +88,7 @@ function Section({
 
 function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="rounded-[var(--radius-nb-sm)] border border-ink/25 bg-paper p-3">
+    <div className="rounded-[var(--radius-nb-sm)] border border-ink/25 dark:border-ink/40 bg-paper p-3">
       <p className="text-xs font-medium text-ink/65">{label}</p>
       <p className="mt-1 text-xl font-bold" style={{ fontFamily: "var(--font-mono)" }}>
         {value}

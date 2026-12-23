@@ -71,13 +71,13 @@ export function TimetableGrid({
                       <span className="block truncate text-xs text-ink/70">{cell.teacher_name || "No teacher"}</span>
                     </>
                   ) : onPick ? (
-                    <span className="text-xs text-ink/35">+</span>
+                    <span className="text-xs text-ink/60">+</span>
                   ) : null;
                   const tone = cell?.clash
                     ? "border-danger bg-wash-danger"
                     : cell
-                      ? "border-ink/25 bg-paper-card"
-                      : "border-dashed border-ink/20";
+                      ? "border-ink/25 dark:border-ink/40 bg-paper-card"
+                      : "border-dashed border-ink/40";
                   return (
                     <td key={d.n} className={cn("border-b border-ink/15 p-1 align-top", today === d.n && "bg-wash-info/40")}>
                       {onPick ? (

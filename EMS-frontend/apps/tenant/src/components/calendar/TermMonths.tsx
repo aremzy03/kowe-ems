@@ -70,7 +70,7 @@ export function TermMonths({ start, end, events, onDayClick, onEventClick, hideB
           <section
             key={label}
             aria-label={label}
-            className="rounded-[var(--radius-nb)] border border-ink/25 bg-paper-card p-3"
+            className="rounded-[var(--radius-nb)] border border-ink/25 dark:border-ink/40 bg-paper-card p-3"
           >
             <h3 className="mb-2 font-heading font-bold">
               {label}

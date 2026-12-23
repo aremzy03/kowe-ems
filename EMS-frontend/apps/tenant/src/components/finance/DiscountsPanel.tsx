@@ -388,7 +388,7 @@ export function DiscountsPanel() {
                     autoComplete="off"
                   />
                   {debouncedQuery ? (
-                    <ul className="mt-1 max-h-48 overflow-y-auto rounded-[var(--radius-nb-sm)] border border-ink/25 bg-paper-card">
+                    <ul className="mt-1 max-h-48 overflow-y-auto rounded-[var(--radius-nb-sm)] border border-ink/25 dark:border-ink/40 bg-paper-card">
                       {(students.data?.results ?? []).length === 0 ? (
                         <li className="px-3 py-2 text-ink/70">{students.isFetching ? "Searching…" : "No student in a class this term matches."}</li>
                       ) : (

@@ -464,7 +464,7 @@ export default function AdminTimetablePage() {
                     onClick={() => setCell.mutate(s.subject)}
                     className={cn(
                       "w-full rounded-[var(--radius-nb-sm)] border px-3 py-2 text-left text-sm hover:border-ink",
-                      pick?.cell?.subject === s.subject ? "border-ink bg-wash-info" : "border-ink/25 bg-paper-card",
+                      pick?.cell?.subject === s.subject ? "border-ink bg-wash-info" : "border-ink/25 dark:border-ink/40 bg-paper-card",
                     )}
                   >
                     <span className="block font-semibold">{s.name}</span>

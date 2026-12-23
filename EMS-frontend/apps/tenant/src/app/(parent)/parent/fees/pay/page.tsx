@@ -195,7 +195,7 @@ function PayForm() {
               <input
                 type="radio"
                 name="pay-mode"
-                className="size-5 accent-accent-1"
+                className="size-5 accent-accent-1 dark:accent-accent-1-ink"
                 checked={mode === "full"}
                 onChange={() => setMode("full")}
               />
@@ -205,7 +205,7 @@ function PayForm() {
               <input
                 type="radio"
                 name="pay-mode"
-                className="size-5 accent-accent-1"
+                className="size-5 accent-accent-1 dark:accent-accent-1-ink"
                 checked={mode === "part"}
                 onChange={() => setMode("part")}
               />
@@ -243,7 +243,7 @@ function PayForm() {
         <div className="rounded-[var(--radius-nb)] border-[1.5px] border-ink bg-paper px-4 py-3">
           <p className="text-sm text-ink/70">{part ? "Paying now" : "Amount due"}</p>
           <p className="text-3xl font-bold">
-            {charge === null ? <span className="text-ink/40">₦ —</span> : <Money amount={charge} />}
+            {charge === null ? <span className="text-ink/60">₦ —</span> : <Money amount={charge} />}
           </p>
           {charge === null ? (
             <p className="mt-1 text-xs text-ink/70">Enter a valid amount above to see what you&apos;ll pay.</p>

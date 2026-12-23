@@ -386,7 +386,7 @@ function AdminNotificationsInner() {
                             {resending ? "Resending…" : "Resend"}
                           </Button>
                         ) : (
-                          <span className="text-sm text-ink/45">—</span>
+                          <span className="text-sm text-ink/60">—</span>
                         )}
                       </TD>
                     </TR>

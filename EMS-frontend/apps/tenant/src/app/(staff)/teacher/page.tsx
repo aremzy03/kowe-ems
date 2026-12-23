@@ -67,9 +67,9 @@ function AssignmentCard({ a }: { a: AssignmentProgress }) {
                       {c.scored} of {a.student_count}
                     </span>
                   </div>
-                  <div className="mt-1 h-1.5 rounded-full bg-ink/10" aria-hidden>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full border border-ink/50 bg-kraft" aria-hidden>
                     <div
-                      className={`h-1.5 rounded-full ${pct >= 100 ? "bg-success" : "bg-accent-1"}`}
+                      className={`h-full ${pct >= 100 ? "bg-success" : "bg-accent-1 dark:bg-accent-1-ink"}`}
                       style={{ width: `${pct}%` }}
                     />
                   </div>

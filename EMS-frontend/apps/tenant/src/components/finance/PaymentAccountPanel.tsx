@@ -457,7 +457,7 @@ export function PaymentAccountPanel() {
               </div>
 
               {resolvedName ? (
-                <div className="rounded-[var(--radius-nb-sm)] border border-ink/25 bg-paper-tint p-4">
+                <div className="rounded-[var(--radius-nb-sm)] border border-ink/25 dark:border-ink/40 bg-paper-tint p-4">
                   <p className="text-sm text-ink/70">Name on this account</p>
                   <p
                     className="font-heading mt-0.5 text-lg font-semibold [overflow-wrap:anywhere]"

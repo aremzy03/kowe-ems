@@ -171,7 +171,7 @@ export default function ParentAccountPage() {
                 <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm has-[:disabled]:cursor-wait">
                   <input
                     type="checkbox"
-                    className="size-5 accent-accent-1"
+                    className="size-5 accent-accent-1 dark:accent-accent-1-ink"
                     checked={data.notify_email}
                     disabled={saveContact.isPending}
                     onChange={(e) => saveContact.mutate({ notify_email: e.target.checked })}
@@ -181,7 +181,7 @@ export default function ParentAccountPage() {
                 <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm has-[:disabled]:cursor-wait">
                   <input
                     type="checkbox"
-                    className="size-5 accent-accent-1"
+                    className="size-5 accent-accent-1 dark:accent-accent-1-ink"
                     checked={data.notify_whatsapp}
                     disabled={saveContact.isPending}
                     onChange={(e) => saveContact.mutate({ notify_whatsapp: e.target.checked })}

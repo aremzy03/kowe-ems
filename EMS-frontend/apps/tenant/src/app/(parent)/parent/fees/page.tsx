@@ -282,7 +282,7 @@ export default function ParentFeesPage() {
                             <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
                               <input
                                 type="checkbox"
-                                className="size-5 accent-accent-1"
+                                className="size-5 accent-accent-1 dark:accent-accent-1-ink"
                                 checked={picked.includes(inv.id)}
                                 aria-label={`Add ${chargeName || "this invoice"} for ${inv.student_name ?? "your child"} to one payment`}
                                 onChange={() => toggle(inv.id)}

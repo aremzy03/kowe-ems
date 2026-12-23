@@ -60,7 +60,7 @@ const INVOICE_STATUS: Record<string, { label: string; variant: "success" | "warn
 
 function Stat({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
-    <div className="rounded-[var(--radius-nb-sm)] border border-ink/25 bg-paper-card p-3">
+    <div className="rounded-[var(--radius-nb-sm)] border border-ink/25 dark:border-ink/40 bg-paper-card p-3">
       <p className="text-xs text-ink/70">{label}</p>
       <div className="mt-1 text-lg font-bold">{children}</div>
       {hint ? <p className="text-xs text-ink/70">{hint}</p> : null}

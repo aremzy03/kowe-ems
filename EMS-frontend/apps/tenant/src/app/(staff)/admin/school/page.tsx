@@ -114,12 +114,13 @@ function ImagePanel({
         <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardBody className="space-y-3">
-        <div className="flex h-36 items-center justify-center rounded-[var(--radius-nb)] border-[1.5px] border-dashed border-ink/40 bg-paper p-3">
+        {/* Logos and signatures print on paper, so they preview on paper in both themes. */}
+        <div className="flex h-36 items-center justify-center rounded-[var(--radius-nb)] border-[1.5px] border-dashed border-ink/40 bg-cream p-3">
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={preview} alt={title} className="max-h-full max-w-full object-contain" />
           ) : (
-            <span className="text-sm text-ink/70">None uploaded</span>
+            <span className="text-sm text-charcoal/70">None uploaded</span>
           )}
         </div>
         <p className="text-xs text-ink/70">{hint} PNG or JPEG, up to 1 MB.</p>
@@ -304,7 +305,7 @@ export default function AdminSchoolProfilePage() {
             <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm has-[:disabled]:cursor-wait">
               <input
                 type="checkbox"
-                className="size-5 accent-accent-1"
+                className="size-5 accent-accent-1 dark:accent-accent-1-ink"
                 checked={profile.data.listed_by_name}
                 disabled={listing.isPending}
                 aria-describedby="sp-listing-hint"

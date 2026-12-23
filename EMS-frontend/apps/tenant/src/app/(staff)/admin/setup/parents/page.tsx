@@ -197,7 +197,7 @@ function ClassTable({
               </TD>
               <TD className="text-right tabular-nums max-sm:!hidden">{c.students}</TD>
               {STATES.map((s) => (
-                <TD key={s.key} className={cn("text-right tabular-nums max-sm:!hidden", !c[s.key] && "text-ink/40")}>
+                <TD key={s.key} className={cn("text-right tabular-nums max-sm:!hidden", !c[s.key] && "text-ink/60")}>
                   {c[s.key]}
                 </TD>
               ))}

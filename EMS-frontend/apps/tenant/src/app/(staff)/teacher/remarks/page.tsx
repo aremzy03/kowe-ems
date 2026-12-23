@@ -170,7 +170,7 @@ export default function TeacherRemarksPage() {
           <label className="flex min-h-11 cursor-pointer items-center gap-2.5 self-end text-sm">
             <input
               type="checkbox"
-              className="size-5 shrink-0 cursor-pointer accent-accent-1"
+              className="size-5 shrink-0 cursor-pointer accent-accent-1 dark:accent-accent-1-ink"
               checked={onlyMissing}
               onChange={(e) => setOnlyMissing(e.target.checked)}
             />

@@ -483,7 +483,7 @@ export default function RolloverPage() {
                   ["Need an arm", plan.totals.conflict],
                 ] as const
               ).map(([label, value]) => (
-                <div key={label} className="rounded-[var(--radius-nb-sm)] border border-ink/25 p-2">
+                <div key={label} className="rounded-[var(--radius-nb-sm)] border border-ink/25 dark:border-ink/40 p-2">
                   <p className="text-xs text-ink/70">{label}</p>
                   <p className="text-lg font-bold" style={{ fontFamily: "var(--font-mono)" }}>{value}</p>
                 </div>

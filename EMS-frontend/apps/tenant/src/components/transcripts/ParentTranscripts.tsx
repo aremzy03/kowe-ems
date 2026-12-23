@@ -85,7 +85,7 @@ export function ParentTranscripts({
 
         {open ? (
           <form
-            className="space-y-3 rounded-[var(--radius-nb-sm)] border border-ink/25 bg-paper p-3"
+            className="space-y-3 rounded-[var(--radius-nb-sm)] border border-ink/25 dark:border-ink/40 bg-paper p-3"
             onSubmit={(e) => {
               e.preventDefault();
               create.mutate();

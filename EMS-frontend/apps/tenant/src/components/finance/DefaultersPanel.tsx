@@ -411,7 +411,7 @@ export function DefaultersPanel() {
                         <input
                           type="checkbox"
                           aria-label="Select everyone on this page who can be reminded"
-                          className="size-5 accent-accent-1"
+                          className="size-5 accent-accent-1 dark:accent-accent-1-ink"
                           checked={allSelected}
                           disabled={reachableIds.length === 0}
                           onChange={() =>
@@ -445,7 +445,7 @@ export function DefaultersPanel() {
                                 ? `Select ${row.student_name}`
                                 : `${row.student_name}: can't be reminded, no parent account to message`
                             }
-                            className="size-5 accent-accent-1"
+                            className="size-5 accent-accent-1 dark:accent-accent-1-ink"
                             checked={selected.has(row.invoice_id)}
                             disabled={!row.reachable}
                             onChange={() => toggle(row.invoice_id)}

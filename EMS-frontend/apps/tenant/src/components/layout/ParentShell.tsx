@@ -62,7 +62,7 @@ export function ParentShell({ children }: ParentShellProps) {
           </div>
           <Link
             href="/parent/account"
-            className="inline-flex size-11 items-center justify-center rounded-full border border-ink/25 bg-paper-card font-heading text-sm font-bold"
+            className="inline-flex size-11 items-center justify-center rounded-full border border-ink/25 dark:border-ink/40 bg-paper-card font-heading text-sm font-bold"
             aria-label="Your account"
           >
             {(displayName ?? "P").charAt(0)}
@@ -82,7 +82,7 @@ export function ParentShell({ children }: ParentShellProps) {
                 className={cn(
                   "rounded-[var(--radius-nb-sm)] px-3 py-2 font-heading text-sm",
                   active
-                    ? "bg-paper-tint font-semibold text-ink"
+                    ? "bg-paper-tint font-semibold text-ink shadow-[inset_0_-3px_0_0_var(--color-ink)]"
                     : "font-medium text-ink/70 hover:bg-paper-tint/70 hover:text-ink",
                 )}
                 aria-current={active ? "page" : undefined}
@@ -123,7 +123,7 @@ export function ParentShell({ children }: ParentShellProps) {
                 className={cn(
                   "flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-nb-sm)] font-heading text-xs tracking-tight",
                   active
-                    ? "bg-paper-tint font-semibold text-ink"
+                    ? "bg-paper-tint font-semibold text-ink shadow-[inset_0_3px_0_0_var(--color-ink)]"
                     : "font-medium text-ink/70",
                 )}
                 aria-current={active ? "page" : undefined}

@@ -45,7 +45,7 @@ const AREA_BY_VALUE = Object.fromEntries(AREAS.map((a) => [a.value, a]));
 
 function Change({ entry }: { entry: ActivityEntry }) {
   if (!entry.before && !entry.after)
-    return <span className="text-ink/40">—</span>;
+    return <span className="text-ink/60">—</span>;
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-[13px]">
       {entry.before ? (

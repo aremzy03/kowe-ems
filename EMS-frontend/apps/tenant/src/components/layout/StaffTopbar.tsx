@@ -90,7 +90,7 @@ export function StaffTopbar({ onMenuClick, className }: StaffTopbarProps) {
       <div className="min-w-0 flex-1" />
 
       <span
-        className="shrink-0 rounded-[var(--radius-nb-sm)] border border-ink/25 bg-paper-card px-2.5 py-1 text-xs font-medium text-ink/75 md:text-sm"
+        className="shrink-0 rounded-[var(--radius-nb-sm)] border border-ink/25 dark:border-ink/40 bg-paper-card px-2.5 py-1 text-xs font-medium text-ink/75 md:text-sm"
         style={{ fontFamily: "var(--font-mono)" }}
         aria-label="Current session and term"
       >

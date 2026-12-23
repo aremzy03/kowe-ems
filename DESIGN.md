@@ -161,9 +161,9 @@ Taken from the waitlist card: the charcoal ink becomes the desk and cream become
 | `--color-paper-card` | `#F7F1E4` | `#29262F` |
 | `--color-kraft` | `#EAE3D2` | `#36323E` |
 | `--color-paper-field` | `#FFFDF9` | `#1B1A20` |
-| `--color-rule` | `#D8D2C5` | `#3F3B47` |
+| `--color-rule` | `#D8D2C5` | `#4A4553` |
 | `--color-accent-1` | `#5B3DE8` | `#5B3DE8` (fill never changes) |
-| `--color-accent-1-ink` | `#5B3DE8` | `#A898FF` |
+| `--color-accent-1-ink` | `#5B3DE8` | `#B4A6FF` (4.5:1 on every dark wash) |
 | `--color-accent-2-ink` | `#9A4030` | `#FF9B73` |
 | `--color-success` / `-ink` | `#1C9C7C` / `#0E6E54` | `#2BB592` / `#62D6B1` |
 | `--color-danger` / `-ink` | `#E14B4B` / `#8B2424` | `#E85656` / `#FF8F8F` |
@@ -177,6 +177,9 @@ Rules:
 - **Inverted button** (cream fill on dark) takes an indigo offset shadow, like the waitlist chips; every other shadow stays ink (cream).
 - **Scrims** are `bg-charcoal/40–50`, `bg-black/60` on dark. Never `bg-ink/…` for a backdrop: on dark that's a cream wash.
 - **Logo.** `KoweMark` and `KoweLockup` swap to the reversed kit files (cream tile, indigo ring, cream wordmark) on dark.
+- **Paper stays paper.** Anything that ends up printed previews on `bg-cream` with charcoal text in both themes: the school logo and signature wells on `/admin/school` today. Printing always uses the light tokens (`@media print` in `globals.css`), because browsers drop backgrounds and dark tokens would print cream on white.
+- **Indigo fills on charcoal.** Native checkboxes take `accent-accent-1 dark:accent-accent-1-ink`; a progress fill that sits on kraft uses `dark:bg-accent-1-ink` inside an `border-ink/50` track. Brand indigo on charcoal is only 2.3:1.
+- **Opacity floors.** Text or glyphs that carry information (an empty-cell "—", an unmarked day, an add "+") are at least `ink/55`. Tile and chip outlines at `border-ink/25` add `dark:border-ink/40`. Table row hover is `ink/[0.04]`, `ink/[0.08]` on dark.
 - **Paper field.** The 24px ruling stays, at 55% rule strength; the grain drops to 6% opacity. `color-scheme` follows the theme so native checkboxes, dates and scrollbars match.
 
 ---

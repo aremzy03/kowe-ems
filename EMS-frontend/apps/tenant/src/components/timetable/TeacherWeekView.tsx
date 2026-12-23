@@ -14,7 +14,7 @@ export function TeacherWeekView({ week, today }: { week: TeacherWeek; today?: nu
             key={d.n}
             aria-label={d.name}
             className={cn(
-              "rounded-[var(--radius-nb-sm)] border border-ink/25 bg-paper-card p-2",
+              "rounded-[var(--radius-nb-sm)] border border-ink/25 dark:border-ink/40 bg-paper-card p-2",
               today === d.n && "border-ink bg-wash-info",
             )}
           >

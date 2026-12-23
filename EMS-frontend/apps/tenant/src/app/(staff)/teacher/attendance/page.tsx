@@ -258,7 +258,7 @@ function MonthHistory({ assignment, term, lastDay }: { assignment: ClassTeacherA
                         key={d}
                         className={cn(
                           "px-1 text-center font-mono text-xs",
-                          look?.className ?? "text-ink/30",
+                          look?.className ?? "text-ink/55",
                           cell?.remarks && "underline decoration-dotted underline-offset-2",
                         )}
                         title={`${prettyDate(d)}: ${cell?.status ?? "not marked"}${cell?.remarks ? ` (${cell.remarks})` : ""}`}
