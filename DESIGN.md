@@ -168,6 +168,7 @@ Taken from the waitlist card: the charcoal ink becomes the desk and cream become
 | `--color-success` / `-ink` | `#1C9C7C` / `#0E6E54` | `#2BB592` / `#62D6B1` |
 | `--color-danger` / `-ink` | `#E14B4B` / `#8B2424` | `#E85656` / `#FF8F8F` |
 | `--color-ink-soft` | `#211F26` (= ink) | ink 45% over paper |
+| `--color-danger-fill` | `#8B2424` | `#C0392B` (destructive button, cream text 5.05:1) |
 | `--color-cream` | `#FBF6EC` | `#FBF6EC` (fixed) |
 | `--color-charcoal` | `#211F26` | `#211F26` (fixed) |
 

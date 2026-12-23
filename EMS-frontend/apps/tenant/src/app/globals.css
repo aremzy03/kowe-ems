@@ -29,6 +29,9 @@
   --color-danger: #e14b4b;
   /* Error text: --color-danger darkened to clear 4.5:1 on paper and paper-card. */
   --color-danger-ink: #8b2424;
+  /* Destructive button fill, under cream text: the deep red in light; on charcoal a
+     true red, not the pale danger-ink, so Delete still looks dangerous. */
+  --color-danger-fill: #8b2424;
   --color-rule: #d8d2c5;
 
   /* Fixed brand stock that never flips with the theme: cream text on indigo,
@@ -80,6 +83,7 @@
   --color-success-ink: #62d6b1;
   --color-danger: #e85656;
   --color-danger-ink: #ff8f8f;
+  --color-danger-fill: #c0392b;
   --color-rule: #4a4553;
   --color-ink-soft: color-mix(in srgb, var(--color-ink) 45%, var(--color-paper));
 
@@ -250,6 +254,7 @@ main:has(#setup-step-banner) [data-page-root] > * {
     --color-success-ink: #0e6e54;
     --color-danger: #e14b4b;
     --color-danger-ink: #8b2424;
+    --color-danger-fill: #8b2424;
     --color-rule: #d8d2c5;
     --color-ink-soft: #211f26;
     --color-wash-success: color-mix(in srgb, var(--color-success) 18%, var(--color-paper-card));
