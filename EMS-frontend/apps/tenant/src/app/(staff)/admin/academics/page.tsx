@@ -19,6 +19,7 @@ import Link from "next/link";
 import {
   Badge,
   Button,
+  buttonClass,
   EditButton,
   DeleteButton,
   Card,
@@ -46,6 +47,7 @@ import {
   type Subject,
   type Term,
 } from "@/lib/api/academics";
+import { classHref } from "@/lib/api/classes";
 import { ApiRequestError } from "@/lib/api/client";
 import { formatApiError, mapDrfErrors } from "@/lib/api/errors";
 import { cn } from "@/lib/cn";
@@ -2415,6 +2417,13 @@ export default function AdminAcademicsPage() {
                               >
                                 {classSubjectsLabel(level)}
                               </Button>
+                              <Link
+                                href={classHref(level.id)}
+                                aria-label={`Class page for ${level.name}`}
+                                className={buttonClass({ variant: "ghost", size: "sm" })}
+                              >
+                                Class page
+                              </Link>
                               {!selected ? (
                                 <Button
                                   variant="ghost"

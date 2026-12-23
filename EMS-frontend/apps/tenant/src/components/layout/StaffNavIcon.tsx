@@ -10,6 +10,10 @@ const icons: Record<string, { d: string; viewBox?: string }> = {
   students: {
     d: "M12 12a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM5 19.5c.6-3.2 3.4-5 7-5s6.4 1.8 7 5",
   },
+  classes: {
+    // A classroom board on its stand.
+    d: "M4 5h16v10H4V5zM8 9h5M8 12h3M9 15l-2 5M15 15l2 5",
+  },
   staff: {
     d: "M8.5 11a2.75 2.75 0 100-5.5 2.75 2.75 0 000 5.5zM15.5 11.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM3.5 19c.5-2.6 2.6-4 5-4s4.5 1.4 5 4M13 15.2c1.8-.4 3.8.5 4.5 3.8",
   },
@@ -111,6 +115,7 @@ function iconKeyForHref(href: string): keyof typeof icons {
   if (href.endsWith("/school")) return "school";
   if (href.endsWith("/owed")) return "owed";
   if (href.endsWith("/students") || href.endsWith("/teacher/class")) return "students";
+  if (href.endsWith("/classes")) return "classes";
   if (href.endsWith("/staff")) return "staff";
   if (href.endsWith("/enrollment")) return "enrollment";
   if (href.endsWith("/rollover")) return "rollover";

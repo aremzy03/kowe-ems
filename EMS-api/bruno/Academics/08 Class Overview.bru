@@ -1,0 +1,26 @@
+meta {
+  name: 08 Class Overview
+  type: http
+  seq: 8
+  tags: [
+    academics
+  ]
+}
+
+get {
+  url: {{baseUrl}}/api/academics/class-levels/{{classLevelId}}/overview/?term={{termId}}
+  body: none
+  auth: none
+}
+
+headers {
+  X-Tenant-Slug: {{tenantSlug}}
+  Accept: application/json
+  Authorization: Bearer {{accessToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.arms: isDefined
+  res.body.subjects: isDefined
+}

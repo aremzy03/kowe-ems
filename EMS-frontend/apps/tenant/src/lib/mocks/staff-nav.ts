@@ -26,6 +26,7 @@ export const STAFF_NAV_SECTIONS: Record<StaffRole, StaffNavSection[]> = {
       label: "People",
       items: [
         { href: "/admin/students", label: "Students" },
+        { href: "/admin/classes", label: "Classes" },
         { href: "/admin/enrollment", label: "Enrollment" },
         { href: "/admin/staff", label: "Staff" },
         { href: "/admin/assignments", label: "Assignments" },

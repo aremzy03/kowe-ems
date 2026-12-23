@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   Card,
   EmptyState,
@@ -13,6 +14,7 @@ import {
   THead,
   TR,
 } from "@/components/ui";
+import { classHref } from "@/lib/api/classes";
 import { formatShortDay } from "@/lib/format-date";
 import { MarkEntryStatusBadge, TermMarkStatusBadge } from "./AttendanceStatusBadge";
 
@@ -67,6 +69,19 @@ export type AttendanceOverviewProps = {
 
 function classLabel(row: AttendanceOverviewClass): string {
   return [row.class_level_name, row.arm_name].filter(Boolean).join(" ") || "—";
+}
+
+/** The class's name, linked to its page on this term and arm. */
+function ClassLink({ row }: { row: AttendanceOverviewClass }) {
+  if (!row.class_level_id) return <>{classLabel(row)}</>;
+  return (
+    <Link
+      href={classHref(row.class_level_id, { term: row.term_id, arm: row.arm_id })}
+      className="underline underline-offset-2"
+    >
+      {classLabel(row)}
+    </Link>
+  );
 }
 
 function teacherLabel(row: AttendanceOverviewClass): string {
@@ -163,7 +178,7 @@ export function AttendanceOverview({
             >
               <div className="flex items-center justify-between gap-3">
                 <p className="font-heading font-semibold">
-                  {classLabel(row)}
+                  <ClassLink row={row} />
                 </p>
                 {isDateMode ? (
                   <MarkEntryStatusBadge status={row.status} />
@@ -243,7 +258,7 @@ export function AttendanceOverview({
             ) : (
               classes.map((row) => (
                 <TR key={`${row.class_level_id}-${row.arm_id}-${row.term_id}`}>
-                  <TD className="font-medium">{classLabel(row)}</TD>
+                  <TD className="font-medium"><ClassLink row={row} /></TD>
                   <TD className={`${NUM} font-mono`}>
                     {row.enrolled_count ?? 0}
                   </TD>

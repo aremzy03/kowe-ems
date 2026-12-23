@@ -124,6 +124,57 @@ class ClassLevelViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
             return [IsAdminOrTeacherOrBursar()]
         return [IsSchoolAdmin()]
 
+    def _overview_scope(self, request, level=None):
+        """``?term=`` (default: the current term) and ``?arm=``, an arm of ``level``."""
+        raw_term = request.query_params.get('term')
+        terms = Term.objects.select_related('session')
+        if raw_term:
+            term = terms.filter(pk=raw_term).first() if _is_uuid(raw_term) else None
+        else:
+            term = terms.filter(is_active=True).first()
+        if term is None:
+            raise serializers.ValidationError({'term': ['Choose a term.']})
+        raw_arm = request.query_params.get('arm')
+        if level is None or not raw_arm:
+            return term, None
+        arm = level.arms.filter(pk=raw_arm).first() if _is_uuid(raw_arm) else None
+        if arm is None:
+            raise serializers.ValidationError({'arm': [f'{level.name} has no such arm.']})
+        return term, arm
+
+    @action(detail=False, methods=['get'], url_path='overview')
+    def overview_list(self, request):
+        """GET /api/academics/class-levels/overview/?term= — one row per class."""
+        from academics.class_overview import build_class_list
+
+        term, _ = self._overview_scope(request)
+        return Response(build_class_list(term))
+
+    @action(detail=True, methods=['get'], url_path='overview')
+    def overview(self, request, pk=None):
+        """GET /api/academics/class-levels/{id}/overview/?term=&arm= — the class page."""
+        from academics.class_overview import build_class_overview
+
+        level = self.get_object()
+        term, arm = self._overview_scope(request, level)
+        return Response(build_class_overview(level, term, arm))
+
+    @action(detail=True, methods=['get'], url_path='students')
+    def students(self, request, pk=None):
+        """GET /api/academics/class-levels/{id}/students/?term=&arm=&search= — paged."""
+        from academics.class_overview import class_enrollments, student_rows
+
+        level = self.get_object()
+        term, arm = self._overview_scope(request, level)
+        rows = class_enrollments(term, class_level=level).select_related('student', 'arm')
+        if arm is not None:
+            rows = rows.filter(arm=arm)
+        search = (request.query_params.get('search') or '').strip()
+        if search:
+            rows = rows.filter(student_search_q(search, prefix='student__'))
+        page = self.paginate_queryset(rows.order_by('student__last_name', 'student__first_name', 'id'))
+        return self.get_paginated_response(student_rows(page, term))
+
     @action(detail=False, methods=['post'], url_path='preset')
     def preset(self, request):
         """

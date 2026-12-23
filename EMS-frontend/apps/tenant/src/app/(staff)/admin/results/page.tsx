@@ -30,6 +30,7 @@ import {
   type Term,
 } from "@/lib/api/academics";
 import { assessmentApi, downloadBlob } from "@/lib/api/assessment";
+import { classHref } from "@/lib/api/classes";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
 
@@ -127,11 +128,22 @@ export default function AdminPublishResultsPage() {
   const [showBroadsheet, setShowBroadsheet] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
 
+  // A link from a class page opens on that class, arm and term.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const level = params.get("class_level");
+    if (!level) return;
+    setClassLevel(level);
+    setArm(params.get("arm") ?? "");
+    const linkedTerm = params.get("term");
+    if (linkedTerm) setTerm(linkedTerm);
+  }, []);
+
   // Default to the current term.
   useEffect(() => {
     if (term || !terms.data?.length) return;
     const cur = currentTerm(terms.data);
-    if (cur) setTerm(cur.id);
+    if (cur) setTerm((chosen) => chosen || cur.id);
   }, [terms.data, term]);
 
   const levelOptions = useMemo(() => {
@@ -339,6 +351,16 @@ export default function AdminPublishResultsPage() {
               </Select>
             </div>
           </div>
+          {classLevel ? (
+            <p className="mt-3 text-sm">
+              <Link
+                href={classHref(classLevel, { term, arm })}
+                className="font-medium underline underline-offset-2"
+              >
+                Open the class page
+              </Link>
+            </p>
+          ) : null}
         </CardBody>
       </Card>
 

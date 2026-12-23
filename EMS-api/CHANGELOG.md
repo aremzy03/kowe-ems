@@ -25,6 +25,15 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 `communications` is no longer an empty app.
 
 
+## Class overview (2026-12-23)
+
+Admin only, read only. `?term=` defaults to the current term.
+
+- `GET /api/academics/class-levels/overview/?term=`: every class with students, attendance rate, average, and what still needs a teacher.
+- `GET /api/academics/class-levels/{id}/overview/?term=&arm=`: one class, with a row per arm and per subject. `arm` narrows every figure.
+- `GET /api/academics/class-levels/{id}/students/?term=&arm=&search=&page=`: its students, paged.
+- Averages come from the last recompute. A student with no marks is left out, not counted as 0. Attendance is present + late over days marked, without closed days. Withdrawn students are left out.
+
 ## Bank account changes no longer stop online payment (2026-12-14)
 
 A school's current settlement account keeps taking payments until its replacement is approved. Before, releasing it for a change deleted it and turned online payment off.
