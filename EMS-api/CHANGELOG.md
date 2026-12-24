@@ -4,6 +4,11 @@ Status snapshot as of **2026-11-11** (school-wide fees, combined Paystack checko
 
 Playbooks: `EMS-Phase0-Init-Playbook.md` through `EMS-Phase5-Init-Playbook.md`, and `EMS-Onboarding-Playbook.md`. Bruno collection: `bruno/` (Phases 0–5, Onboarding, Health).
 
+## No charge on online payments (2026-12-24)
+
+- `PLATFORM_COMMISSION_PCT` is now `0.00` by default and in the env examples, until the business model is decided. An environment that sets it must be changed too. Schools already connected keep the percentage on their Paystack subaccount.
+- With no commission, Paystack's own fee is no longer recorded as Kowe's commission.
+
 ## Current state
 
 Schema-per-tenant (`django-tenants`). One API host. The school schema comes from the JWT `tenant_schema` claim, then `X-Tenant-Slug`. `Host` does not select a tenant (Option B / Phase 0.1).

@@ -542,6 +542,22 @@ class VerifyChecksTests(_FinanceBase):
             self.assertEqual(log.net_to_school, Decimal('940.00'))
             self.assertEqual(log.commission_amount, Decimal('60.00'))
 
+    def test_paystack_fee_is_not_commission_when_kowe_charges_nothing(self):
+        from finance.services import verify_and_apply_payment
+        from platform_admin.models import PlatformTransactionLog
+
+        self.account.platform_commission_pct = Decimal('0.00')
+        self.account.save(update_fields=['platform_commission_pct'])
+        payment = self._init()
+        with self._gateway(
+            payment.reference, fees_split={'subaccount': 98500, 'integration': 0},
+        ):
+            verify_and_apply_payment(payment.reference)
+        with schema_context(get_public_schema_name()):
+            log = PlatformTransactionLog.objects.get(payment_reference=payment.reference)
+            self.assertEqual(log.net_to_school, Decimal('985.00'))
+            self.assertEqual(log.commission_amount, Decimal('0.00'))
+
 
 class WebhookHardeningTests(_FinanceBase):
     def _post(self, body, signature):

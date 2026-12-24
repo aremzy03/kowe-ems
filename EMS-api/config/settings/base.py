@@ -354,7 +354,10 @@ PAYSTACK_SECRET_KEY = env('PAYSTACK_SECRET_KEY', default='')
 # Platform-wide commission on online fee payments (percent of each
 # transaction retained by the platform account via Paystack subaccount
 # percentage_charge). Deliberately NOT settable by school admins.
-PLATFORM_COMMISSION_PCT = Decimal(env('PLATFORM_COMMISSION_PCT', default='5.00'))
+# Zero until the business model is decided (2026-12-24). It is fixed on each
+# school's Paystack subaccount when it is created, so a change here does not
+# reach schools already connected. Say so in the Terms before raising it.
+PLATFORM_COMMISSION_PCT = Decimal(env('PLATFORM_COMMISSION_PCT', default='0.00'))
 # Short git sha baked into the image (Dockerfile ARG GIT_SHA). /api/health/
 # reports it so the deploy pipeline can tell the new container is serving.
 KOWE_RELEASE = env('KOWE_RELEASE', default='dev')

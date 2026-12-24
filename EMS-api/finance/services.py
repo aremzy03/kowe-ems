@@ -955,12 +955,16 @@ def _record_platform_transaction_log(payment, gateway_data=None):
         )
         return None
 
+    account = get_active_payment_account()
     reported = _gateway_split(payment.amount, gateway_data)
     if reported is not None:
         commission, net = reported
         is_estimated = False
+        if account is not None and account.platform_commission_pct == 0:
+            # Kowe keeps nothing: what the school didn't receive is
+            # Paystack's own fee, not commission.
+            commission = Decimal('0.00')
     else:
-        account = get_active_payment_account()
         pct = (
             account.platform_commission_pct
             if account is not None
