@@ -221,8 +221,12 @@ it ever matters.
   redeploy the tenant app.
 
 The site also has a small Worker (`apps/marketing/src/worker.ts`, `main` in
-`wrangler.jsonc`) that runs only for `/ingest/*` and proxies it to PostHog EU,
-so ad blockers don't drop analytics. Every other path is served straight from
+`wrangler.jsonc`) that runs only for two paths. `/ingest/*` is proxied to
+PostHog EU, so ad blockers don't drop analytics. `/go/{slug}.{page}` redirects
+the button in WhatsApp messages to the school's portal
+(`src/school-link.ts`; the domain is `SCHOOL_DOMAIN` in `wrangler.jsonc`).
+Deploy it to `kowe.app` before sending real WhatsApp messages: the approved
+templates always point at `https://kowe.app/go/`, on staging too. Every other path is served straight from
 the static files, with no Worker invocation. Both Workers run it.
 
 Custom domains `kowe.app` and `www.kowe.app` are attached to `kowe-ems`

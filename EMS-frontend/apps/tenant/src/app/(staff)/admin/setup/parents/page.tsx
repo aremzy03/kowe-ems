@@ -217,12 +217,12 @@ function exampleMessage(plan: InvitePlan, schoolName: string, origin: string) {
   const group = plan.groups[0];
   if (!group) return "";
   const children = group.students
-    .map((s) => `${s.name}${s.class_name ? ` (${s.class_name})` : ""}: ••••••••`)
-    .join("; ");
+    .map((s) => `${s.name}${s.class_name ? ` (${s.class_name})` : ""}`)
+    .join(", ");
   return (
-    `Hello ${group.parent_name || "Parent"}, ${schoolName} now shares fees, results and school news ` +
-    `with parents on Kowe. Your child's linking code: ${children}. Create your parent account here: ` +
-    `${origin}/parents/signup?codes=… Each code works for 30 days. Thank you.`
+    `Hello ${group.parent_name || "Parent"}, ${schoolName} has you listed as a parent or guardian of ${children}. ` +
+    `Please finish setting up your parent account to see fees, results and school notices: ` +
+    `${origin}/parents/signup?codes=… If the link has stopped working, please ask the school for a new one.`
   );
 }
 

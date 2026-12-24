@@ -58,15 +58,15 @@ Steps 3–6 need step 2 (they're about the current term), so they show as locked
 - If the parent already has a Guardian (a sibling linked earlier): move the contact's links onto the parent's Guardian, copy the phone/email if theirs is blank, then delete the contact if it has no links left.
 This fixes the orphaned-contact gap and keeps WhatsApp working for the linked parent. Data is pre-launch, so no backfill.
 
-**D10 — Message wording** (template text for Meta; the email and slips use the same words).
+**D10 — Message wording** (template text for Meta; the email and slips have their own wording and also show the codes).
 
-WhatsApp template `kowe_parent_invite`, category UTILITY, language `en`, footer `Kowe`:
+WhatsApp template `kowe_parent_invite_v2`, category UTILITY, language `en`, footer `Kowe`:
 
-> Hello {{1}}, {{2}} now shares fees, results and school news with parents on Kowe. Your child's linking code: {{3}}. Create your parent account here: {{4}} Each code works for 30 days. Thank you.
+> Hello {{1}}, {{2}} has you listed as a parent or guardian of {{3}}. Please finish setting up your parent account to see fees, results and school notices: {{4}} If the link has stopped working, please ask the school for a new one.
 
-Parameters, in order: `parent_name` (guardian `full_name`, else "Parent"), `school_name`, `children` (e.g. `Ada Obi (JSS1 A): K7P2QX9M; Tunde Obi (Primary 4 B): 4HD8LQ2W`: no newlines, Meta rejects them), `signup_url`. The body doesn't start or end with a variable. **Submit this template in WhatsApp Manager before Prompt 4 is tested end to end; approval has lead time.** Risk: Meta may class it as MARKETING; if so, resubmit with the "account update" wording and keep the console backend until it's approved.
+Parameters, in order: `parent_name` (guardian `full_name`, else "Parent"), `school_name`, `children` (e.g. `Ada Obi (JSS1 A), Tunde Obi (Primary 4 B)`: no newlines, Meta rejects them), `signup_url` (carries the codes). The first version listed the codes and their 30-day expiry in the text, and Meta rejected it as an authentication template (December 2026). The body doesn't start or end with a variable. **Submit this template in WhatsApp Manager before Prompt 4 is tested end to end; approval has lead time.** Risk: Meta may class it as MARKETING; if so, resubmit with the "account update" wording and keep the console backend until it's approved.
 
-Email: subject `Set up your parent account for {school}`. Body: the same text, one line per child with the code in mono, a button "Create parent account" to the signup link, and the school's contact details (`school_contact_context`).
+Email: subject `Set up your parent account for {school}`. Body: the invitation, one line per child with the code in mono, a button "Create parent account" to the signup link, and the school's contact details (`school_contact_context`).
 
 Slip (A4, 8 per page in a 2×4 grid with dashed cut lines, grouped by class arm, sorted by surname):
 
@@ -241,7 +241,7 @@ communications (D5, D6, D7, D10):
    tasks: schema_context, same retry policy as send_notification
    (Transient -> backoff, Permanent -> failed). Builds the message from
    the batch's students (current codes) and sends:
-   - WhatsApp: template kowe_parent_invite via the existing _deliver
+   - WhatsApp: template kowe_parent_invite_v2 via the existing _deliver
      (console backend prints in dev). Add the template text and
      PARAMETERS to whatsapp_templates.py exactly as in D10.
    - Email: new templates communications/parent_invite.{txt,html},
@@ -389,7 +389,7 @@ Built as: `bruno/Onboarding/` (16 requests: checklist, skip/undo, finish refused
 
 ## After completing this playbook
 
-- [ ] `kowe_parent_invite` template submitted in WhatsApp Manager and approved (or the console backend stays on until it is).
+- [ ] `kowe_parent_invite_v2` template submitted in WhatsApp Manager and approved (or the console backend stays on until it is).
 - [ ] Full API suite passes; tenant typecheck and lint clean.
 - [ ] End to end on `testacademy`: new admin session lands on setup → every step reaches Done or Skipped → Finish setup → dashboard card gone.
 - [ ] Parent invite end to end: preview → send → console WhatsApp/email → signup link → children linked → summary shows them as signed up.

@@ -27,13 +27,11 @@ from django.conf import settings
 from django.db import connection
 
 from communications.email_service import (
-    PARENT_FEES_PATH,
-    PARENT_PAY_PATH,
-    PARENT_RESULTS_PATH,
     format_naira,
     reminder_balance,
     greeting_name,
     school_link_context,
+    school_slug,
     student_display_name,
 )
 from communications.exceptions import (
@@ -48,6 +46,10 @@ from communications.whatsapp_templates import (
     ANNOUNCEMENT_TEMPLATE,
     INVOICE_TEMPLATE,
     PAYMENT_TEMPLATE,
+    PORTAL_PAGE_FEES,
+    PORTAL_PAGE_NOTICES,
+    PORTAL_PAGE_PAY,
+    PORTAL_PAGE_RESULTS,
     REMINDER_TEMPLATE,
     RESULT_TEMPLATE,
 )
@@ -138,7 +140,7 @@ class WhatsAppNotificationService:
         try:
             phone = guardian_phone_e164(log.recipient)
             template, parameters = self._parameters_for_log(log)
-            _deliver(phone, template, parameters)
+            _deliver(phone, template, parameters, _button_suffix(log))
         except (PermanentNotificationError, TransientNotificationError):
             raise
         except Exception as exc:
@@ -297,7 +299,7 @@ def _as_e164(value):
 
 
 def _invoice_parameters(invoice, recipient):
-    context = _base_context(recipient, invoice.student, invoice.term, PARENT_FEES_PATH)
+    context = _base_context(recipient, invoice.student, invoice.term)
     context['amount_due'] = format_naira(invoice.total_amount)
     return _pack(
         context['parent_name'],
@@ -305,15 +307,12 @@ def _invoice_parameters(invoice, recipient):
         context['term_label'],
         context['school_name'],
         context['amount_due'],
-        context['portal_url'],
     )
 
 
 def _payment_parameters(payment, recipient):
     invoice = payment.invoice
-    context = _base_context(
-        recipient, invoice.student, invoice.term, PARENT_FEES_PATH,
-    )
+    context = _base_context(recipient, invoice.student, invoice.term)
     return _pack(
         context['parent_name'],
         context['student_name'],
@@ -325,60 +324,61 @@ def _payment_parameters(payment, recipient):
             if payment.receipt_number else format_naira(payment.amount)
         ),
         format_naira(invoice.total_amount),
-        context['portal_url'],
     )
 
 
 def _reminder_parameters(invoice, recipient):
     balance = reminder_balance(invoice)
-    context = _base_context(
-        recipient, invoice.student, invoice.term, f'{PARENT_PAY_PATH}{invoice.pk}',
-    )
+    context = _base_context(recipient, invoice.student, invoice.term)
     return _pack(
         context['parent_name'],
         context['student_name'],
         context['term_label'],
         context['school_name'],
         format_naira(balance),
-        context['portal_url'],
     )
 
 
 def _announcement_parameters(announcement, recipient):
-    from communications.email_service import PARENT_ANNOUNCEMENTS_PATH
-
-    school_name, origin = school_link_context()
+    school_name, _origin = school_link_context()
     return _pack(
         greeting_name(recipient) or 'there',
         school_name,
         announcement.title,
         announcement.body,
-        '%s%s' % (origin.rstrip('/'), PARENT_ANNOUNCEMENTS_PATH),
     )
 
 
 def _result_parameters(summary, recipient):
     # Scores, position, and remarks stay in the portal.
-    context = _base_context(
-        recipient, summary.student, summary.term, PARENT_RESULTS_PATH,
-    )
+    context = _base_context(recipient, summary.student, summary.term)
     return _pack(
         context['parent_name'],
         context['student_name'],
         context['term_label'],
         context['school_name'],
-        context['portal_url'],
     )
 
 
-def _base_context(recipient, student, term, portal_path):
-    school_name, origin = school_link_context()
+def _button_suffix(log):
+    """``{slug}.{page}`` for the template's portal button."""
+    page = {
+        _INVOICE: PORTAL_PAGE_FEES,
+        _PAYMENT: PORTAL_PAGE_FEES,
+        _RESULT: PORTAL_PAGE_RESULTS,
+        _REMINDER: '%s.%s' % (PORTAL_PAGE_PAY, log.related_object_id),
+        _ANNOUNCEMENT: PORTAL_PAGE_NOTICES,
+    }[log.trigger_type]
+    return '%s.%s' % (school_slug(), page)
+
+
+def _base_context(recipient, student, term):
+    school_name, _origin = school_link_context()
     return {
         'parent_name': greeting_name(recipient) or 'there',
         'student_name': student_display_name(student),
         'term_label': str(term) if term is not None else 'this term',
         'school_name': school_name,
-        'portal_url': '%s%s' % (origin.rstrip('/'), portal_path),
     }
 
 
@@ -396,10 +396,14 @@ def _pack(*values):
     return packed
 
 
-def _deliver(phone, template, parameters):
+def _deliver(phone, template, parameters, button_suffix=None):
+    if bool(template.button_text) != bool(button_suffix):
+        raise PermanentNotificationError(
+            'WhatsApp template %s and its button link do not match.' % template.name
+        )
     backend = getattr(settings, 'WHATSAPP_BACKEND', CLOUD_BACKEND)
     if backend == CONSOLE_BACKEND:
-        _print_console(phone, template, parameters)
+        _print_console(phone, template, parameters, button_suffix)
         return
     if backend != CLOUD_BACKEND:
         raise PermanentNotificationError(
@@ -410,13 +414,14 @@ def _deliver(phone, template, parameters):
         template_name=template.name,
         language=template.language,
         body_parameters=parameters,
+        button_suffix=button_suffix,
     )
 
 
-def _print_console(phone, template, parameters):
+def _print_console(phone, template, parameters, button_suffix=None):
     # Local stand-in for the Cloud API, same idea as the console email
     # backend: the worker stdout shows the message, nothing is sent.
-    preview = template.preview(parameters)
+    preview = template.preview(parameters, button_suffix)
     print(
         '---------- WhatsApp console message ----------\n'
         'To: %s\n'

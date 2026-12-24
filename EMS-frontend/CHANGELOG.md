@@ -1,5 +1,10 @@
 # EMS-frontend changelog
 
+## Portal button in WhatsApp messages (2026-12-24)
+
+- **`kowe.app/go/{slug}.{page}`** redirects WhatsApp message buttons to the school's portal (`apps/marketing/src/school-link.ts`, run by the Worker). Only known parent pages are allowed; anything else goes to the home page. `npm test --workspace=@ems/marketing` covers it, and CI runs it.
+- **Fixed:** signing in from a link kept the page but lost its query, so a payment link didn't open its invoice (`RoleGuard`).
+
 ## Deletions (2026-12-24)
 
 - **Delete my account** in Account, for parents.

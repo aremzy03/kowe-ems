@@ -117,7 +117,7 @@ class AnnouncementTests(FinanceInvoicingTestCase):
         self.assertEqual(template.name, 'kowe_announcement')
         self.assertEqual(params[2], 'Resumption')
         self.assertEqual(params[3], 'School resumes Monday. Come in uniform.')
-        self.assertTrue(params[4].endswith('/parent/announcements'))
+        self.assertEqual(len(params), 4)
 
     def test_detail_lists_failures(self):
         from communications.models import NotificationLog

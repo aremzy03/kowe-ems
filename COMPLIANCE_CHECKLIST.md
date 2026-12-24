@@ -92,7 +92,7 @@ The NDPA allows data to leave Nigeria with a documented basis (an adequate desti
 ## 5. Brand and messaging
 
 - [ ] **Trademark "Kowe"** at the Trademarks Registry (Ministry of Industry, Trade and Investment), in Class 9 (software) and Class 42 (SaaS). Consider the Ọ Tile logo too.
-- [ ] **Meta business verification** with CAC documents (needed for WhatsApp templates such as `kowe_parent_invite`).
+- [ ] **Meta business verification** with CAC documents (needed for WhatsApp templates such as `kowe_parent_invite_v2`).
 - [ ] SMS, if added later: register sender IDs through the provider (NCC rules). Kowe needs no NCC licence of its own.
 
 ## 6. Not needed now

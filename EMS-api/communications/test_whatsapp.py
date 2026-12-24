@@ -91,7 +91,7 @@ class TemplateDraftTests(SimpleTestCase):
                 'kowe_result_published',
                 'kowe_fee_reminder',
                 'kowe_announcement',
-                'kowe_parent_invite',
+                'kowe_parent_invite_v2',
             ],
         )
         text = draft_text()
@@ -110,13 +110,40 @@ class TemplateDraftTests(SimpleTestCase):
             self.assertIn(template.name, text)
             self.assertIn(template.body, text)
 
+    def test_every_template_but_the_invite_has_one_portal_button(self):
+        for template in TEMPLATES:
+            buttons = [
+                part for part in template.submission()['components']
+                if part['type'] == 'BUTTONS'
+            ]
+            if template.name == 'kowe_parent_invite_v2':
+                # Its link carries linking codes and stays in the body.
+                self.assertEqual(buttons, [])
+                self.assertIn('signup_url', template.parameter_names)
+                continue
+            self.assertEqual(len(buttons), 1)
+            button = buttons[0]['buttons'][0]
+            self.assertEqual(button['type'], 'URL')
+            self.assertEqual(button['url'], 'https://kowe.app/go/{{1}}')
+            self.assertEqual(button['example'], [template.button_example])
+            self.assertLessEqual(len(button['text']), 25)
+            self.assertNotIn('http', template.body)
+            self.assertIn('  Text: %s' % template.button_text, draft_text())
+
+    def test_invite_does_not_read_like_a_passcode(self):
+        # Meta rejected the first version as an authentication template.
+        invite = next(t for t in TEMPLATES if t.name == 'kowe_parent_invite_v2')
+        text = invite.body.lower()
+        for word in ('code', 'verif', 'expire', '30 days'):
+            self.assertNotIn(word, text)
+        self.assertNotIn('K7P2QX9M', invite.example[2])
+
     def test_result_template_has_no_score_variable(self):
         names = ' '.join(RESULT_TEMPLATE.parameter_names)
         self.assertNotIn('score', names)
         self.assertNotIn('position', names)
         self.assertNotIn('remark', names)
         self.assertNotIn('average', names)
-        self.assertIn('portal_url', RESULT_TEMPLATE.parameter_names)
         self.assertNotIn('73.25', RESULT_TEMPLATE.preview(RESULT_TEMPLATE.example))
 
 
@@ -194,6 +221,9 @@ class WhatsAppCloudClientTests(SimpleTestCase):
         self.assertEqual(payload['to'], '2348012345678')
         self.assertEqual(payload['type'], 'template')
         self.assertEqual(payload['template']['name'], 'kowe_invoice_generated')
+        self.assertEqual(
+            [part['type'] for part in payload['template']['components']], ['body'],
+        )
         self.assertNotIn('test-token', str(payload))
         self.assertTrue(post.call_args.kwargs['headers']['Authorization'].startswith('Bearer '))
 
@@ -414,7 +444,7 @@ class WhatsAppNotificationServiceTests(TenantTestCase):
         self.assertIn('₦157,500.50', output)
         self.assertIn('Adaeze Okonkwo', output)
         self.assertIn('WhatsApp School', output)
-        self.assertIn('http://tenant.localhost:3000/parent/fees', output)
+        self.assertIn('[View invoice] https://kowe.app/go/%s.fees' % self._slug(), output)
         self.assertIn('fee notice', output)
         log.refresh_from_db()
         self.assertEqual(log.status, NotificationLog.Status.SENT)
@@ -441,7 +471,16 @@ class WhatsAppNotificationServiceTests(TenantTestCase):
         self.assertIn('2026/2027', values[2])
         self.assertEqual(values[3], 'WhatsApp School')
         self.assertEqual(values[4], '₦157,500.50')
-        self.assertEqual(values[5], 'http://tenant.localhost:3000/parent/fees')
+        self.assertEqual(len(values), 5)
+        self.assertEqual(
+            payload['template']['components'][1],
+            {
+                'type': 'button',
+                'sub_type': 'url',
+                'index': '0',
+                'parameters': [{'type': 'text', 'text': '%s.fees' % self._slug()}],
+            },
+        )
         self.assertEqual(payload['to'], '2348012345678')
         log.refresh_from_db()
         self.assertEqual(log.status, NotificationLog.Status.SENT)
@@ -474,7 +513,7 @@ class WhatsAppNotificationServiceTests(TenantTestCase):
         self.assertEqual(post.call_args.kwargs['json']['template']['name'], PAYMENT_TEMPLATE.name)
         self.assertIn('₦50,000.00 (receipt RCT-2026-00001)', values)
         self.assertIn('₦157,500.50', values)
-        self.assertIn('http://tenant.localhost:3000/parent/fees', values)
+        self.assertEqual(self._button(post), '%s.fees' % self._slug())
 
     def test_result_message_omits_scores(self):
         summary = TermResultSummary.objects.create(
@@ -498,7 +537,7 @@ class WhatsAppNotificationServiceTests(TenantTestCase):
         payload = post.call_args.kwargs['json']
         self.assertEqual(payload['template']['name'], RESULT_TEMPLATE.name)
         rendered = str(payload)
-        self.assertIn('/parent/results', rendered)
+        self.assertEqual(self._button(post), '%s.results' % self._slug())
         self.assertNotIn('73.25', rendered)
         self.assertNotIn('917', rendered)
         self.assertNotIn('SECRET-REMARK-9f3a', rendered)
@@ -586,6 +625,51 @@ class WhatsAppNotificationServiceTests(TenantTestCase):
         log.refresh_from_db()
         self.assertEqual(log.status, NotificationLog.Status.FAILED)
         self.assertIn('no longer exists', log.error_message)
+
+    def test_reminder_button_opens_that_invoice(self):
+        with mock.patch('communications.tasks.send_notification.delay'):
+            log = self.service.send_fee_reminder(self.invoice, self.parent)
+        post = self._send(log)
+        self.assertEqual(
+            self._button(post), '%s.pay.%s' % (self._slug(), self.invoice.pk),
+        )
+
+    def test_announcement_button_opens_the_notices(self):
+        from communications.models import Announcement
+
+        announcement = Announcement.objects.create(
+            title='Resumption', body='School resumes on Monday.',
+            audience=Announcement.Audience.SCHOOL,
+            channels=Announcement.Channels.WHATSAPP,
+            term=self.term,
+            sent_by=self.bursar,
+        )
+        with mock.patch('communications.tasks.send_notification.delay'):
+            log = self.service.send_announcement(announcement, self.parent)
+        post = self._send(log)
+        self.assertEqual(self._button(post), '%s.notices' % self._slug())
+
+    def _slug(self):
+        from platform_admin.tenancy import tenant_slug_for
+
+        return tenant_slug_for(self.tenant)
+
+    def _send(self, log):
+        response = mock.Mock(ok=True, status_code=200)
+        response.json.return_value = {'messages': [{'id': 'wamid.9'}]}
+        with override_settings(**CLOUD):
+            with mock.patch(
+                'communications.whatsapp_client.requests.post',
+                return_value=response,
+            ) as post:
+                send_notification.apply(args=(str(log.pk), self.tenant.schema_name))
+        log.refresh_from_db()
+        self.assertEqual(log.status, NotificationLog.Status.SENT, log.error_message)
+        return post
+
+    def _button(self, post):
+        parts = post.call_args.kwargs['json']['template']['components']
+        return parts[1]['parameters'][0]['text']
 
     def _queue_invoice(self):
         with mock.patch('communications.tasks.send_notification.delay'):

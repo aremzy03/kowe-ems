@@ -10,15 +10,17 @@
 {
   "name": "kowe-ems",
   "compatibility_date": "2026-12-01",
-  // Only /ingest/* runs the Worker (the PostHog proxy, src/worker.ts);
-  // everything else is served straight from the static files.
+  // Only /ingest/* (the PostHog proxy) and /go/* (WhatsApp buttons to a
+  // school's portal) run the Worker, src/worker.ts; everything else is served straight from the static files.
   "main": "./src/worker.ts",
   "assets": {
     "directory": "./out",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/ingest/*"]
+    "run_worker_first": ["/ingest/*", "/go/*"]
   },
+  // Schools live on {slug}.SCHOOL_DOMAIN. Not inherited, so staging sets its own.
+  "vars": { "SCHOOL_DOMAIN": "kowe.app" },
   "observability": {
     "logs": {
       "enabled": true,
@@ -34,6 +36,7 @@
     // keeps its logs too. The custom domain is attached in the dashboard.
     "staging": {
       "name": "kowe-ems-staging",
+      "vars": { "SCHOOL_DOMAIN": "kowe-staging.app" },
       "observability": {
         "logs": {
           "enabled": true,

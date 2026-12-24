@@ -484,12 +484,14 @@ def deliver_batch(batch):
 
 
 def children_line(children):
-    """One line for WhatsApp: "Ada Obi (JSS1 A): K7P2QX9M; Tunde Obi: 4HD8LQ2W"."""
-    parts = []
-    for child in children:
-        who = f"{child['name']} ({child['class_name']})" if child['class_name'] else child['name']
-        parts.append(f"{who}: {child['code']}")
-    return '; '.join(parts)
+    """
+    One line for WhatsApp: "Ada Obi (JSS1 A), Tunde Obi". No codes: Meta
+    rejects them as passcodes. They are in the sign-up link.
+    """
+    return ', '.join(
+        f"{child['name']} ({child['class_name']})" if child['class_name'] else child['name']
+        for child in children
+    )
 
 
 def _send_whatsapp(to, parent_name, children, link):

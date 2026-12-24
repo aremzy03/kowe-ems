@@ -27,7 +27,8 @@ export function RoleGuard({ allow, children }: RoleGuardProps) {
     const hasSession = Boolean(accessToken || (useMocks && role) || role);
 
     if (!hasSession || !role) {
-      const next = encodeURIComponent(pathname);
+      // Keep the query: a WhatsApp or email link to /parent/fees/pay names its invoice there.
+      const next = encodeURIComponent(pathname + window.location.search);
       router.replace(`/login?next=${next}`);
       return;
     }

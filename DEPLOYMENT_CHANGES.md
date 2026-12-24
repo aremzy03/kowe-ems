@@ -579,7 +579,7 @@ Staging: the same keys with `kowe-staging.app`, `kowe-staging-files`, `sk_test_â
 
 ## 9. Out of scope / still open
 
-- Meta approval of WhatsApp templates (`kowe_parent_invite` and the Phase 5 templates).
+- Meta approval of WhatsApp templates (`kowe_parent_invite_v2` and the Phase 5 templates).
 - Point-in-time recovery (WAL archiving). Daily dumps mean up to 24 h of data loss is accepted for the pilot.
 - Moving timetable and invite-slip PDFs into R2 (cheap to render, no record value).
 - A k6 load-test script for the report-card release scenario.

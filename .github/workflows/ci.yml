@@ -75,6 +75,7 @@ jobs:
 
       - run: npm ci --no-audit --no-fund
       - run: npm run lint
+      - run: npm test --workspace=@ems/marketing
       - run: npm run build:tenant
       - run: npm run build:platform
       # next/font downloads Google Fonts while compiling. A response

@@ -180,7 +180,10 @@ class DefaultersTests(FinanceInvoicingTestCase):
     def test_whatsapp_parameters(self):
         from academics.models import Guardian
         from communications.models import NotificationLog
-        from communications.whatsapp_service import WhatsAppNotificationService
+        from communications.whatsapp_service import (
+            WhatsAppNotificationService,
+            _button_suffix,
+        )
 
         Guardian.objects.filter(user=self.parent).update(phone_number='08031234567')
         log = NotificationLog.objects.create(
@@ -192,4 +195,6 @@ class DefaultersTests(FinanceInvoicingTestCase):
         template, params = WhatsAppNotificationService()._parameters_for_log(log)
         self.assertEqual(template.name, 'kowe_fee_reminder')
         self.assertEqual(params[4], '₦107,500.50')
-        self.assertIn(f'/parent/fees/pay?invoice={self.inv0.pk}', params[5])
+        self.assertEqual(len(params), 5)
+        # The link is the template's button (kowe.app/go/{slug}.pay.{invoice id}).
+        self.assertTrue(_button_suffix(log).endswith(f'.pay.{self.inv0.pk}'))

@@ -4,6 +4,12 @@ Status snapshot as of **2026-11-11** (school-wide fees, combined Paystack checko
 
 Playbooks: `EMS-Phase0-Init-Playbook.md` through `EMS-Phase5-Init-Playbook.md`, and `EMS-Onboarding-Playbook.md`. Bruno collection: `bruno/` (Phases 0–5, Onboarding, Health).
 
+## Portal button in WhatsApp messages (2026-12-24)
+
+- The invoice, payment, result, fee reminder and announcement templates have a URL button instead of a link in the text. The template text changed, so submit this version to Meta (`communications/whatsapp_templates.py`).
+- The button is `https://kowe.app/go/{slug}.{page}`: Meta fixes the domain at approval, and the kowe.app Worker redirects to the school. A fee reminder opens its own invoice.
+- The parent invite is now `kowe_parent_invite_v2`, a new template replacing the rejected `kowe_parent_invite`. It keeps its link in the text, because it carries linking codes. The codes themselves and their expiry are no longer in the text: Meta rejected that version as an authentication template. Emails and printed slips still show them.
+
 ## Deletions (2026-12-24)
 
 - **Nightly clean-up:** `platform_admin.tasks.run_retention` (beat, 02:30) deletes what has passed its period in the privacy policy. `python manage.py run_retention --dry-run` counts without deleting. The periods and steps are in `platform_admin/retention.py`; a failing step is logged and the rest still run.

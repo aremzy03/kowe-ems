@@ -115,12 +115,15 @@ class ParentInviteTests(FinanceInvoicingTestCase):
         deliver.assert_called_once()
         to, template, params = deliver.call_args.args
         self.assertEqual(to, '+2348031234567')
-        self.assertEqual(template.name, 'kowe_parent_invite')
+        self.assertEqual(template.name, 'kowe_parent_invite_v2')
         self.assertEqual(params[0], 'Ngozi Obi')
         self.assertEqual(params[1], 'Test School')
-        self.assertIn(f'First1 Last1 (JSS1 A): {self._code(b).code}', params[2])
-        self.assertIn(self._code(c).code, params[2])
+        self.assertIn('First1 Last1 (JSS1 A)', params[2])
         self.assertIn('/parents/signup?codes=', params[3])
+        for student in (b, c):
+            # Codes only in the link: Meta rejects them in the text.
+            self.assertNotIn(self._code(student).code, ' '.join(params[:3]))
+            self.assertIn(self._code(student).code, params[3])
         self.assertEqual(ParentInvite.objects.filter(status='sent').count(), 2)
         self.assertEqual(ParentInvite.objects.get(student=b).sent_by, self.admin)
 

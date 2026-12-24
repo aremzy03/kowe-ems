@@ -417,6 +417,21 @@ def format_naira(amount):
     return f'₦{value:,.2f}'
 
 
+def school_slug():
+    """Address (subdomain) of the connection's school, for WhatsApp buttons."""
+    from platform_admin.models import Tenant
+    from platform_admin.tenancy import tenant_slug_for
+
+    schema_name = getattr(connection, 'schema_name', '') or ''
+    with schema_context(get_public_schema_name()):
+        tenant = Tenant.objects.filter(schema_name=schema_name).first()
+        if tenant is None:
+            raise PermanentNotificationError(
+                f'No school found for schema {schema_name!r}.'
+            )
+        return tenant_slug_for(tenant)
+
+
 def school_link_context():
     """
     School name and frontend origin for the connection's schema.

@@ -36,7 +36,10 @@ TRANSIENT_ERROR_CODES = frozenset({
 class WhatsAppCloudClient:
     """POST ``/{phone-number-id}/messages`` with a template payload."""
 
-    def send_template(self, *, to_e164, template_name, language, body_parameters):
+    def send_template(
+        self, *, to_e164, template_name, language, body_parameters,
+        button_suffix=None,
+    ):
         token = (getattr(settings, 'WHATSAPP_ACCESS_TOKEN', '') or '').strip()
         phone_number_id = (
             getattr(settings, 'WHATSAPP_PHONE_NUMBER_ID', '') or ''
@@ -47,6 +50,23 @@ class WhatsAppCloudClient:
                 '(set WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID).'
             )
         to_digits = str(to_e164).lstrip('+')
+        components = [
+            {
+                'type': 'body',
+                'parameters': [
+                    {'type': 'text', 'text': value}
+                    for value in body_parameters
+                ],
+            },
+        ]
+        if button_suffix:
+            # The first (only) button. Meta appends this to the approved URL.
+            components.append({
+                'type': 'button',
+                'sub_type': 'url',
+                'index': '0',
+                'parameters': [{'type': 'text', 'text': button_suffix}],
+            })
         payload = {
             'messaging_product': 'whatsapp',
             'recipient_type': 'individual',
@@ -55,15 +75,7 @@ class WhatsAppCloudClient:
             'template': {
                 'name': template_name,
                 'language': {'code': language},
-                'components': [
-                    {
-                        'type': 'body',
-                        'parameters': [
-                            {'type': 'text', 'text': value}
-                            for value in body_parameters
-                        ],
-                    },
-                ],
+                'components': components,
             },
         }
         try:
