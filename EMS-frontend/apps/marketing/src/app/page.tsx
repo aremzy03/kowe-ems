@@ -1,10 +1,10 @@
 /* eslint-disable @next/next/no-img-element -- static export serves the brand SVGs as files */
-import { AnalyticsChoicesButton } from "@/components/AnalyticsConsent";
+import { LegalLinks } from "@/components/legal/LegalLinks";
 import { Relay } from "@/components/Relay";
 import { RoleTabs } from "@/components/RoleTabs";
 import { WaitlistForm, WhatsAppButton } from "@/components/WaitlistForm";
 import { ScrollReveal } from "@/components/ScrollReveal";
-import { CONTACT_EMAIL, LOGIN_OPEN, PRIVACY_URL, SIGNUP_OPEN, TALLY_FORM_URL, WHATSAPP_NUMBER, whatsappHref } from "@/lib/site";
+import { CONTACT_EMAIL, LOGIN_OPEN, SIGNUP_OPEN, TALLY_FORM_URL, WHATSAPP_NUMBER, whatsappHref } from "@/lib/site";
 
 /*
  * The one call to action. With sign-up open (NEXT_PUBLIC_SIGNUP_OPEN) every
@@ -115,14 +115,7 @@ function SiteFooter() {
           </p>
           <ContactLinks dark alignEnd={LOGIN_OPEN} />
           <p className="mt-8 text-pretty font-mono text-xs text-paper/70">© 2026 Kowe · Built in Nigeria for Nigerian schools</p>
-          <div className={`mt-2 flex flex-wrap gap-x-5 text-sm text-paper/85 ${LOGIN_OPEN ? "md:justify-end" : ""}`}>
-            {PRIVACY_URL && (
-              <a href={PRIVACY_URL} className="py-2 underline underline-offset-[3px]">
-                Privacy policy
-              </a>
-            )}
-            <AnalyticsChoicesButton />
-          </div>
+          <LegalLinks className={`mt-2 text-sm text-paper/85 ${LOGIN_OPEN ? "md:justify-end" : ""}`} />
         </div>
       </div>
     </footer>

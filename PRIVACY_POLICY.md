@@ -6,7 +6,7 @@ In force from [Effective date]
 
 Draft. This policy is not in force.
 
-Highlighted brackets wait for company details. Before publishing, these must also be done:
+Highlighted brackets are still to be filled in. Before publishing, these must also be done:
 
 - Set PostHog to delete events after 1 year, or change the period if the plan doesn’t allow it.
 - Build the automatic deletions in “How long we keep it”. Only unfinished sign-ups are deleted today.

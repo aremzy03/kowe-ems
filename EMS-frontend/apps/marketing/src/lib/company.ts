@@ -13,6 +13,8 @@ export const COMPANY = {
   address: null as string | null,
   /** The inbox for privacy questions and requests. Someone must read it. */
   privacyEmail: null as string | null,
+  /** The inbox for everything else: support, billing, notices under the Terms. */
+  supportEmail: null as string | null,
   /** The Data Protection Officer's name, or the role and firm if outsourced. */
   dpoName: null as string | null,
 };
@@ -34,7 +36,35 @@ export const PRIVACY_TODO: string[] = [
   "Have a lawyer or licensed DPCO confirm the roles, legal bases, transfers abroad, children’s data and the six years for payment records.",
 ];
 
-const missing = [...Object.values(COMPANY), PRIVACY_EFFECTIVE_DATE].some((v) => !v);
+const companyKnown = Object.values(COMPANY).every(Boolean);
 
 /** false = draft: marked on the page, hidden from search, and kept off kowe.app. */
-export const PRIVACY_READY = !missing && PRIVACY_TODO.length === 0;
+export const PRIVACY_READY = companyKnown && !!PRIVACY_EFFECTIVE_DATE && PRIVACY_TODO.length === 0;
+
+/** The date the Terms take effect. Set it last. */
+export const TERMS_EFFECTIVE_DATE: string | null = null;
+
+/** Legal choices the Terms leave open. null = marked placeholder. */
+export const TERMS = {
+  /** The most Kowe pays for a claim: a naira amount, because Kowe earns nothing from schools yet. */
+  liabilityCap: null as string | null,
+  /** The state whose courts hear disputes, e.g. "Lagos State". */
+  courtState: null as string | null,
+};
+
+/** As PRIVACY_TODO, for the Terms. */
+export const TERMS_TODO: string[] = [
+  "Set PLATFORM_COMMISSION_PCT to 0.00 on staging and production. Schools connected before that keep the old percentage at Paystack until it is changed there.",
+  "Make a Paystack test payment at 0% to confirm that Kowe pays nothing and Paystack’s fee comes out of the school’s share.",
+  "Show the Terms to parents and staff when they create an account, and record the acceptance of schools we set up ourselves. Only school owners who sign up at kowe.app agree today.",
+  "Finish the data processing agreement that schools sign with us.",
+  "Build the deletion of a school that leaves. One that has taken online payments can’t be deleted today.",
+  "Publish the Privacy Policy first or together with these Terms.",
+  "Have a lawyer check it all, especially the liability, refund and ending sections against the Federal Competition and Consumer Protection Act.",
+];
+
+export const TERMS_READY =
+  companyKnown &&
+  !!TERMS_EFFECTIVE_DATE &&
+  Object.values(TERMS).every(Boolean) &&
+  TERMS_TODO.length === 0;

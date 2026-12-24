@@ -24,8 +24,8 @@ const OPEN_EVENT = "kowe:analytics-choices";
  */
 export function AnalyticsConsent() {
   const dialog = useRef<HTMLDialogElement>(null);
-  // The prompt links to the policy, so it must not cover it.
-  const readingPolicy = usePathname().startsWith("/privacy");
+  // Never over the policy it links to, or the Terms people are asked to agree to.
+  const readingPolicy = /^\/(privacy|terms)/.test(usePathname());
 
   useEffect(() => {
     if (!ANALYTICS_AVAILABLE) return;

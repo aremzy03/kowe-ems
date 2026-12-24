@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AnalyticsChoicesButton } from "@/components/AnalyticsConsent";
+import { LegalLinks } from "@/components/legal/LegalLinks";
 import { SubpageHeader } from "@/components/SubpageHeader";
 import { StartFlow } from "@/components/signup/StartFlow";
-import { SIGNUP_OPEN, PRIVACY_URL } from "@/lib/site";
+import { SIGNUP_OPEN } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Create your school — Kowe",
@@ -25,13 +25,8 @@ export default function StartPage() {
       <main id="main" className="mx-auto max-w-[72rem] px-5 pb-20 pt-10 sm:px-8 sm:pt-14">
         {SIGNUP_OPEN ? <StartFlow /> : <SignupClosed />}
       </main>
-      <footer className="mx-auto flex max-w-[72rem] flex-wrap gap-x-5 px-5 pb-8 text-sm sm:px-8">
-        {PRIVACY_URL && (
-          <a href={PRIVACY_URL} className="py-2 underline underline-offset-[3px]">
-            Privacy policy
-          </a>
-        )}
-        <AnalyticsChoicesButton />
+      <footer className="mx-auto max-w-[72rem] px-5 pb-8 text-sm sm:px-8">
+        <LegalLinks />
       </footer>
     </>
   );

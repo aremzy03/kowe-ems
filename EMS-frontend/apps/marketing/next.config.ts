@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 import path from "path";
-import { PRIVACY_READY } from "./src/lib/company";
+import { PRIVACY_READY, TERMS_READY } from "./src/lib/company";
 
 const repoRoot = path.join(__dirname, "../..");
 
@@ -17,9 +17,15 @@ const repoRoot = path.join(__dirname, "../..");
 const PRODUCTION_BRANCH = "main";
 if (process.env.WORKERS_CI_BRANCH === PRODUCTION_BRANCH) {
   const where = "Set it in Cloudflare: Workers & Pages > kowe-ems > Settings > Build > Variables and secrets.";
-  // Nothing may link to our own policy while it is a draft (src/lib/company.ts).
-  if (!PRIVACY_READY && /^(https:\/\/(www\.)?kowe\.app)?\/privacy/.test(process.env.NEXT_PUBLIC_PRIVACY_URL?.trim() ?? "")) {
-    throw new Error("NEXT_PUBLIC_PRIVACY_URL links to /privacy, which is still a draft. Finish src/lib/company.ts first, or unset the variable.");
+  // Nothing may link to our own Terms or policy while they are drafts (src/lib/company.ts).
+  for (const [name, page, ready] of [
+    ["NEXT_PUBLIC_PRIVACY_URL", "/privacy", PRIVACY_READY],
+    ["NEXT_PUBLIC_TERMS_URL", "/terms", TERMS_READY],
+  ] as const) {
+    const path = (process.env[name]?.trim() ?? "").replace(/^https:\/\/(www\.)?kowe\.app/, "");
+    if (!ready && path.startsWith(page)) {
+      throw new Error(`${name} links to ${page}, which is still a draft. Finish src/lib/company.ts first, or unset the variable.`);
+    }
   }
   if (process.env.NEXT_PUBLIC_SIGNUP_OPEN?.trim() === "true") {
     const api = process.env.NEXT_PUBLIC_API_URL?.trim() ?? "";

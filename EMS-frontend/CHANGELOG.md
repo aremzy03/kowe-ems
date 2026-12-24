@@ -1,5 +1,12 @@
 # EMS-frontend changelog
 
+## Terms of Use draft (2026-12-24)
+
+- **`kowe.app/terms`** is written, with marked placeholders for the company details, the liability limit and the court. It says Kowe is free for now. They are in `apps/marketing/src/lib/company.ts`, with what must be done before publishing.
+- It has the same draft protection as the policy, tied to `NEXT_PUBLIC_TERMS_URL`. Both pages share `components/legal/LegalPage.tsx`.
+- "Terms of Use" shows in the kowe.app footers once that variable is set (`components/legal/LegalLinks.tsx`).
+- `TERMS_OF_USE.md` at the repo root is the same text in Markdown.
+
 ## Privacy policy draft (2026-12-24)
 
 - **`kowe.app/privacy`** is written, with marked placeholders for the company details. Those, and what must be done before publishing, are in `apps/marketing/src/lib/company.ts`.

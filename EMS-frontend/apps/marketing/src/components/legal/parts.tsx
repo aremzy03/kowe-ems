@@ -1,4 +1,4 @@
-import { COMPANY, PRIVACY_READY } from "@/lib/company";
+import { COMPANY } from "@/lib/company";
 
 /** A company detail, or a marked placeholder while it is null. */
 export function Detail({ value, label }: { value: string | null; label: string }) {
@@ -11,13 +11,21 @@ export function Detail({ value, label }: { value: string | null; label: string }
 }
 
 export function PrivacyEmail() {
-  if (!COMPANY.privacyEmail) return <Detail value={null} label="Privacy email address" />;
-  return <A href={`mailto:${COMPANY.privacyEmail}`}>{COMPANY.privacyEmail}</A>;
+  return <Email value={COMPANY.privacyEmail} label="Privacy email address" />;
 }
 
-/** A note to ourselves. It goes away once the policy is ready to publish. */
-export function DraftNote({ children }: { children: React.ReactNode }) {
-  if (PRIVACY_READY) return null;
+export function SupportEmail() {
+  return <Email value={COMPANY.supportEmail} label="Support email address" />;
+}
+
+function Email({ value, label }: { value: string | null; label: string }) {
+  if (!value) return <Detail value={null} label={label} />;
+  return <A href={`mailto:${value}`}>{value}</A>;
+}
+
+/** A note to ourselves. It goes away once the page is ready to publish. */
+export function DraftNote({ ready, children }: { ready: boolean; children: React.ReactNode }) {
+  if (ready) return null;
   return (
     <p className="rounded-nb border border-dashed border-ink bg-wash-warning px-3 py-2 text-[15px]">
       <strong>Draft note:</strong> {children}
