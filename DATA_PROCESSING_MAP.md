@@ -164,6 +164,9 @@ Where Kowe is only the processor, the school decides, and its agreement with Kow
 | Raw Paystack webhook records | 90 days | Payment troubleshooting; the payment itself is kept |
 | Server logs | 30 days | Security and debugging |
 | Unfinished owner sign-ups | 24 hours | Already in place |
+| Completed owner sign-ups | While the school uses Kowe, then deleted with it | Record of who created the school |
+| Analytics events | 1 year. Check that the PostHog plan allows it | Seeing what changes over time |
+| Waitlist answers (Tally) | 6 months after Kowe opens. Deleted by hand | Telling people when Kowe opens |
 | Backups | 35 days | Already planned; deleted data can persist this long |
 
 Apart from the sign-ups, and backups once set up, each of these needs building before the policy can promise it. For attendance, remarks and guardian contacts that means a delete tool for school admins, not an automatic job.
@@ -223,7 +226,9 @@ Section 27(1) of the Act and GAID Art. 27(3), combined:
 
 ---
 
-## 9. Decisions needed before drafting
+## 9. Decisions
+
+**The policy is drafted (2026-12-24):** `kowe.app/privacy` (`EMS-frontend/apps/marketing/src/app/privacy/page.tsx`), copied in `PRIVACY_POLICY.md`. Company details and the list of what must be done before publishing are in `EMS-frontend/apps/marketing/src/lib/company.ts`. The draft adds promises to confirm: replies within 30 days, and notice of important changes.
 
 1. **Open.** The company is not registered with the CAC yet (2026-12-24). Still needed: legal name, public address, privacy contact email, and who acts as Data Protection Officer.
 2. ~~Analytics: opt-in or not~~ **Decided 2026-12-24: opt-in for everyone.** Nothing optional runs on kowe.app, the school app or the platform app until the person accepts, and declining must be as easy as accepting.

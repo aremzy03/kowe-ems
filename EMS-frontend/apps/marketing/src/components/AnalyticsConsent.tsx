@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import {
   ANALYTICS_AVAILABLE,
@@ -23,6 +24,8 @@ const OPEN_EVENT = "kowe:analytics-choices";
  */
 export function AnalyticsConsent() {
   const dialog = useRef<HTMLDialogElement>(null);
+  // The prompt links to the policy, so it must not cover it.
+  const readingPolicy = usePathname().startsWith("/privacy");
 
   useEffect(() => {
     if (!ANALYTICS_AVAILABLE) return;
@@ -33,11 +36,11 @@ export function AnalyticsConsent() {
       dialog.current.focus();
     };
     const choice = readAnalyticsChoice();
-    if (choice === null) open();
-    else if (choice) startAnalytics();
+    if (choice) startAnalytics();
+    else if (choice === null && !readingPolicy) open();
     window.addEventListener(OPEN_EVENT, open);
     return () => window.removeEventListener(OPEN_EVENT, open);
-  }, []);
+  }, [readingPolicy]);
 
   if (!ANALYTICS_AVAILABLE) return null;
 

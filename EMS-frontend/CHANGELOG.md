@@ -1,5 +1,12 @@
 # EMS-frontend changelog
 
+## Privacy policy draft (2026-12-24)
+
+- **`kowe.app/privacy`** is written, with marked placeholders for the company details. Those, and what must be done before publishing, are in `apps/marketing/src/lib/company.ts`.
+- While it is a draft, the page is hidden from search, a production build shows a short "still finishing" note instead, and a production build stops if `NEXT_PUBLIC_PRIVACY_URL` points to it.
+- "Privacy policy" shows in the footer of every kowe.app page once `NEXT_PUBLIC_PRIVACY_URL` is set. The analytics prompt doesn't open over the policy itself.
+- `PRIVACY_POLICY.md` at the repo root is the same text in Markdown.
+
 ## Analytics only after a yes (2026-12-24)
 
 - **All three apps ask first.** PostHog doesn't start, store ids or send anything until the person accepts. The prompt gives only the purpose and links to the privacy policy. "Allow" is the primary button; "No thanks" is the same size beside it. `docs/analytics.md` has the details.
