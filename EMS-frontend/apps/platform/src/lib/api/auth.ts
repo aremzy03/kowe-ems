@@ -1,3 +1,4 @@
+import { ANALYTICS_NOTICE_VERSION } from "@/lib/analytics";
 import { apiFetch } from "@/lib/api/client";
 import { setCsrfToken } from "@/lib/api/csrf";
 import {
@@ -18,6 +19,8 @@ export type MeResponse = {
   tenant_schema: string;
   tenant_slug: string | null;
   school_name: string | null;
+  /** The answer to the analytics prompt. null: not asked yet, which counts as no. */
+  analytics_consent: boolean | null;
 };
 
 export type LoginResponse = {
@@ -188,6 +191,16 @@ export async function confirmPasswordReset(
 }
 
 /** Signs the operator out everywhere (the API revokes every refresh token). */
+/** Accept, decline or withdraw. The server keeps a dated record of each answer. */
+export async function saveAnalyticsConsent(granted: boolean) {
+  return apiFetch<Pick<MeResponse, "analytics_consent">>("/api/auth/analytics-consent/", {
+    method: "PUT",
+    body: { granted, notice_version: ANALYTICS_NOTICE_VERSION },
+    auth: true,
+    scope: "platform",
+  });
+}
+
 export async function changePassword(current_password: string, new_password: string) {
   return apiFetch<{ detail: string }>("/api/auth/password/change/", {
     method: "POST",

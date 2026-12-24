@@ -22,6 +22,7 @@ class ResultsEventTests(AnalyticsCaptureMixin, ReportCardFixture):
     def setUp(self):
         super().setUp()
         self.admin = User.objects.create_user(email='admin-ev@example.com', password='x')
+        self.accept_analytics(self.admin)
         SchoolMembership.objects.create(user=self.admin, role=SchoolMembership.Role.ADMIN)
 
     def _publish_as_admin(self):
@@ -104,6 +105,10 @@ class ResultsEventTests(AnalyticsCaptureMixin, ReportCardFixture):
 
 
 class TranscriptEventTests(AnalyticsCaptureMixin, TranscriptFixture):
+    def setUp(self):
+        super().setUp()
+        self.accept_analytics(self.admin)
+
     def test_transcript_issued_directly(self):
         with self.committed():
             issue_transcript(student=self.child, actor=self.admin)

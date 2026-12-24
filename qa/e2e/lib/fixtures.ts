@@ -44,6 +44,18 @@ export async function signIn(page: Page, role: Role) {
   await page.waitForURL((u) => u.pathname === HOME[role], { timeout: 30_000 });
 }
 
+/**
+ * Answer the analytics prompt (EMS-frontend/docs/analytics.md) if it is up: it
+ * covers the page. The answer is kept on the account, so each role sees it once.
+ */
+export async function declineAnalytics(page: Page) {
+  const prompt = page.getByRole("dialog", { name: "Help improve Kowe" });
+  const shown = await prompt.waitFor({ timeout: 3000 }).then(() => true, () => false);
+  if (!shown) return;
+  await prompt.getByRole("button", { name: "No thanks" }).click();
+  await prompt.waitFor({ state: "hidden" });
+}
+
 export async function enterTotp(page: Page, secret: string) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const code = totp(secret);
@@ -96,6 +108,7 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
           page = await ctx.newPage();
           await signIn(page, role);
         }
+        await declineAnalytics(page);
         await page.close();
         open.set(role, ctx);
         return ctx;

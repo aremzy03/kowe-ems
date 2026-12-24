@@ -1,6 +1,7 @@
 from django.urls import path
 
 from accounts.views import (
+    AnalyticsConsentView,
     CookieTokenLogoutView,
     CookieTokenObtainPairView,
     CookieTokenRefreshView,
@@ -22,6 +23,11 @@ from accounts.views import (
 urlpatterns = [
     path('csrf/', CsrfTokenView.as_view(), name='auth-csrf'),
     path('me/', CurrentUserView.as_view(), name='auth-me'),
+    path(
+        'analytics-consent/',
+        AnalyticsConsentView.as_view(),
+        name='auth-analytics-consent',
+    ),
     path('login/', CookieTokenObtainPairView.as_view(), name='auth-login'),
     path('refresh/', CookieTokenRefreshView.as_view(), name='auth-refresh'),
     path('logout/', CookieTokenLogoutView.as_view(), name='auth-logout'),

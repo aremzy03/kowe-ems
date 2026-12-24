@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { identifyFromMe, resetAnalytics } from "@/lib/analytics";
+import { stopAnalytics, syncAnalytics } from "@/lib/analytics";
 import {
   displayNameFromMe,
   me as fetchMe,
@@ -31,6 +31,10 @@ type AuthContextValue = {
   role: string | null;
   ready: boolean;
   displayName: string | null;
+  /** Latest GET /api/auth/me/ payload (null until loaded). */
+  profile: MeResponse | null;
+  /** Apply an updated profile (e.g. a changed analytics choice). */
+  applyProfile: (profile: MeResponse) => void;
   setSession: (access: string, role: string, profile?: MeResponse | null) => void;
   clearSession: () => void;
 };
@@ -41,11 +45,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [accessToken, setAccess] = useState<string | null>(null);
   const [role, setRoleState] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
+  const [profile, setProfile] = useState<MeResponse | null>(null);
   const [ready, setReady] = useState(false);
 
   const applyMe = useCallback((profile: MeResponse) => {
+    setProfile(profile);
     setDisplayName(displayNameFromMe(profile));
-    identifyFromMe(profile);
+    syncAnalytics(profile);
     if (profile.role) {
       setRole(profile.role);
       setRoleState(profile.role);
@@ -108,15 +114,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(() => {
     clearPlatformSession();
-    resetAnalytics();
+    stopAnalytics();
     setAccess(null);
     setRoleState(null);
     setDisplayName(null);
+    setProfile(null);
   }, []);
 
   const value = useMemo(
-    () => ({ accessToken, role, ready, displayName, setSession, clearSession }),
-    [accessToken, role, ready, displayName, setSession, clearSession],
+    () => ({
+      accessToken,
+      role,
+      ready,
+      displayName,
+      profile,
+      applyProfile: applyMe,
+      setSession,
+      clearSession,
+    }),
+    [accessToken, role, ready, displayName, profile, applyMe, setSession, clearSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

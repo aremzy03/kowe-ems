@@ -20,6 +20,7 @@ MANUAL_URL = '/api/finance/payments/manual/'
 class FinanceEventTests(AnalyticsCaptureMixin, FinanceInvoicingTestCase):
     def setUp(self):
         super().setUp()
+        self.accept_analytics(self.admin, self.bursar, self.parent)
         self._make_fees()  # 157,500.50 per student
 
     def _generated(self):

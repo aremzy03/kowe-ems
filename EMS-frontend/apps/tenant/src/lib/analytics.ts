@@ -1,14 +1,13 @@
 /**
  * PostHog for the school app: identity, events, errors and privacy helpers.
  *
- * PostHog starts in `src/instrumentation-client.ts`, only when
- * NEXT_PUBLIC_POSTHOG_KEY is set. Everything here is a no-op otherwise, and
- * nothing here throws. Rules (EMS-api/EMS-PostHog-Playbook.md):
+ * PostHog starts only when NEXT_PUBLIC_POSTHOG_KEY is set and the signed-in
+ * person has accepted (`analytics_consent` on their account). Until then, and
+ * on every signed-out page, everything here is a no-op. Nothing here throws.
+ * Rules (EMS-api/EMS-PostHog-Playbook.md):
  *
  * - distinct id is the user's UUID. The person gets first_name, email,
- *   and the internal flags. Never phone or last name (D5). An opted-out
- *   browser sends none of it: posthog-js drops the identify when
- *   capturing is off.
+ *   and the internal flags. Never phone or last name (D5).
  * - role is per school, so it is a super property, not a person property.
  * - no child data in events (D8); URLs are scrubbed before sending (D10).
  */
@@ -18,7 +17,7 @@ import type { CaptureResult, Properties } from "posthog-js";
 import type { MeResponse } from "@/lib/api/auth";
 import { TENANT_API_URL } from "@/lib/api/config";
 
-export const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY ?? "";
+const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY ?? "";
 
 /** Demo school: its traffic is internal, like platform operators (D11). */
 const INTERNAL_SCHOOL_SLUGS = new Set(["testacademy"]);
@@ -28,7 +27,7 @@ export function isAnalyticsEnabled(): boolean {
 }
 
 /** Hostname of the API, for PostHog tracing headers (D6). */
-export function apiHostname(): string | null {
+function apiHostname(): string | null {
   try {
     return new URL(TENANT_API_URL).hostname;
   } catch {
@@ -100,7 +99,7 @@ function scrubProperties(props: Properties | undefined): void {
 }
 
 /** `before_send`: scrub URLs in the event and its person updates. Never drops. */
-export function scrubEvent(event: CaptureResult | null): CaptureResult | null {
+function scrubEvent(event: CaptureResult | null): CaptureResult | null {
   if (!event) return event;
   try {
     scrubProperties(event.properties);
@@ -118,7 +117,7 @@ export function scrubEvent(event: CaptureResult | null): CaptureResult | null {
 const MASKED_ATTRIBUTES = new Set(["title", "alt", "aria-label", "placeholder", "value", "download"]);
 
 /** Session replay `maskAttributeFn`: hide text-like attributes, strip URL queries. */
-export function maskReplayAttribute(name: string, value: string): string {
+function maskReplayAttribute(name: string, value: string): string {
   if (MASKED_ATTRIBUTES.has(name) || name.startsWith("data-")) return "***";
   if (name === "href" || name === "src" || name === "action") return stripQuery(value);
   return value;
@@ -126,77 +125,155 @@ export function maskReplayAttribute(name: string, value: string): string {
 
 // --- Identity -------------------------------------------------------------------
 
-/** Called with every /api/auth/me/ payload (login, reload, profile update). */
-export function identifyFromMe(me: MeResponse): void {
-  if (!isAnalyticsEnabled() || !me?.id) return;
-  try {
-    const isPlatformAdmin = me.role === "platform_admin";
-    const isInternal =
-      isPlatformAdmin || (me.tenant_slug ? INTERNAL_SCHOOL_SLUGS.has(me.tenant_slug) : false);
-    posthog.identify(me.id, {
-      first_name: me.first_name || undefined,
-      // Account email only, so a stuck person can be reached. Kept off
-      // the event stream for children and guardians (D8).
-      email: me.email?.trim() || undefined,
-      is_platform_admin: isPlatformAdmin,
-      is_internal: isInternal,
-    });
-    if (me.role) posthog.register({ role: me.role });
-    if (me.tenant_slug) {
-      posthog.group("school", me.tenant_slug, { name: me.school_name ?? me.tenant_slug });
-    }
-  } catch {
-    // Analytics must never break sign-in.
+function identify(me: MeResponse): void {
+  const isPlatformAdmin = me.role === "platform_admin";
+  const isInternal =
+    isPlatformAdmin || (me.tenant_slug ? INTERNAL_SCHOOL_SLUGS.has(me.tenant_slug) : false);
+  posthog.identify(me.id, {
+    first_name: me.first_name || undefined,
+    // Account email only, so a stuck person can be reached. Kept off
+    // the event stream for children and guardians (D8).
+    email: me.email?.trim() || undefined,
+    is_platform_admin: isPlatformAdmin,
+    is_internal: isInternal,
+  });
+  if (me.role) posthog.register({ role: me.role });
+  if (me.tenant_slug) {
+    posthog.group("school", me.tenant_slug, { name: me.school_name ?? me.tenant_slug });
   }
 }
 
-/** Called on sign-out: the next events are anonymous. */
-export function resetAnalytics(): void {
-  if (!isAnalyticsEnabled()) return;
+// --- Consent ---------------------------------------------------------------------
+
+/** Change it whenever the prompt's wording changes: it is saved with each answer. */
+export const ANALYTICS_NOTICE_VERSION = "2026-12-24.2";
+
+/** Where posthog-js keeps its own on/off copy, so other open tabs stop too. */
+const CONSENT_KEY = "kowe_ph_consent";
+
+let initialised = false;
+let running = false;
+
+/**
+ * Start PostHog. Only `syncAnalytics` calls this, for someone who accepted:
+ * before that nothing is loaded, stored or sent.
+ */
+function startAnalytics(): void {
+  if (running) return;
+  const api = apiHostname();
+  // Sends the distinct and session ids to the API, so API errors link to
+  // this user and replay (D6). Only to the API host.
+  const tracingHeaders = api ? [api] : [];
+  running = true;
+
+  if (initialised) {
+    // Accepted again, or the next person signed in, without a page load.
+    posthog.set_config({ tracing_headers: tracingHeaders });
+    posthog.opt_in_capturing({ captureEventName: false });
+    // Replay doesn't restart on its own after an opt-out.
+    posthog.startSessionRecording();
+  } else {
+    initialised = true;
+    try {
+      window.localStorage.setItem(CONSENT_KEY, "1");
+    } catch {
+      // No storage: PostHog stays off, because off is the default below.
+    }
+    posthog.init(POSTHOG_KEY, {
+      // Same-origin proxy (next.config.ts rewrites): ad blockers drop
+      // requests to posthog.com.
+      api_host: "/ingest",
+      ui_host: "https://eu.posthog.com",
+      defaults: "2026-08-30",
+      person_profiles: "identified_only",
+      // Off, and no ids stored, unless CONSENT_KEY says yes. posthog.reset()
+      // clears that key, so without these a sign-out would turn it back on.
+      consent_persistence_name: CONSENT_KEY,
+      opt_out_capturing_by_default: true,
+      opt_out_persistence_by_default: true,
+      capture_exceptions: true,
+      // posthog-js 1.458.5 emits `$rageclick` (3 clicks within 1s and 30px)
+      // from the autocapture click handler, so both stay on.
+      autocapture: true,
+      rageclick: true,
+      // No surveys in Kowe: don't download the 50 KB surveys bundle.
+      disable_surveys: true,
+      // Autocapture sends no element text or attributes: a click on a row
+      // with a student's name sends no name (D8).
+      mask_all_text: true,
+      mask_all_element_attributes: true,
+      tracing_headers: tracingHeaders,
+      session_recording: {
+        maskAllInputs: true,
+        maskTextSelector: "*",
+        blockSelector: ".ph-no-capture",
+        maskAttributeFn: maskReplayAttribute,
+        recordHeaders: false,
+        recordBody: false,
+        captureJsonLd: false,
+        maskCapturedNetworkRequestFn: (request) => ({
+          ...request,
+          name: scrubUrl(request.name),
+        }),
+      },
+      before_send: (event) => (running ? scrubEvent(event) : null),
+    });
+    // Turned off, or signed out, in another tab: this tab would otherwise
+    // write its ids back to storage.
+    window.addEventListener("storage", (e) => {
+      if (e.key === CONSENT_KEY && e.newValue !== "1") stopAnalytics();
+    });
+  }
+
+  // Again after every stop: reset() clears these too.
+  posthog.register({
+    environment: process.env.NEXT_PUBLIC_KOWE_ENVIRONMENT || "development",
+    release: process.env.NEXT_PUBLIC_KOWE_RELEASE || "dev",
+  });
+}
+
+/** Sign-out, or a withdrawn choice: stop, and forget this browser's ids. */
+export function stopAnalytics(): void {
+  if (!running) return;
+  running = false;
   try {
+    posthog.opt_out_capturing();
+    posthog.set_config({ tracing_headers: [] });
     posthog.reset();
   } catch {
     // ignore
   }
 }
 
-// --- Opt-out (playbook Prompt 8) -------------------------------------------------
-
 /**
- * True when this browser has turned browser analytics off ("Help improve
- * Kowe" in Account / Profile). PostHog keeps the choice in localStorage per
- * browser, and posthog.reset() on sign-out doesn't clear it.
+ * Called with every /api/auth/me/ payload (login, reload, profile update, a
+ * changed choice). The account holds the choice, not the browser, so on a
+ * shared computer one person's yes never covers the next.
  */
-export function hasOptedOut(): boolean {
-  if (!isAnalyticsEnabled()) return false;
+export function syncAnalytics(me: MeResponse): void {
+  if (!isAnalyticsEnabled() || !me?.id) return;
+  if (me.analytics_consent !== true) {
+    stopAnalytics();
+    return;
+  }
   try {
-    return posthog.has_opted_out_capturing();
+    startAnalytics();
+    identify(me);
   } catch {
-    return false;
+    // Analytics must never break sign-in.
   }
 }
 
-/** Off stops every browser event and session replay; on resumes them. */
-export function setAnalyticsOptOut(optOut: boolean): void {
-  if (!isAnalyticsEnabled()) return;
-  try {
-    if (optOut) {
-      posthog.opt_out_capturing();
-    } else {
-      posthog.opt_in_capturing();
-      // Replay stopped with the opt-out; start it again for this session.
-      posthog.startSessionRecording();
-    }
-  } catch {
-    // ignore
-  }
+/** Signed in and not asked yet. Always false when PostHog is off. */
+export function needsAnalyticsChoice(me: MeResponse | null): boolean {
+  return isAnalyticsEnabled() && me?.analytics_consent === null;
 }
 
 // --- Events and errors -----------------------------------------------------------
 
-/** Send a product event. Properties must hold no child data (D8). */
+/** Send a product event, if this person accepted. No child data in properties (D8). */
 export function track(event: string, properties?: Properties): void {
-  if (!isAnalyticsEnabled()) return;
+  if (!running) return;
   try {
     posthog.capture(event, properties);
   } catch {
@@ -242,7 +319,7 @@ export function trackCheckoutReturned(succeeded: boolean): void {
 
 /** Report a caught error to PostHog error tracking. */
 export function captureError(error: unknown, properties?: Properties): void {
-  if (!isAnalyticsEnabled()) return;
+  if (!running) return;
   try {
     posthog.captureException(error, properties);
   } catch {

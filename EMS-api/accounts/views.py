@@ -22,6 +22,7 @@ from accounts.cookies import clear_refresh_cookie, set_refresh_cookie
 from accounts.passwords import revoke_refresh_tokens, send_password_reset_email
 from accounts.session import attach_refresh_cookie, signup_session
 from accounts.serializers import (
+    AnalyticsConsentSerializer,
     CookieTokenRefreshSerializer,
     EMSTokenObtainPairSerializer,
     PasswordChangeSerializer,
@@ -422,6 +423,23 @@ class CurrentUserView(APIView):
             setattr(user, key, value)
         user.save(update_fields=list(serializer.validated_data))
         return Response(serialize_me(user, membership))
+
+
+class AnalyticsConsentView(APIView):
+    """
+    PUT /api/auth/analytics-consent/  {granted, notice_version}
+
+    Your own answer to the analytics prompt, for every school you belong to.
+    Accepting, declining and withdrawing are the same call.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def put(self, request, *args, **kwargs):
+        serializer = AnalyticsConsentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        request.user.record_analytics_consent(**serializer.validated_data)
+        return Response({'analytics_consent': request.user.analytics_consent})
 
 
 _RESET_SENT_DETAIL = (

@@ -32,6 +32,7 @@ class AttendanceEventTests(AnalyticsCaptureMixin, TenantTestCase):
         self.class_level = ClassLevel.objects.create(name='JSS1')
         self.arm = Arm.objects.create(name='A', class_level=self.class_level)
         self.teacher = User.objects.create_user(email='teacher-ev@example.com', password='x')
+        self.accept_analytics(self.teacher)
         SchoolMembership.objects.create(
             user=self.teacher, role=SchoolMembership.Role.TEACHER, is_active=True,
         )

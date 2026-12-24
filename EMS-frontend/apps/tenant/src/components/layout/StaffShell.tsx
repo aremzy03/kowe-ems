@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { AnalyticsConsentPrompt } from "@/components/account/AnalyticsConsentPrompt";
 import { NamePrompt } from "@/components/account/NamePrompt";
 import { SetupStepBanner } from "@/components/setup/SetupStepBanner";
 import { UnsavedChangesPrompt } from "@/lib/unsaved-changes";
@@ -49,6 +50,7 @@ export function StaffShell({ children }: StaffShellProps) {
             </div>
           </div>
         </main>
+        <AnalyticsConsentPrompt />
         <NamePrompt />
         <UnsavedChangesPrompt />
       </div>

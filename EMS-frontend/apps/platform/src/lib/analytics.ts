@@ -9,8 +9,8 @@
  * - no fee or download helpers.
  * - the person still gets `email`, same as the school app (D5).
  *
- * PostHog starts in `src/instrumentation-client.ts`, only when
- * NEXT_PUBLIC_POSTHOG_KEY is set. Everything here is a no-op otherwise.
+ * PostHog starts only when NEXT_PUBLIC_POSTHOG_KEY is set and the operator
+ * has accepted. Everything here is a no-op otherwise.
  */
 
 import posthog from "posthog-js";
@@ -18,14 +18,14 @@ import type { CaptureResult, Properties } from "posthog-js";
 import type { MeResponse } from "@/lib/api/auth";
 import { PLATFORM_API_URL } from "@/lib/api/config";
 
-export const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY ?? "";
+const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY ?? "";
 
 export function isAnalyticsEnabled(): boolean {
   return POSTHOG_KEY !== "" && typeof window !== "undefined";
 }
 
 /** Hostname of the API, for PostHog tracing headers (D6). */
-export function apiHostname(): string | null {
+function apiHostname(): string | null {
   try {
     return new URL(PLATFORM_API_URL).hostname;
   } catch {
@@ -97,7 +97,7 @@ function scrubProperties(props: Properties | undefined): void {
 }
 
 /** `before_send`: scrub URLs in the event and its person updates. Never drops. */
-export function scrubEvent(event: CaptureResult | null): CaptureResult | null {
+function scrubEvent(event: CaptureResult | null): CaptureResult | null {
   if (!event) return event;
   try {
     scrubProperties(event.properties);
@@ -115,7 +115,7 @@ export function scrubEvent(event: CaptureResult | null): CaptureResult | null {
 const MASKED_ATTRIBUTES = new Set(["title", "alt", "aria-label", "placeholder", "value", "download"]);
 
 /** Session replay `maskAttributeFn`: hide text-like attributes, strip URL queries. */
-export function maskReplayAttribute(name: string, value: string): string {
+function maskReplayAttribute(name: string, value: string): string {
   if (MASKED_ATTRIBUTES.has(name) || name.startsWith("data-")) return "***";
   if (name === "href" || name === "src" || name === "action") return stripQuery(value);
   return value;
@@ -123,38 +123,148 @@ export function maskReplayAttribute(name: string, value: string): string {
 
 // --- Identity -------------------------------------------------------------------
 
-/** Called with every /api/auth/me/ payload (login, reload, profile update). */
-export function identifyFromMe(me: MeResponse): void {
-  if (!isAnalyticsEnabled() || !me?.id) return;
-  try {
-    // Operators only: always internal, never a school group (D4, D11).
-    posthog.identify(me.id, {
-      first_name: me.first_name || undefined,
-      email: me.email?.trim() || undefined,
-      is_platform_admin: true,
-      is_internal: true,
-    });
-    if (me.role) posthog.register({ role: me.role });
-  } catch {
-    // Analytics must never break sign-in.
-  }
+function identify(me: MeResponse): void {
+  // Operators only: always internal, never a school group (D4, D11).
+  posthog.identify(me.id, {
+    first_name: me.first_name || undefined,
+    email: me.email?.trim() || undefined,
+    is_platform_admin: true,
+    is_internal: true,
+  });
+  if (me.role) posthog.register({ role: me.role });
 }
 
-/** Called on sign-out: the next events are anonymous. */
-export function resetAnalytics(): void {
-  if (!isAnalyticsEnabled()) return;
+// --- Consent ---------------------------------------------------------------------
+
+/** Change it whenever the prompt's wording changes: it is saved with each answer. */
+export const ANALYTICS_NOTICE_VERSION = "2026-12-24.2";
+
+/** Where posthog-js keeps its own on/off copy, so other open tabs stop too. */
+const CONSENT_KEY = "kowe_ph_consent";
+
+let initialised = false;
+let running = false;
+
+/**
+ * Start PostHog. Only `syncAnalytics` calls this, for someone who accepted:
+ * before that nothing is loaded, stored or sent.
+ */
+function startAnalytics(): void {
+  if (running) return;
+  const api = apiHostname();
+  // Sends the distinct and session ids to the API, so API errors link to
+  // this user and replay (D6). Only to the API host.
+  const tracingHeaders = api ? [api] : [];
+  running = true;
+
+  if (initialised) {
+    // Accepted again, or the next person signed in, without a page load.
+    posthog.set_config({ tracing_headers: tracingHeaders });
+    posthog.opt_in_capturing({ captureEventName: false });
+    // Replay doesn't restart on its own after an opt-out.
+    posthog.startSessionRecording();
+  } else {
+    initialised = true;
+    try {
+      window.localStorage.setItem(CONSENT_KEY, "1");
+    } catch {
+      // No storage: PostHog stays off, because off is the default below.
+    }
+    posthog.init(POSTHOG_KEY, {
+      // Same-origin proxy (next.config.ts rewrites): ad blockers drop
+      // requests to posthog.com.
+      api_host: "/ingest",
+      ui_host: "https://eu.posthog.com",
+      defaults: "2026-08-30",
+      person_profiles: "identified_only",
+      // Off, and no ids stored, unless CONSENT_KEY says yes. posthog.reset()
+      // clears that key, so without these a sign-out would turn it back on.
+      consent_persistence_name: CONSENT_KEY,
+      opt_out_capturing_by_default: true,
+      opt_out_persistence_by_default: true,
+      capture_exceptions: true,
+      // posthog-js 1.458.5 emits `$rageclick` (3 clicks within 1s and 30px)
+      // from the autocapture click handler, so both stay on.
+      autocapture: true,
+      rageclick: true,
+      // No surveys in Kowe: don't download the 50 KB surveys bundle.
+      disable_surveys: true,
+      // Autocapture sends no element text or attributes: a click on a row
+      // with a student's name sends no name (D8).
+      mask_all_text: true,
+      mask_all_element_attributes: true,
+      tracing_headers: tracingHeaders,
+      session_recording: {
+        maskAllInputs: true,
+        maskTextSelector: "*",
+        blockSelector: ".ph-no-capture",
+        maskAttributeFn: maskReplayAttribute,
+        recordHeaders: false,
+        recordBody: false,
+        captureJsonLd: false,
+        maskCapturedNetworkRequestFn: (request) => ({
+          ...request,
+          name: scrubUrl(request.name),
+        }),
+      },
+      before_send: (event) => (running ? scrubEvent(event) : null),
+    });
+    // Turned off, or signed out, in another tab: this tab would otherwise
+    // write its ids back to storage.
+    window.addEventListener("storage", (e) => {
+      if (e.key === CONSENT_KEY && e.newValue !== "1") stopAnalytics();
+    });
+  }
+
+  // Again after every stop: reset() clears these too.
+  posthog.register({
+    environment: process.env.NEXT_PUBLIC_KOWE_ENVIRONMENT || "development",
+    release: process.env.NEXT_PUBLIC_KOWE_RELEASE || "dev",
+  });
+}
+
+/** Sign-out, or a withdrawn choice: stop, and forget this browser's ids. */
+export function stopAnalytics(): void {
+  if (!running) return;
+  running = false;
   try {
+    posthog.opt_out_capturing();
+    posthog.set_config({ tracing_headers: [] });
     posthog.reset();
   } catch {
     // ignore
   }
 }
 
+/**
+ * Called with every /api/auth/me/ payload (login, reload, profile update, a
+ * changed choice). The account holds the choice, not the browser, so on a
+ * shared computer one person's yes never covers the next.
+ */
+export function syncAnalytics(me: MeResponse): void {
+  if (!isAnalyticsEnabled() || !me?.id) return;
+  if (me.analytics_consent !== true) {
+    stopAnalytics();
+    return;
+  }
+  try {
+    startAnalytics();
+    identify(me);
+  } catch {
+    // Analytics must never break sign-in.
+  }
+}
+
+/** Signed in and not asked yet. Always false when PostHog is off. */
+export function needsAnalyticsChoice(me: MeResponse | null): boolean {
+  return isAnalyticsEnabled() && me?.analytics_consent === null;
+}
+
 // --- Events and errors -----------------------------------------------------------
 
-/** Send a product event. Properties must hold no child data (D8). */
+/** Send a product event, if this person accepted. No child data in properties (D8). */
 export function track(event: string, properties?: Properties): void {
-  if (!isAnalyticsEnabled()) return;
+  if (!running) return;
   try {
     posthog.capture(event, properties);
   } catch {
@@ -164,7 +274,7 @@ export function track(event: string, properties?: Properties): void {
 
 /** Report a caught error to PostHog error tracking. */
 export function captureError(error: unknown, properties?: Properties): void {
-  if (!isAnalyticsEnabled()) return;
+  if (!running) return;
   try {
     posthog.captureException(error, properties);
   } catch {

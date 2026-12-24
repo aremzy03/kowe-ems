@@ -22,6 +22,7 @@ class ProvisionEventTests(AnalyticsCaptureMixin, TenantTestCase):
         self.operator = User.objects.create_user(
             email='ops-ev@example.com', password='x', is_platform_admin=True,
         )
+        self.accept_analytics(self.operator)
         self.public = APIClient()
         self.public.force_authenticate(user=self.operator)
 

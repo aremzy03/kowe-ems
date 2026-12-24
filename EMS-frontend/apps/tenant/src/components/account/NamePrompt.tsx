@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { Button, Input, Label } from "@/components/ui";
 import { Modal } from "@/components/ui/client";
+import { needsAnalyticsChoice } from "@/lib/analytics";
 import { updateMyProfile } from "@/lib/api/auth";
 import { formatApiError } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth/auth-provider";
@@ -26,6 +27,8 @@ export function NamePrompt() {
 
   useEffect(() => {
     if (!missing || !profile || pathname.startsWith("/profile")) return;
+    // One question at a time: the analytics prompt goes first.
+    if (needsAnalyticsChoice(profile)) return;
     let dismissed: string[] = [];
     try {
       dismissed = JSON.parse(window.localStorage.getItem(KEY) ?? "[]");

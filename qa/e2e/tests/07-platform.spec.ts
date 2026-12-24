@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { test, expect, visit, watch } from "../lib/fixtures";
+import { test, expect, visit, watch, declineAnalytics } from "../lib/fixtures";
 import { env, QA } from "../lib/env";
 import type { BrowserContext } from "@playwright/test";
 
@@ -42,6 +42,7 @@ test("platform opens qa2 from the school list", async () => {
   const page = await ctx.newPage();
   const problems = watch(page);
   await visit(page, "/tenants");
+  await declineAnalytics(page);
   await page.getByRole("link", { name: /QA Second School/ }).first().click();
   await page.waitForURL(/\/tenants\/.+/);
   await expect(page.getByRole("heading", { name: /QA Second School/ })).toBeVisible();

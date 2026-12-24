@@ -87,6 +87,8 @@ jobs:
           # Optional (login playbook D8): set on production only; staging has
           # no marketing site, so its login page shows no "Not your school?".
           MARKETING_URL: ${{ vars.NEXT_PUBLIC_MARKETING_URL }}
+          # Optional: the privacy policy link in the analytics prompt (full URL).
+          PRIVACY_URL: ${{ vars.NEXT_PUBLIC_PRIVACY_URL }}
           # PostHog (playbook Prompt 6). All optional: an empty key builds
           # with PostHog off, and source maps need the project id plus the
           # POSTHOG_PERSONAL_API_KEY secret (passed below as a BuildKit secret).
@@ -114,6 +116,7 @@ jobs:
             esac
             case "$IMAGE" in
               tenant|platform)
+                echo "NEXT_PUBLIC_PRIVACY_URL=$PRIVACY_URL"
                 echo "NEXT_PUBLIC_POSTHOG_KEY=$POSTHOG_KEY"
                 echo "NEXT_PUBLIC_KOWE_ENVIRONMENT=$KOWE_ENVIRONMENT"
                 echo "NEXT_PUBLIC_KOWE_RELEASE=$SHA"

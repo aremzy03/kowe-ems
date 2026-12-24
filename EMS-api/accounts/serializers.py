@@ -66,6 +66,8 @@ def serialize_me(user, membership=None) -> dict:
         payload['membership_id'] = None
         payload['is_active'] = False
 
+    # None: not asked yet. The apps start analytics only on True.
+    payload['analytics_consent'] = user.analytics_consent
     payload['tenant_schema'] = connection.schema_name
     if public:
         payload['tenant_slug'] = None
@@ -89,6 +91,7 @@ class MeSerializer(UserSerializer):
     tenant_schema = serializers.CharField(read_only=True)
     tenant_slug = serializers.CharField(read_only=True, allow_null=True)
     school_name = serializers.CharField(read_only=True, allow_null=True)
+    analytics_consent = serializers.BooleanField(read_only=True, allow_null=True)
 
     class Meta(UserSerializer.Meta):
         fields = UserSerializer.Meta.fields + (
@@ -98,6 +101,7 @@ class MeSerializer(UserSerializer):
             'tenant_schema',
             'tenant_slug',
             'school_name',
+            'analytics_consent',
         )
 
 
@@ -431,6 +435,13 @@ class PasswordChangeSerializer(serializers.Serializer):
             )
         validate_password(attrs['new_password'], user=user)
         return attrs
+
+
+class AnalyticsConsentSerializer(serializers.Serializer):
+    """Accept (true) or decline (false). Both must be explicit; no default."""
+
+    granted = serializers.BooleanField()
+    notice_version = serializers.CharField(max_length=32)
 
 
 class ProfileUpdateSerializer(serializers.Serializer):

@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- static export serves the brand SVGs as files */
+import { AnalyticsChoicesButton } from "@/components/AnalyticsConsent";
 import { Relay } from "@/components/Relay";
 import { RoleTabs } from "@/components/RoleTabs";
 import { WaitlistForm, WhatsAppButton } from "@/components/WaitlistForm";
@@ -114,6 +115,7 @@ function SiteFooter() {
           </p>
           <ContactLinks dark alignEnd={LOGIN_OPEN} />
           <p className="mt-8 text-pretty font-mono text-xs text-paper/70">© 2026 Kowe · Built in Nigeria for Nigerian schools</p>
+          <AnalyticsChoicesButton className="mt-2 text-sm text-paper/85" />
         </div>
       </div>
     </footer>

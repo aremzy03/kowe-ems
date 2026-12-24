@@ -91,8 +91,26 @@ class CaptureTests(_Base):
         with self.captureOnCommitCallbacks(execute=True):
             analytics.capture_actor_on_commit('x', actor=user, properties={'n': 1})
         kwargs = self.sdk.capture.call_args.kwargs
-        self.assertEqual(kwargs['distinct_id'], str(user.pk))
         self.assertEqual(kwargs['properties'], {'n': 1})
+
+    @ENABLED
+    def test_actor_id_is_sent_only_after_they_accept(self):
+        from django.contrib.auth import get_user_model
+
+        user = get_user_model().objects.create_user(email='nobody@example.com', password='x')
+        for choice, expected in (
+            (None, f'school:{self.slug}'),
+            (False, f'school:{self.slug}'),
+            (True, str(user.pk)),
+        ):
+            with self.subTest(choice=choice):
+                user.analytics_consent = choice
+                # The browser's id must not stand in for the missing one.
+                self.context_id.return_value = str(user.pk)
+                with self.captureOnCommitCallbacks(execute=True):
+                    analytics.capture_actor_on_commit('x', actor=user)
+                kwargs = self.sdk.capture.call_args.kwargs
+                self.assertEqual(kwargs['distinct_id'], expected)
 
     @ENABLED
     def test_no_actor_uses_the_browser_id_from_the_request_context(self):
@@ -181,9 +199,9 @@ class MiddlewareCallbackTests(_Base):
         connection.set_schema_to_public()
         self.assertEqual(analytics.middleware_extra_properties(request), {})
 
-    def test_email_is_dropped_from_request_properties(self):
+    def test_email_and_ip_are_dropped_from_request_properties(self):
         props = analytics.middleware_properties_map(
-            {'email': 'admin@example.com', '$request_path': '/x'}
+            {'email': 'admin@example.com', '$ip': '102.89.0.1', '$request_path': '/x'}
         )
         self.assertEqual(props, {'$request_path': '/x'})
 

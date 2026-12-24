@@ -31,6 +31,11 @@ class AnalyticsCaptureMixin:
         context.start()
         self.addCleanup(context.stop)
 
+    def accept_analytics(self, *users):
+        """Server events carry a person's id only once they have accepted."""
+        for user in users:
+            user.record_analytics_consent(True, 'test')
+
     @contextmanager
     def committed(self):
         with self.captureOnCommitCallbacks(execute=True):

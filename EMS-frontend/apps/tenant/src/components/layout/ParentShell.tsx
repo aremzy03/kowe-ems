@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { AnalyticsConsentPrompt } from "@/components/account/AnalyticsConsentPrompt";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
@@ -135,6 +136,7 @@ export function ParentShell({ children }: ParentShellProps) {
           })}
         </div>
       </nav>
+      <AnalyticsConsentPrompt />
     </div>
   );
 }

@@ -21,6 +21,7 @@ class ParentInviteEventTests(AnalyticsCaptureMixin, FinanceInvoicingTestCase):
 
     def setUp(self):
         super().setUp()
+        self.accept_analytics(self.admin)
         _a, b, c = self.students
         for student, fields in (
             (b, {'full_name': 'Ngozi Obi', 'phone_number': '0803 123 4567'}),

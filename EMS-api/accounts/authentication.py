@@ -11,6 +11,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import AuthenticationFailed
 
 from accounts.two_factor import access_token_is_pre_2fa
+from config import analytics
 
 
 class EMSJWTAuthentication(JWTAuthentication):
@@ -28,4 +29,7 @@ class EMSJWTAuthentication(JWTAuthentication):
                     'Two-factor authentication is not complete for this token.',
                     code='pre_2fa_token',
                 )
+        # Before any view code: events and errors from here on carry no id
+        # unless this person accepted analytics.
+        analytics.apply_consent(user)
         return user, token

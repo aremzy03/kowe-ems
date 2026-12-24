@@ -25,6 +25,12 @@ Local schools present: `testacademy`, `testacademy2`. `testacademy` has an activ
 `communications` is no longer an empty app.
 
 
+## Analytics consent (2026-12-24)
+
+- `PUT /api/auth/analytics-consent/` `{granted, notice_version}`: your own answer. `/api/auth/me/` returns `analytics_consent` (null until asked).
+- `accounts.AnalyticsConsentRecord` keeps every answer, read only in the Django admin. Migration `accounts.0003_analytics_consent`.
+- PostHog events and errors carry a user id only for people who accepted, and never an IP address.
+
 ## Class overview (2026-12-23)
 
 Admin only, read only. `?term=` defaults to the current term.

@@ -535,7 +535,7 @@ def provision(signup_id) -> None:
         analytics.capture_exception(exc, stage='provisioning')
         analytics.capture(
             'signup_failed',
-            distinct_id=signup.user_id,
+            distinct_id=analytics.person_id(signup.user),
             properties={'stage': 'provisioning', 'slug': signup.slug},
             groups=None,
         )

@@ -3,7 +3,7 @@ from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django_otp.plugins.otp_totp.admin import TOTPDeviceAdmin as DjangoTOTPDeviceAdmin
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
-from accounts.models import User
+from accounts.models import AnalyticsConsentRecord, User
 
 
 @admin.register(User)
@@ -51,6 +51,22 @@ class UserAdmin(DjangoUserAdmin):
 
     # Email replaces username.
     filter_horizontal = ('groups', 'user_permissions')
+
+
+@admin.register(AnalyticsConsentRecord)
+class AnalyticsConsentRecordAdmin(admin.ModelAdmin):
+    """The consent history, to look up and never to edit."""
+
+    list_display = ('user', 'granted', 'notice_version', 'created_at')
+    list_filter = ('granted', 'notice_version')
+    search_fields = ('user__email',)
+    list_select_related = ('user',)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 _TOTP_SECRET_FIELDS = frozenset({'key', 'qrcode_link'})

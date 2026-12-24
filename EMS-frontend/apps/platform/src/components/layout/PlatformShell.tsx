@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { AnalyticsConsentPrompt } from "@/components/account/AnalyticsConsentPrompt";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -128,6 +129,7 @@ export function PlatformShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">{children}</main>
+      <AnalyticsConsentPrompt />
     </div>
   );
 }

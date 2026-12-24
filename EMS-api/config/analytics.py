@@ -13,7 +13,10 @@ Rules (playbook D3-D8):
   and a failure is logged at warning and swallowed.
 - Every event fired inside a school carries the ``school`` group, keyed by
   the tenant slug.
-- distinct_id is ``User.id``, never an email. With no actor, the request's
+- distinct_id is ``User.id``, never an email, and only for someone who
+  accepted analytics (``User.analytics_consent``). Anyone else's events
+  belong to the school (``person_id``), and their errors carry no id
+  (``apply_consent``). With no actor, the request's
   PostHog context id is used (sent by the browser in the tracing headers);
   failing that, ``school:<slug>`` without a person profile.
 - Never put child data in properties (names, admission numbers, scores,
@@ -43,7 +46,7 @@ SCHOOL_GROUP = 'school'
 _SKIPPED_PATH_PREFIXES = ('/api/health/',)
 
 # Request properties the middleware adds that Kowe must not send (D5).
-_DROPPED_REQUEST_PROPERTIES = ('email',)
+_DROPPED_REQUEST_PROPERTIES = ('email', '$ip')
 
 # schema_name -> slug. A slug only changes if a school's primary domain is
 # renamed, which needs a restart to show up here. Saves a Domain query on
@@ -94,6 +97,37 @@ def init_posthog() -> None:
         'release': settings.KOWE_RELEASE,
     }
     instrument_celery()
+
+
+# --- Consent ----------------------------------------------------------------
+
+
+def has_consent(user) -> bool:
+    """True only for someone who accepted. Not asked yet counts as no."""
+    return getattr(user, 'analytics_consent', None) is True
+
+
+def person_id(user) -> Any:
+    """``distinct_id`` for something ``user`` did: their id, or ``SCHOOL``."""
+    return user.pk if has_consent(user) else SCHOOL
+
+
+def apply_consent(user) -> None:
+    """
+    Clear the browser's ids from this request unless ``user`` accepted.
+
+    The ids come from tracing headers. A browser that hasn't heard about a
+    withdrawal made on another device still sends them, so the account decides.
+    Empty strings, because the SDK has no way to unset an id and reads an empty
+    one as none; that also stops Celery tasks from inheriting it.
+    """
+    if not is_enabled() or has_consent(user):
+        return
+    try:
+        posthog_contexts.identify_context('')
+        posthog_contexts.set_context_session('')
+    except Exception:
+        logger.warning('analytics: could not clear the request ids', exc_info=True)
 
 
 # --- School group -----------------------------------------------------------
@@ -248,7 +282,8 @@ def capture_actor_on_commit(
     """
     ``capture_on_commit`` for an event a person did: distinct_id is the
     actor's id and ``role`` is their role at this school (D5, D6). With no
-    actor, the event belongs to the school (no person profile).
+    actor, or one who hasn't accepted analytics, the event belongs to the
+    school (no person profile).
     """
     if not is_enabled():
         return
@@ -259,7 +294,7 @@ def capture_actor_on_commit(
             props['role'] = resolved_role
     capture_on_commit(
         event,
-        distinct_id=actor.pk if actor is not None else SCHOOL,
+        distinct_id=person_id(actor),
         properties=props,
         groups=groups,
     )
@@ -443,7 +478,7 @@ def middleware_extra_properties(request) -> dict[str, Any]:
 
 
 def middleware_properties_map(properties: dict[str, Any]) -> dict[str, Any]:
-    """Drop request properties Kowe never sends (the Django user's email)."""
+    """Drop request properties Kowe never sends (email, IP address)."""
     for key in _DROPPED_REQUEST_PROPERTIES:
         properties.pop(key, None)
     return properties

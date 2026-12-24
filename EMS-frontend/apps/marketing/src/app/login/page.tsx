@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LoginFlow } from "@/components/login/LoginFlow";
+import { AnalyticsChoicesButton } from "@/components/AnalyticsConsent";
 import { SubpageHeader } from "@/components/SubpageHeader";
 import { LOGIN_OPEN } from "@/lib/site";
 
@@ -24,6 +25,9 @@ export default function LoginPage() {
       <main id="main" className="mx-auto max-w-[72rem] px-5 pb-20 pt-10 sm:px-8 sm:pt-14">
         {LOGIN_OPEN ? <LoginFlow /> : <LoginClosed />}
       </main>
+      <footer className="mx-auto max-w-[72rem] px-5 pb-8 text-sm sm:px-8">
+        <AnalyticsChoicesButton />
+      </footer>
     </>
   );
 }

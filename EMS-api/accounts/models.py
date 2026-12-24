@@ -1,7 +1,7 @@
 import uuid
 
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 
@@ -62,6 +62,16 @@ class User(AbstractBaseUser, PermissionsMixin):
             'revenue. Distinct from is_superuser / Django admin.'
         ),
     )
+    analytics_consent = models.BooleanField(
+        null=True,
+        blank=True,
+        default=None,
+        help_text=(
+            'Current answer to the analytics prompt. Empty: not asked yet, '
+            'which counts as no. Change it through record_analytics_consent, '
+            'which also keeps the history.'
+        ),
+    )
     date_joined = models.DateTimeField(default=timezone.now)
 
     objects = UserManager()
@@ -77,8 +87,41 @@ class User(AbstractBaseUser, PermissionsMixin):
     def __str__(self):
         return self.email
 
+    def record_analytics_consent(self, granted: bool, notice_version: str) -> None:
+        """Set the current choice and add it to the history, together."""
+        with transaction.atomic():
+            self.analytics_consent = granted
+            self.save(update_fields=['analytics_consent'])
+            AnalyticsConsentRecord.objects.create(
+                user=self, granted=granted, notice_version=notice_version
+            )
+
     def get_full_name(self):
         return f'{self.first_name} {self.last_name}'.strip() or self.email
 
     def get_short_name(self):
         return self.first_name or self.email
+
+
+class AnalyticsConsentRecord(models.Model):
+    """
+    One answer to the analytics prompt: accepted, declined or withdrawn.
+
+    Rows are only ever added. The NDPC's GAID 2025, Art. 17, asks for a record
+    of consent, so this says who chose what, when, and which wording they saw.
+    """
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='analytics_consent_records'
+    )
+    granted = models.BooleanField()
+    notice_version = models.CharField(
+        max_length=32, help_text='Version of the prompt wording the person saw.'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f'{self.user_id}: {"accepted" if self.granted else "declined"}'

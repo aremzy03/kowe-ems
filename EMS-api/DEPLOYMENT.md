@@ -73,6 +73,7 @@ required reviewers to `production` as a second gate. Every name below is set in
 | `DOKPLOY_APP_TENANT` | deploy | " | " |
 | `DOKPLOY_APP_PLATFORM` | deploy | " | " |
 | `NEXT_PUBLIC_MARKETING_URL` | tenant build (optional): the login page's "Not your school? Find yours" link → `{url}/login` | `https://kowe-staging.app` | `https://kowe.app` |
+| `NEXT_PUBLIC_PRIVACY_URL` | tenant and platform builds (optional): the privacy policy link in the analytics prompt. Full URL; empty = no link | empty | empty until the policy is published |
 | `NEXT_PUBLIC_POSTHOG_KEY` | tenant and platform builds (optional; empty = PostHog off) | the project token `phc_...` | same token |
 | `POSTHOG_PROJECT_ID` | tenant and platform builds: source-map upload (optional) | `388270` | `388270` |
 

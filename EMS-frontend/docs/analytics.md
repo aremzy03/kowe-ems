@@ -10,6 +10,35 @@ Every event carries `environment` (`development`, `staging`, `production`) and
 Platform-app and marketing events carry none. Platform operators and the
 `testacademy` demo school are `is_internal` and filtered out as test accounts.
 
+## Consent comes first (2026-12-24)
+
+Nothing optional runs before a person accepts (NDPC GAID 2025, Art. 7 and 19).
+PostHog isn't started, no ids are stored and nothing goes to `/ingest`.
+
+- **School and platform apps:** `AnalyticsConsentPrompt` opens in the signed-in
+  app until the person answers. The answer is on their account
+  (`User.analytics_consent`: null, true or false), so it follows them across
+  devices and never passes to the next person on a shared computer. They change
+  it with "Help improve Kowe" in Account or Profile. Signed-out pages record
+  nothing, so there are no events for failed sign-ins.
+- **Record of consent:** `PUT /api/auth/analytics-consent/` adds an
+  `AnalyticsConsentRecord` row for each answer, with the time and the wording
+  version. Read them in the Django admin.
+- **kowe.app:** the same question for visitors, kept in the browser
+  (`kowe.analytics-choice`). "Analytics choices" at the bottom of each page
+  reopens it.
+- **Server events and errors:** without a yes they carry no user id
+  (`person_id` and `apply_consent` in `config/analytics.py`). They never carry
+  an IP address.
+- **Changing the wording:** update `ANALYTICS_NOTICE_VERSION` (tenant and
+  platform `lib/analytics.ts`) or `NOTICE_VERSION` (marketing). Marketing asks
+  everyone again. The apps don't: if the change is one people must agree to,
+  set `analytics_consent` back to null.
+- **The prompt gives only the purpose** and links to the privacy policy
+  (`NEXT_PUBLIC_PRIVACY_URL`). What is collected must be in that policy: pages,
+  clicks, errors, masked screen replay, first name and email, PostHog in the EU.
+  Don't turn PostHog on in production until the policy is published and linked.
+
 ## The rule: no child data (D8)
 
 Events describe what a school did, never which child it was about. Never put a
@@ -25,11 +54,11 @@ holds data about a child is a bug, even if PostHog masks it later.
 ## Server events (API)
 
 Sent from `EMS-api` through `config/analytics.py`, only after the database
-transaction commits. `distinct_id` is the acting user's id. Events without a
-person (Celery, Paystack webhook with no parent) use `school:<slug>` and create
-no person. `role` is the actor's role in that school, when there is one.
-These are not affected by the "Help improve Kowe" opt-out: they record school
-operations, not browsing.
+transaction commits. `distinct_id` is the acting user's id if they accepted
+analytics. Otherwise, and for events without a person (Celery, Paystack webhook
+with no parent), it is `school:<slug>`, which creates no person. `role` is the actor's role in that school, when there is one.
+They are sent whatever the person chose, because they record school operations,
+not browsing.
 
 | Event | Properties | Fires from |
 |---|---|---|
@@ -63,8 +92,6 @@ autocapture (masked) and replay come from the SDK itself.
 | `fee_payment_abandoned` | `invoice_count` | `app/(parent)/parent/fees/result/page.tsx`, when Paystack returns without a payment (`trackCheckoutReturned`). Success is the server's `payment_succeeded`. |
 | `setup_step_opened` | `step` | `app/(staff)/admin/setup/page.tsx` |
 | `parent_invite_preview_opened` | `channel` (`email`, `whatsapp`, `email+whatsapp`, …) | `app/(staff)/admin/setup/parents/page.tsx` |
-| `login_failed` | `reason` (`credentials`, `locked`, `other`) | `app/(auth)/login/page.tsx` |
-| `twofa_failed` | none | `app/(auth)/2fa/verify/page.tsx` |
 
 Browser errors: unhandled exceptions (SDK), the `error.tsx` / `global-error.tsx`
 boundaries, and React Query failures with status 500+ or no response
@@ -73,12 +100,11 @@ boundaries, and React Query failures with status 500+ or no response
 The platform app sends pageviews, autocapture, replay and errors, but no
 custom events.
 
-Both apps call `identifyFromMe` with every `/api/auth/me/` payload: login,
+Both apps call `syncAnalytics` with every `/api/auth/me/` payload: login,
 session restore, and a profile update. The person properties are
 `first_name`, `email` (the account email), `is_platform_admin` and
-`is_internal`. `role` stays a super property. An opted-out browser sends
-none of this. `$rageclick` is on in each app (`rageclick: true` in
-`instrumentation-client.ts`, posthog-js 1.458.5): three clicks within a
+`is_internal`. `role` stays a super property. `$rageclick` is on in each app (`rageclick: true` in
+`lib/analytics.ts`, posthog-js 1.458.5): three clicks within a
 second and 30 pixels, from the autocapture click handler.
 
 ## Marketing site (kowe.app)
@@ -92,7 +118,8 @@ Anonymous web analytics only: no identify, no replay. `/ingest` is proxied by
 | `whatsapp_cta_clicked` | `location` (`footer`, `waitlist`) | WhatsApp links in the same file |
 
 Links carry `data-ph-event` and `data-ph-location`; one click listener in
-`apps/marketing/src/instrumentation-client.ts` sends them.
+`apps/marketing/src/lib/analytics.ts` sends them. Clicks carry no text or
+attributes.
 
 ## Adding an event
 

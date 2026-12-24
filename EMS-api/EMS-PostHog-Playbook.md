@@ -48,7 +48,7 @@
 
 **D1 — One tool for errors.** PostHog error tracking replaces Sentry on the API (Django and Celery) and is added to the tenant and platform apps. `sentry-sdk` is removed. Celery task failures are captured explicitly (D9), because PostHog's backend error tracking is thinner than Sentry's there.
 
-**D2 — Session replay everywhere, fully masked.** Replay is on for the tenant app (staff **and** parent areas) and the platform app, not on marketing. All inputs and **all text** are masked in the browser (`maskAllInputs: true`, `maskTextSelector: '*'`), and images are blocked on the pages listed in D10. Masking is also turned on in the PostHog project settings (P1) as a second layer. Parents get a notice and an opt-out (Prompt 8).
+**D2 — Session replay everywhere, fully masked.** Replay is on for the tenant app (staff **and** parent areas) and the platform app, not on marketing. All inputs and **all text** are masked in the browser (`maskAllInputs: true`, `maskTextSelector: '*'`), and images are blocked on the pages listed in D10. Masking is also turned on in the PostHog project settings (P1) as a second layer. **Changed 2026-12-24: everyone is asked first and nothing runs without a yes** (see Prompt 8).
 
 **D3 — One project, environment property, off when unconfigured.**
 - One PostHog project for staging and production. Every event carries `environment` (`production` | `staging`). Dashboards filter on `environment = production`.
@@ -559,6 +559,12 @@ Web analytics on apps/marketing (D7, D12).
 
 ## Prompt 8 — Parent notice and opt-out
 
+> **Replaced on 2026-12-24 by opt-in for everyone** (NDPC GAID 2025, Art. 7 and
+> 19). The current behaviour is in `EMS-frontend/docs/analytics.md`, "Consent
+> comes first". The rest of this section is history. One line of it was wrong:
+> `posthog.reset()` on sign-out does clear the stored opt-out, so analytics came
+> back on after signing out. The choice is now on the account.
+
 ```
 Analytics notice and opt-out for parents (D2). Not legal advice; the
 wording is a starting point for the privacy policy.
@@ -688,7 +694,7 @@ wording is a starting point for the privacy policy.
 - [ ] Failing Celery task on `pdf-worker` → one issue with `task` and `schema_name`.
 - [ ] Frontend error shows original source lines (source maps) and the commit sha.
 - [ ] Each Prompt 4 event fires once per action, with the `school` group and no child data.
-- [ ] Parent opt-out stops all browser capture and survives reload.
+- [ ] Nothing goes to `/ingest` before a person accepts, after they decline, or after they withdraw.
 - [ ] Marketing pageviews arrive with an ad blocker on; no person profiles are created for visitors.
 - [ ] Staging events have `environment = staging`; production dashboards exclude them.
 - [ ] No Sentry package, setting or env var left in the API or Dokploy.

@@ -1,34 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui";
-import { hasOptedOut, isAnalyticsEnabled, setAnalyticsOptOut } from "@/lib/analytics";
+import { useAnalyticsChoice } from "@/components/account/use-analytics-choice";
+import { isAnalyticsEnabled } from "@/lib/analytics";
+import { formatApiError } from "@/lib/api/errors";
+import { useAuth } from "@/lib/auth/auth-provider";
 
 /**
- * "Help improve Kowe": browser analytics on or off (playbook Prompt 8, D2).
- * Off stops every browser event and session replay from this browser.
+ * "Help improve Kowe": change the answer given to AnalyticsConsentPrompt.
+ * Off unless the person accepted. Saved on the account, so it covers every
+ * school and device they use.
  *
- * It doesn't stop server events (results published, payment received, …).
- * Those record what the school did, not how someone browsed, and the school
- * needs them whatever one person chooses.
+ * Off doesn't stop server events (results published, payment received, …).
+ * They record what the school did and carry no user id.
  *
  * Hidden when PostHog is off (no NEXT_PUBLIC_POSTHOG_KEY).
  */
 export function AnalyticsPreferenceCard() {
-  // null until mounted: the choice lives in localStorage.
-  const [on, setOn] = useState<boolean | null>(null);
+  const { profile } = useAuth();
+  const save = useAnalyticsChoice();
 
-  useEffect(() => {
-    if (isAnalyticsEnabled()) setOn(!hasOptedOut());
-  }, []);
-
-  if (on === null) return null;
-
-  function toggle() {
-    const next = !on;
-    setAnalyticsOptOut(!next);
-    setOn(next);
-  }
+  if (!profile || !isAnalyticsEnabled()) return null;
+  const on = profile.analytics_consent === true;
 
   return (
     <Card>
@@ -38,8 +31,8 @@ export function AnalyticsPreferenceCard() {
       <CardBody className="space-y-3">
         <div className="flex items-start justify-between gap-4">
           <p id="analytics-pref-desc" className="text-sm text-ink/80">
-            Kowe records how the app is used, including your email so we can follow up on a problem.
-            Student details stay hidden. Turning this off applies to this browser.
+            Lets Kowe record the pages you open, what you click, errors and a replay of your screen, with
+            your first name and email. All text on screen is hidden in the replay.
           </p>
           <button
             type="button"
@@ -47,8 +40,9 @@ export function AnalyticsPreferenceCard() {
             aria-checked={on}
             aria-label="Help improve Kowe"
             aria-describedby="analytics-pref-desc"
-            onClick={toggle}
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 border-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-1-ink ${
+            disabled={save.isPending}
+            onClick={() => save.mutate(!on)}
+            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 border-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-1-ink disabled:opacity-60 ${
               on ? "bg-accent-1" : "bg-paper"
             }`}
           >
@@ -60,7 +54,16 @@ export function AnalyticsPreferenceCard() {
             />
           </button>
         </div>
-        <p className="text-xs text-ink/70">{on ? "On" : "Off: nothing is recorded from this browser."}</p>
+        <p className="text-xs text-ink/70">
+          {on
+            ? "On, on every device you sign in to."
+            : "Off: Kowe doesn't record what you do. It still counts school activity, such as results published, without your name."}
+        </p>
+        {save.isError ? (
+          <p role="alert" className="text-sm font-medium text-danger-ink">
+            {formatApiError(save.error, "Your answer wasn't saved. Try again.")}
+          </p>
+        ) : null}
       </CardBody>
     </Card>
   );

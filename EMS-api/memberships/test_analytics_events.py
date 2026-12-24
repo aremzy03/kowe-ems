@@ -10,6 +10,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from academics.models import Student
+from config import analytics
 from config.analytics_testing import AnalyticsCaptureMixin
 from memberships.models import SchoolMembership, StaffInvite
 from platform_admin.testing import set_tenant_slug
@@ -23,6 +24,8 @@ PASSWORD = 'A-reasonably-long-pass-123'
 
 
 class SignupEventTests(AnalyticsCaptureMixin, TenantTestCase):
+    """A new account hasn't been asked about analytics yet, so its events carry no id."""
+
     def setUp(self):
         super().setUp()
         cache.clear()
@@ -59,7 +62,7 @@ class SignupEventTests(AnalyticsCaptureMixin, TenantTestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
         user = User.objects.get(email='new.staff@example.com')
         self.assert_event(
-            'staff_invite_accepted', distinct_id=user.pk, properties={'role': 'teacher'},
+            'staff_invite_accepted', distinct_id=analytics.SCHOOL, properties={'role': 'teacher'},
         )
 
     def test_rejected_invite_sends_nothing(self):
@@ -86,11 +89,11 @@ class SignupEventTests(AnalyticsCaptureMixin, TenantTestCase):
         parent = User.objects.get(email='mum@example.com')
         self.assert_event(
             'parent_signed_up',
-            distinct_id=parent.pk,
+            distinct_id=analytics.SCHOOL,
             properties={'linked_count': 2, 'role': 'parent'},
         )
         self.assert_event(
-            'students_linked', distinct_id=parent.pk, properties={'count': 2, 'role': 'parent'},
+            'students_linked', distinct_id=analytics.SCHOOL, properties={'count': 2, 'role': 'parent'},
         )
 
     def test_parent_signed_up_without_codes_links_nothing(self):
@@ -100,7 +103,7 @@ class SignupEventTests(AnalyticsCaptureMixin, TenantTestCase):
         parent = User.objects.get(email='dad@example.com')
         self.assert_event(
             'parent_signed_up',
-            distinct_id=parent.pk,
+            distinct_id=analytics.SCHOOL,
             properties={'linked_count': 0, 'role': 'parent'},
         )
         self.assert_not_sent('students_linked')
@@ -109,6 +112,7 @@ class SignupEventTests(AnalyticsCaptureMixin, TenantTestCase):
         ada = self._student('Ada', 1)
         parent = User.objects.create_user(email='mum@example.com', password=PASSWORD)
         SchoolMembership.objects.create(user=parent, role=SchoolMembership.Role.PARENT)
+        self.accept_analytics(parent)
         self.api.force_authenticate(user=parent)
         with self.committed():
             response = self.api.post(REDEEM_URL, {'code': self._code(ada)}, format='json')

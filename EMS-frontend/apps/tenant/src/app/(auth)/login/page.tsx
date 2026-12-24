@@ -20,7 +20,6 @@ import {
 } from "@/lib/api/auth";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
-import { track } from "@/lib/analytics";
 import { MARKETING_URL } from "@/lib/api/config";
 import { lookupSchoolName } from "@/lib/api/school";
 import { getTenantSlug } from "@/lib/api/tenant";
@@ -158,12 +157,6 @@ function LoginForm() {
       }
       setFormError("Unexpected login response. Try again.");
     } catch (err) {
-      if (err instanceof ApiRequestError && err.status >= 400 && err.status < 500) {
-        // 429: the account is locked after too many attempts (accounts.lockout).
-        const reason =
-          err.status === 429 ? "locked" : err.status === 400 || err.status === 401 ? "credentials" : "other";
-        track("login_failed", { reason });
-      }
       if (err instanceof ApiRequestError) {
         const mapped = mapDrfErrors(err.data);
         if (mapped.fields.email) setError("email", { message: mapped.fields.email });

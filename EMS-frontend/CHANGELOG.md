@@ -1,5 +1,14 @@
 # EMS-frontend changelog
 
+## Analytics only after a yes (2026-12-24)
+
+- **All three apps ask first.** PostHog doesn't start, store ids or send anything until the person accepts. The prompt gives only the purpose and links to the privacy policy. "Allow" is the primary button; "No thanks" is the same size beside it. `docs/analytics.md` has the details.
+- **School and platform apps:** the answer is saved on the account, not the browser. "Help improve Kowe" is off unless they accepted, and the platform app's Account page now has it too.
+- **kowe.app:** "Analytics choices" at the bottom of each page reopens the question. Clicks no longer send the text of what was clicked.
+- **Fixed:** signing out used to turn analytics back on for someone who had turned them off.
+- `login_failed` and `twofa_failed` are gone: they happen before anyone can have accepted.
+- New optional build variable `NEXT_PUBLIC_PRIVACY_URL` (tenant, platform): the policy link in the prompt.
+
 ## Feedback loop: account email and rage clicks (2026-12-15)
 
 - Identified persons in the tenant and platform apps now include `email` (the account email) alongside `first_name` and the internal flags. `identifyFromMe` already runs on login, session restore and profile update, so a returning user gets it on the next visit. Opt-out still drops the identify.

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Space_Grotesk, Inter, JetBrains_Mono, Kalam } from "next/font/google";
 import "./globals.css";
+import { AnalyticsConsent } from "@/components/AnalyticsConsent";
 import { SIGNUP_OPEN } from "@/lib/site";
 
 const spaceGrotesk = Space_Grotesk({
@@ -71,6 +72,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable} ${kalam.variable} antialiased`}
       >
         {children}
+        <AnalyticsConsent />
       </body>
     </html>
   );

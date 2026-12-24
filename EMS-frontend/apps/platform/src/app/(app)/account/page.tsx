@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button, Card, CardBody, Input, Label, PageHeader } from "@/components/ui";
+import { AnalyticsPreferenceCard } from "@/components/account/AnalyticsPreferenceCard";
 import { changePassword } from "@/lib/api/auth";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
@@ -122,6 +123,9 @@ export default function AccountPage() {
           </form>
         </CardBody>
       </Card>
+      <div className="mt-6">
+        <AnalyticsPreferenceCard />
+      </div>
     </div>
   );
 }
