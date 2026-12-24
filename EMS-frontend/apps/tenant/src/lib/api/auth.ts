@@ -177,6 +177,16 @@ export async function changePassword(current_password: string, new_password: str
   });
 }
 
+/** Erases your own account at every school. The API re-checks the password. */
+export async function deleteMyAccount(password: string, totp_code: string) {
+  return apiFetch<{ detail: string }>("/api/auth/delete-account/", {
+    method: "POST",
+    body: { password, totp_code },
+    auth: true,
+    scope: "tenant",
+  });
+}
+
 export type TwoFactorStatus = {
   enrolled: boolean;
   enrolled_at: string | null;

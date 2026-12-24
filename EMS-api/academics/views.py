@@ -353,9 +353,12 @@ class StudentViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
     queryset = Student.objects.prefetch_related('linking_codes').all()
     serializer_class = StudentSerializer
     permission_classes = [IsSchoolAdmin]
-    protected_delete_detail = (
-        'This student has invoices or other protected records and cannot be deleted.'
-    )
+
+    def destroy(self, request, *args, **kwargs):
+        """Delete the student. Payment records keep their name (academics/removal.py)."""
+        from academics.removal import remove_student
+
+        return Response(remove_student(self.get_object(), actor=request.user))
 
     def get_serializer_class(self):
         if self.action in ('retrieve', 'create', 'regenerate_linking_code'):

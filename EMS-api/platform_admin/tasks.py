@@ -13,6 +13,14 @@ def purge_stale_signups():
         return purge()
 
 
+@shared_task(name='platform_admin.run_retention')
+def run_retention():
+    """Nightly: delete what is past its period in the privacy policy."""
+    from platform_admin.retention import run
+
+    return run()
+
+
 @shared_task(name='platform_admin.provision_self_serve_school')
 def provision_self_serve_school(signup_id):
     """Create a self-serve school (EMS-Self-Serve-Signup-Playbook.md, D6)."""

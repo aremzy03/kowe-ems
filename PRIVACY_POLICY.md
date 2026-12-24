@@ -9,12 +9,11 @@ Draft. This policy is not in force.
 Highlighted brackets are still to be filled in. Before publishing, these must also be done:
 
 - Set PostHog to delete events after 1 year, or change the period if the plan doesn’t allow it.
-- Build the automatic deletions in “How long we keep it”. Only unfinished sign-ups are deleted today.
-- Build a way to delete an account, a school that leaves (its stored files too) and a student who has invoices.
-- Give school admins a way to delete attendance, remarks and parent contacts.
+- Run the nightly deletions on production: a dry run first (EMS-api/DEPLOYMENT.md), and set server logs to 30 days.
+- When someone deletes their account, delete their PostHog person too. It is a manual step today.
 - Confirm the providers’ locations: Contabo, Cloudflare R2, Paystack and Tally.
 - Sign data processing agreements with the providers, and agree one with each school.
-- Have a lawyer or licensed DPCO confirm the roles, legal bases, transfers abroad, children’s data and the six years for payment records.
+- Have a lawyer or licensed DPCO confirm that the founder can be the Data Protection Officer, the roles, legal bases, transfers abroad, children’s data and the six years for payment records.
 
 ## In short
 
@@ -28,7 +27,7 @@ Kowe is software that schools use for results, attendance, fees and messages to 
 
 ## Who is responsible for your data
 
-Kowe is run by [Registered company name], registered in Nigeria with number [RC number], of [Registered address]. “We” and “Kowe” in this policy mean that company.
+Kowe is run by Hivolt Ideal Solutions Nigeria Limited, registered in Nigeria with number RC 1641213, of Block 1, Flat 10 Barbeach Towers, Off Bishop Oluwole Street, Victoria Island, Lagos. “We” and “Kowe” in this policy mean that company.
 
 The Nigeria Data Protection Act 2023 gives different duties to whoever decides how data is used:
 
@@ -172,10 +171,11 @@ The Act allows this where the company receiving the data must protect it to an a
 |---|---|---|
 | Results, report cards, transcripts and the student details on them | While the school uses Kowe | Former students ask for transcripts years later |
 | Attendance, remarks and parent contacts | The school decides, while it uses Kowe | These are the school’s records |
-| Invoices, payments and receipts | 6 years after the payment | Accounting and tax |
-| A school that leaves Kowe | Deleted within 90 days, except payment records | Time for the school to export its records |
-| Staff, access and activity history | 2 years | Looking into misuse |
-| Accounts not linked to any school | 6 months | In case you return or join another school |
+| Invoices, payments and receipts, with the student’s name and admission number | 6 years after the last payment or change, while the school uses Kowe | Accounting and tax |
+| A school that leaves Kowe | Everything deleted within 90 days. We keep only a list of its online payments: reference, amount and date, with no names of people | Time for the school to export its records, and our own accounts |
+| Staff, access and activity history | 2 years. If your school deletes you from its staff, your name stays in it until then | Looking into misuse |
+| Staff accounts | Until the school deletes them | The school manages its staff |
+| Parent accounts not linked to any school | 6 months | In case you return or join another school |
 | Message and invite history | 1 year | Checking whether a message arrived |
 | Raw payment notices from Paystack | 90 days | Fixing payment problems |
 | Server logs | 30 days | Security and fixing faults |
@@ -186,7 +186,7 @@ The Act allows this where the company receiving the data must protect it to an a
 | Waitlist answers | 6 months after Kowe opens | Telling you when Kowe opens |
 | Backups | Up to 35 days | Recovering from a fault. Deleted data can stay in a backup for this long |
 
-**Draft note:** of these, only unfinished sign-ups and replays are deleted automatically today.
+**Draft note:** these deletions are built but not running on the live servers yet. Waitlist answers are deleted by hand.
 
 ## How we protect it
 
@@ -215,13 +215,17 @@ Under the Act you can ask to:
 
 **For school records,** such as a mark, an attendance entry or a phone number the school holds, ask the school. If you ask us, we'll pass it on and help the school answer.
 
-**For your account, a sign-up or analytics,** write to [Privacy email address]. We reply within 30 days, usually free of charge. We may ask you to prove who you are, so we don't give your data to someone else.
+**To delete a parent account,** open Account in Kowe and use “Delete my account”. The school keeps its own records.
+
+**To delete a staff account,** ask an admin at your school. If the school doesn't answer, write to us and we'll follow it up with them.
+
+**For anything else about your account, a sign-up or analytics,** write to [privacy@kowe.app](mailto:privacy@kowe.app). We reply within 30 days, usually free of charge. We may ask you to prove who you are, so we don't give your data to someone else.
 
 Sometimes we or the school must keep something, such as a payment record. If so, we'll tell you why.
 
 ## Complaints
 
-Please tell us first at [Privacy email address], so we can try to put it right. You don't have to: you can complain to the Nigeria Data Protection Commission at any time, at [ndpc.gov.ng/contact](https://ndpc.gov.ng/contact/) or [info@ndpc.gov.ng](mailto:info@ndpc.gov.ng).
+Please tell us first at [privacy@kowe.app](mailto:privacy@kowe.app), so we can try to put it right. You don't have to: you can complain to the Nigeria Data Protection Commission at any time, at [ndpc.gov.ng/contact](https://ndpc.gov.ng/contact/) or [info@ndpc.gov.ng](mailto:info@ndpc.gov.ng).
 
 ## Changes to this policy
 
@@ -229,8 +233,8 @@ When we change this policy we'll update the date at the top. If a change affects
 
 ## Contact us
 
-- **Data Protection Officer:** [Name]
-- **Email:** [Privacy email address]
-- **Post:** [Registered company name], [Registered address]
+- **Data Protection Officer:** Abdulmalik Aremu, [abdulmalikaremu@kowe.app](mailto:abdulmalikaremu@kowe.app)
+- **Email:** [privacy@kowe.app](mailto:privacy@kowe.app)
+- **Post:** Hivolt Ideal Solutions Nigeria Limited, Block 1, Flat 10 Barbeach Towers, Off Bishop Oluwole Street, Victoria Island, Lagos
 
 [Back to kowe.app](https://kowe.app)

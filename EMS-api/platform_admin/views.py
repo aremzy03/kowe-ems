@@ -13,10 +13,12 @@ from accounts.throttles import AuthUserThrottle
 from platform_admin.services import (
     InvalidRevenuePeriod,
     change_tenant_address,
+    cancel_tenant_deletion,
     delete_tenant,
     invite_tenant_admin,
     provision_tenant,
     revenue_overview,
+    schedule_tenant_deletion,
     tenant_detail,
     tenant_root_domain,
     update_tenant,
@@ -120,6 +122,7 @@ def _tenant_row(tenant):
         'created_via': tenant.created_via,
         'created_at': tenant.created_at,
         'state': tenant.state,
+        'deletion_due_on': tenant.deletion_due_on,
     }
 
 
@@ -159,6 +162,10 @@ class TenantChangeAddressSerializer(_StepUpSerializer):
 
 class TenantDeleteSerializer(_StepUpSerializer):
     pass
+
+
+class TenantScheduleDeletionSerializer(_StepUpSerializer):
+    due_on = serializers.DateField()
 
 
 def _school_or_404(pk):
@@ -321,8 +328,8 @@ class PlatformTenantDeleteView(APIView):
     """
     POST /api/platform/tenants/{id}/delete/ {confirm_slug, password, totp_code?}
 
-    Permanently deletes an inactive school with no online payment records,
-    including its schema. Re-verifies the operator like change-address.
+    Permanently deletes an inactive school, its schema and files, now.
+    Re-verifies the operator like change-address.
     """
 
     permission_classes = [IsPlatformAdmin]
@@ -339,6 +346,38 @@ class PlatformTenantDeleteView(APIView):
         except DjangoValidationError as exc:
             return _validation_response(exc)
         return Response({'detail': 'School deleted.', **snapshot})
+
+
+class PlatformTenantScheduleDeletionView(APIView):
+    """
+    /api/platform/tenants/{id}/scheduled-deletion/
+
+    POST {due_on, confirm_slug, password, totp_code?}: the school is leaving;
+    delete it on that day. It keeps working until then.
+    DELETE: cancel it.
+    """
+
+    permission_classes = [IsPlatformAdmin]
+    throttle_classes = [AuthUserThrottle]
+
+    def post(self, request, pk):
+        tenant = _school_or_404(pk)
+        if tenant is None:
+            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        serializer = TenantScheduleDeletionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            schedule_tenant_deletion(tenant, actor=request.user, **serializer.validated_data)
+        except DjangoValidationError as exc:
+            return _validation_response(exc)
+        return Response({**_tenant_row(tenant), **tenant_detail(tenant)})
+
+    def delete(self, request, pk):
+        tenant = _school_or_404(pk)
+        if tenant is None:
+            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        cancel_tenant_deletion(tenant, actor=request.user)
+        return Response({**_tenant_row(tenant), **tenant_detail(tenant)})
 
 
 class PlatformWebhookLogListView(APIView):

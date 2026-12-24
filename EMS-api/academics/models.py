@@ -308,7 +308,14 @@ class ClassTeacherAssignment(models.Model):
 
 
 class StudentManager(models.Manager):
-    """Manager with helpers for student + linking-code creation."""
+    """
+    The students a school works with. Leaves out students the school deleted
+    whose name is kept only on their payment records (``Student.removed_at``);
+    use ``Student.all_students`` for those.
+    """
+
+    def get_queryset(self):
+        return super().get_queryset().filter(removed_at__isnull=True)
 
     @transaction.atomic
     def create_with_linking_code(self, **kwargs):
@@ -334,18 +341,25 @@ class Student(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     first_name = models.CharField(max_length=150)
     last_name = models.CharField(max_length=150)
-    date_of_birth = models.DateField()
+    # Empty only on a removed student (see removed_at).
+    date_of_birth = models.DateField(null=True)
     gender = models.CharField(max_length=20, choices=Gender.choices)
     admission_number = models.CharField(max_length=50, db_index=True)
     admission_date = models.DateField()
+    # Deleted by the school while payment records still name the student.
+    # Everything but the name, admission number and those records is gone;
+    # the rest goes once the records are old enough (academics/removal.py).
+    removed_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     objects = StudentManager()
+    all_students = models.Manager()
 
     class Meta:
         ordering = ['last_name', 'first_name']
         constraints = [
             models.UniqueConstraint(
                 fields=['admission_number'],
+                condition=models.Q(removed_at__isnull=True),
                 name='uniq_student_admission_number',
             ),
         ]
@@ -775,6 +789,8 @@ class ActivityLog(models.Model):
         TRANSCRIPT_ISSUED = 'transcript_issued', 'Transcript issued'
         TRANSCRIPT_DECLINED = 'transcript_declined', 'Transcript request declined'
         TRANSCRIPT_REVOKED = 'transcript_revoked', 'Transcript revoked'
+        STUDENT_DELETED = 'student_deleted', 'Student deleted'
+        RECORDS_DELETED = 'records_deleted', 'Records deleted'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     action = models.CharField(max_length=30, choices=Action.choices, db_index=True)

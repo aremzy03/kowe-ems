@@ -4,6 +4,16 @@ Status snapshot as of **2026-11-11** (school-wide fees, combined Paystack checko
 
 Playbooks: `EMS-Phase0-Init-Playbook.md` through `EMS-Phase5-Init-Playbook.md`, and `EMS-Onboarding-Playbook.md`. Bruno collection: `bruno/` (Phases 0–5, Onboarding, Health).
 
+## Deletions (2026-12-24)
+
+- **Nightly clean-up:** `platform_admin.tasks.run_retention` (beat, 02:30) deletes what has passed its period in the privacy policy. `python manage.py run_retention --dry-run` counts without deleting. The periods and steps are in `platform_admin/retention.py`; a failing step is logged and the rest still run.
+- **Parent accounts:** `POST /api/auth/delete-account/` (password, plus the authenticator code where one is set up). Staff and platform operators are refused. Accounts in no school are erased after six months. The row is blanked, not removed (`accounts/erasure.py`).
+- **Staff:** only a school admin deletes them, with `POST /api/memberships/members/{id}/delete-account/` after deactivating them. Their account goes too unless another school uses it. The nightly job leaves deactivated staff alone.
+- **Students:** `DELETE /api/academics/students/{id}/` now works with invoices. It returns 200 with `payment_records_kept`. `Student.objects` hides removed students; finance uses `Student.all_students`. Their admission number can be used again.
+- **School records:** `POST /api/academics/records-deletion/` deletes attendance, remarks or parent contacts. It only counts unless `dry_run` is false.
+- **Schools:** `POST`/`DELETE /api/platform/tenants/{id}/scheduled-deletion/` sets or cancels a date up to 90 days away. A school with online payments can now be deleted: `PlatformTransactionLog` keeps the row with the school's name. Stored files are deleted too.
+- **Invoices and payments** go six years after their last activity, unpaid ones included.
+
 ## No charge on online payments (2026-12-24)
 
 - `PLATFORM_COMMISSION_PCT` is now `0.00` by default and in the env examples, until the business model is decided. An environment that sets it must be changed too. Schools already connected keep the percentage on their Paystack subaccount.

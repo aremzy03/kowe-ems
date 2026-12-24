@@ -7,8 +7,10 @@ import { Modal } from "@/components/ui/client";
 import { ApiRequestError } from "@/lib/api/client";
 import { mapDrfErrors } from "@/lib/api/errors";
 import {
+  cancelTenantDeletion,
   changeTenantAddress,
   deleteTenant,
+  scheduleTenantDeletion,
   type PlatformTenantDetail,
   type StepUp,
 } from "@/lib/api/platform";
@@ -16,6 +18,7 @@ import {
 type Props = {
   tenant: PlatformTenantDetail;
   onAddressChanged: (next: PlatformTenantDetail) => void;
+  onDeletionDateChanged: (next: PlatformTenantDetail) => void;
   onDeleted: (schoolName: string) => void;
 };
 
@@ -27,6 +30,17 @@ function readErrors(err: unknown): { fields: FieldErrors; form: string | null } 
     return { fields: mapped.fields, form: mapped.form ?? null };
   }
   return { fields: {}, form: err instanceof Error ? err.message : "Request failed" };
+}
+
+/** YYYY-MM-DD, `days` from today, in the operator's own time zone. */
+function dayFromNow(days: number) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+}
+
+function longDate(iso: string) {
+  return new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 }
 
 const EMPTY_STEP_UP: StepUp = { confirm_slug: "", password: "", totp_code: "" };
@@ -93,7 +107,7 @@ function StepUpFields({
   );
 }
 
-export function DangerZone({ tenant, onAddressChanged, onDeleted }: Props) {
+export function DangerZone({ tenant, onAddressChanged, onDeletionDateChanged, onDeleted }: Props) {
   const slug = tenant.slug;
   const rootDomain = (tenant.primary_domain ?? "").split(".").slice(1).join(".") || "localhost";
 
@@ -108,6 +122,31 @@ export function DangerZone({ tenant, onAddressChanged, onDeleted }: Props) {
   const [deleteStepUp, setDeleteStepUp] = useState<StepUp>(EMPTY_STEP_UP);
   const [deleteErrors, setDeleteErrors] = useState<FieldErrors>({});
   const [deleteFormError, setDeleteFormError] = useState<string | null>(null);
+
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [dueOn, setDueOn] = useState("");
+  const [leaveStepUp, setLeaveStepUp] = useState<StepUp>(EMPTY_STEP_UP);
+  const [leaveErrors, setLeaveErrors] = useState<FieldErrors>({});
+  const [leaveFormError, setLeaveFormError] = useState<string | null>(null);
+
+  const schedule = useMutation({
+    mutationFn: () => scheduleTenantDeletion(tenant.id, { ...leaveStepUp, due_on: dueOn }),
+    onSuccess: (next) => {
+      closeLeave();
+      onDeletionDateChanged(next);
+    },
+    onError: (err) => {
+      const { fields, form } = readErrors(err);
+      setLeaveErrors(fields);
+      setLeaveFormError(form);
+      setLeaveStepUp((v) => ({ ...v, password: "", totp_code: "" }));
+    },
+  });
+
+  const cancelLeave = useMutation({
+    mutationFn: () => cancelTenantDeletion(tenant.id),
+    onSuccess: onDeletionDateChanged,
+  });
 
   const change = useMutation({
     mutationFn: () =>
@@ -142,13 +181,19 @@ export function DangerZone({ tenant, onAddressChanged, onDeleted }: Props) {
   });
 
   function closeAddress() {
-    if (change.isPending) return;
     setAddressOpen(false);
     setNewSlug("");
     setKeepOld(true);
     setAddressStepUp(EMPTY_STEP_UP);
     setAddressErrors({});
     setAddressFormError(null);
+  }
+
+  function closeLeave() {
+    setLeaveOpen(false);
+    setLeaveStepUp(EMPTY_STEP_UP);
+    setLeaveErrors({});
+    setLeaveFormError(null);
   }
 
   function closeDelete() {
@@ -162,6 +207,7 @@ export function DangerZone({ tenant, onAddressChanged, onDeleted }: Props) {
   const typedMatches = (typed: string) => typed.trim().toLowerCase() === slug.toLowerCase();
   const canChange =
     newSlug.trim() && typedMatches(addressStepUp.confirm_slug) && addressStepUp.password;
+  const canSchedule = dueOn && typedMatches(leaveStepUp.confirm_slug) && leaveStepUp.password;
   const canDelete = typedMatches(deleteStepUp.confirm_slug) && deleteStepUp.password;
   const members = Object.values(tenant.members ?? {}).reduce((sum, n) => sum + (n ?? 0), 0);
 
@@ -186,9 +232,48 @@ export function DangerZone({ tenant, onAddressChanged, onDeleted }: Props) {
             </Button>
           </div>
 
+          <div className="flex flex-col gap-3 border-b border-rule pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="font-semibold">School is leaving</p>
+              <p className="text-sm text-ink/70">
+                {tenant.deletion_due_on
+                  ? `The school and all its data will be deleted on ${longDate(tenant.deletion_due_on)}.`
+                  : "Set a date to delete the school. It keeps working until then, so its admins can download their records."}
+              </p>
+              {cancelLeave.isError ? (
+                <p role="alert" className="text-sm text-danger-ink">
+                  {readErrors(cancelLeave.error).form ?? "Could not cancel the deletion"}
+                </p>
+              ) : null}
+            </div>
+            {tenant.deletion_due_on ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="shrink-0"
+                disabled={cancelLeave.isPending}
+                onClick={() => cancelLeave.mutate()}
+              >
+                {cancelLeave.isPending ? "Cancelling…" : "Cancel deletion"}
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="shrink-0"
+                onClick={() => {
+                  setDueOn(dayFromNow(30));
+                  setLeaveOpen(true);
+                }}
+              >
+                Schedule deletion
+              </Button>
+            )}
+          </div>
+
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="font-semibold">Delete school</p>
+              <p className="font-semibold">Delete school now</p>
               <p className="text-sm text-ink/70">
                 {tenant.can_delete
                   ? "Permanently deletes the school and all its data. This cannot be undone."
@@ -210,7 +295,7 @@ export function DangerZone({ tenant, onAddressChanged, onDeleted }: Props) {
 
       <Modal
         open={addressOpen}
-        onClose={closeAddress}
+        onClose={() => !change.isPending && closeAddress()}
         title="Change web address"
         footer={
           <>
@@ -290,6 +375,63 @@ export function DangerZone({ tenant, onAddressChanged, onDeleted }: Props) {
       </Modal>
 
       <Modal
+        open={leaveOpen}
+        onClose={() => !schedule.isPending && closeLeave()}
+        title="Schedule deletion"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeLeave} disabled={schedule.isPending}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => schedule.mutate()}
+              disabled={!canSchedule || schedule.isPending}
+            >
+              {schedule.isPending ? "Scheduling…" : "Schedule deletion"}
+            </Button>
+          </>
+        }
+      >
+        <form
+          className="space-y-4 text-sm"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (canSchedule) schedule.mutate();
+          }}
+        >
+          <p>
+            On this date, <span className="font-semibold">{tenant.school_name}</span> and everything stored for it are
+            deleted for good, including its invoices and payment records. You can cancel until then.
+          </p>
+          <div className="space-y-1.5">
+            <Label htmlFor="leave-date">Delete on</Label>
+            <Input
+              id="leave-date"
+              type="date"
+              min={dayFromNow(1)}
+              max={dayFromNow(90)}
+              value={dueOn}
+              onChange={(e) => setDueOn(e.target.value)}
+            />
+            <p className="text-ink/70">At most 90 days from today.</p>
+            {leaveErrors.due_on ? <p className="text-danger-ink">{leaveErrors.due_on}</p> : null}
+          </div>
+          <p className="text-ink/70">
+            The school&apos;s admins are emailed now and again a week before, asking them to download their records.
+          </p>
+          <StepUpFields
+            idPrefix="leave"
+            slug={slug}
+            value={leaveStepUp}
+            errors={leaveErrors}
+            onChange={setLeaveStepUp}
+          />
+          {leaveFormError ? <p className="font-medium text-danger-ink">{leaveFormError}</p> : null}
+        </form>
+      </Modal>
+
+      <Modal
         open={deleteOpen}
         onClose={closeDelete}
         title="Delete school"
@@ -320,12 +462,13 @@ export function DangerZone({ tenant, onAddressChanged, onDeleted }: Props) {
             <p className="mt-1">
               Everything stored for <span className="font-semibold">{tenant.school_name}</span> is
               deleted: {tenant.student_count} student record{tenant.student_count === 1 ? "" : "s"},{" "}
-              {members} membership{members === 1 ? "" : "s"}, results, attendance, invoices and
-              its bank-account record. The address {tenant.primary_domain} is freed for reuse.
+              {members} membership{members === 1 ? "" : "s"}, results, attendance, invoices,
+              stored files and its bank-account record. The address {tenant.primary_domain} is freed for reuse.
             </p>
           </div>
           <p className="text-ink/70">
-            People&apos;s sign-in accounts are kept, because they may belong to other schools.
+            Kowe keeps its own list of the school&apos;s online payments (reference, amount and date). Accounts that
+            belong to no other school are erased after six months.
           </p>
           <StepUpFields
             idPrefix="del"

@@ -11,6 +11,7 @@ from platform_admin.views import (
     PlatformTenantDeleteView,
     PlatformTenantDetailView,
     PlatformTenantListView,
+    PlatformTenantScheduleDeletionView,
     PlatformWebhookLogListView,
 )
 
@@ -64,6 +65,11 @@ urlpatterns = [
         'tenants/<uuid:pk>/delete/',
         PlatformTenantDeleteView.as_view(),
         name='platform-tenant-delete',
+    ),
+    path(
+        'tenants/<uuid:pk>/scheduled-deletion/',
+        PlatformTenantScheduleDeletionView.as_view(),
+        name='platform-tenant-scheduled-deletion',
     ),
     path(
         'webhooks/',

@@ -19,6 +19,8 @@ Key layout::
     {schema}/branding/signature-{uuid}.{ext}
 """
 
+import re
+
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import connection
@@ -93,3 +95,40 @@ def delete(key: str) -> None:
 
 def exists(key: str) -> bool:
     return default_storage.exists(_own(key))
+
+
+def delete_school_files(schema_name: str) -> int:
+    """
+    Delete every file of a school that no longer exists.
+
+    The one function that works outside a school's own schema, so it refuses
+    a school that is still there. Returns how many files were deleted.
+    """
+    from django_tenants.utils import get_tenant_model
+
+    if not re.fullmatch(r'[a-z][a-z0-9_]*', schema_name) or schema_name == get_public_schema_name():
+        raise StorageKeyError(f'Not a school: {schema_name!r}')
+    if get_tenant_model().objects.filter(schema_name=schema_name).exists():
+        raise StorageKeyError(f'{schema_name} still exists; its files are kept.')
+    return _delete_folder(schema_name)
+
+
+def _delete_folder(path: str) -> int:
+    try:
+        folders, files = default_storage.listdir(path)
+    except FileNotFoundError:
+        return 0
+    count = 0
+    for name in files:
+        if name:
+            default_storage.delete(f'{path}/{name}')
+            count += 1
+    for name in folders:
+        if name:
+            count += _delete_folder(f'{path}/{name}')
+    try:
+        default_storage.path(path)
+    except NotImplementedError:
+        return count  # R2 has no folders
+    default_storage.delete(path)
+    return count

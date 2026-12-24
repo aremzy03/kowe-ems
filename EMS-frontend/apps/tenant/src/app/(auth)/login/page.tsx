@@ -187,6 +187,11 @@ function LoginForm() {
             Password updated. Sign in with your new password.
           </p>
         ) : null}
+        {searchParams.get("deleted") ? (
+          <p className="mb-4 rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-success px-3 py-2 text-sm font-medium">
+            Your account has been deleted.
+          </p>
+        ) : null}
         {searchParams.get("continue") ? (
           <p className="mb-4 rounded-[var(--radius-nb-sm)] border-[1.5px] border-ink bg-wash-info px-3 py-2 text-sm font-medium">
             Your school is ready. Sign in to continue.

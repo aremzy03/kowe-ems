@@ -90,6 +90,10 @@ const icons: Record<string, { d: string; viewBox?: string }> = {
   activity: {
     d: "M12 7v5l3 2M4.5 12a7.5 7.5 0 107.5-7.5A7.6 7.6 0 006 7.4M4 4v3.5h3.5",
   },
+  // An archive box.
+  oldRecords: {
+    d: "M4 5h16v4H4V5zm1.5 4v10h13V9M10 13h4",
+  },
   announcements: {
     d: "M4 10v4h3l6 4V6L7 10H4zM16 9.5a3.5 3.5 0 010 5M18.5 7a7 7 0 010 10",
   },
@@ -133,6 +137,7 @@ function iconKeyForHref(href: string): keyof typeof icons {
   if (href.endsWith("/notifications")) return "notifications";
   if (href.endsWith("/announcements")) return "announcements";
   if (href.endsWith("/activity")) return "activity";
+  if (href.endsWith("/old-records")) return "oldRecords";
   if (href.endsWith("/setup")) return "setup";
   if (href.endsWith("/calendar")) return "calendar";
   if (href.endsWith("/discounts")) return "discounts";

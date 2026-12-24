@@ -5,6 +5,7 @@ from academics.school_profile import SchoolProfileImageView, SchoolProfileView
 from academics.calendar import CalendarEventViewSet, TermCalendarView
 from academics.export_views import StudentExportView
 from academics.parent_account import MyContactView
+from academics.records_deletion import RecordsDeletionView
 from academics import timetable_views as tt
 from academics.teacher_class import MyFormClassView
 from academics.setup import SetupFinishView, SetupReopenView, SetupSkipView, SetupView
@@ -57,6 +58,7 @@ router.register(
 )
 
 urlpatterns = [
+    path('records-deletion/', RecordsDeletionView.as_view(), name='records-deletion'),
     path('todos/', AdminTodosView.as_view(), name='admin-todos'),
     path('setup/', SetupView.as_view(), name='school-setup'),
     path('setup/skip/', SetupSkipView.as_view(), name='school-setup-skip'),

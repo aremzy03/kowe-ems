@@ -67,9 +67,9 @@ class SchoolMembershipViewSet(
     List / retrieve / PATCH ``role`` and ``is_active``. Create stays on
     invite-accept and parent signup — POST is not allowed here.
 
-    Destroy is a **soft deactivate** (``is_active=false``). Users in the
-    public schema are never deleted. PATCH ``is_active=false`` does the
-    same thing.
+    Destroy is a **soft deactivate** (``is_active=false``). PATCH
+    ``is_active=false`` does the same thing. ``delete-account`` then removes
+    the person for good.
 
     Default list is staff roles (admin / teacher / bursar). Parents are
     omitted unless ``?role=parent`` (or another explicit ``?role=``).
@@ -77,7 +77,7 @@ class SchoolMembershipViewSet(
 
     serializer_class = SchoolMembershipSerializer
     permission_classes = [IsSchoolAdmin]
-    # POST only reaches the reset-2fa action; there is no create.
+    # POST only reaches reset-2fa and delete-account; there is no create.
     http_method_names = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options']
     lookup_value_regex = r'[0-9a-f-]{36}'
     queryset = SchoolMembership.objects.select_related('user').all()
@@ -176,6 +176,36 @@ class SchoolMembershipViewSet(
             },
             status=status.HTTP_200_OK,
         )
+
+    @action(detail=True, methods=['post'], url_path='delete-account')
+    def delete_account(self, request, pk=None):
+        """
+        POST /api/memberships/members/{id}/delete-account/
+
+        Admin only. Deletes a staff member whose access was already removed,
+        and their account if no other school uses it. Staff can't do this
+        themselves (accounts/erasure.py).
+        """
+        from accounts.erasure import delete_staff_member
+        from accounts.passwords import send_account_deleted_email
+
+        membership = self.get_object()
+        problem = None
+        if membership.role == SchoolMembership.Role.PARENT:
+            problem = 'Only staff can be deleted here.'
+        elif membership.is_active:
+            # Also keeps the last admin safe: they can't be deactivated.
+            problem = 'Deactivate this person first.'
+        if problem:
+            return Response({'detail': problem}, status=status.HTTP_400_BAD_REQUEST)
+        email = membership.user.email
+        erased = delete_staff_member(membership, actor=request.user)
+        if erased:
+            tenant = getattr(request, 'tenant', None)
+            send_account_deleted_email(
+                email, by_school=getattr(tenant, 'school_name', None) or connection.schema_name,
+            )
+        return Response({'account_deleted': erased})
 
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):

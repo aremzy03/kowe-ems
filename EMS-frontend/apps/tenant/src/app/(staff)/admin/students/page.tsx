@@ -36,6 +36,7 @@ import {
   type ParentStatus,
   type Student,
   type StudentListParams,
+  DELETE_STUDENT_WARNING,
 } from "@/lib/api/academics";
 import { formatApiError } from "@/lib/api/errors";
 import { fetchPage, LIST_PAGE_SIZE } from "@/lib/api/paginate";
@@ -728,7 +729,7 @@ function AdminStudentsInner() {
             ? `Delete ${studentName(pendingDelete) || "this student"}?`
             : "Delete student?"
         }
-        description="This cannot be undone. Students with invoices or other protected records cannot be deleted."
+        description={DELETE_STUDENT_WARNING}
         pending={removeStudent.isPending}
       />
 

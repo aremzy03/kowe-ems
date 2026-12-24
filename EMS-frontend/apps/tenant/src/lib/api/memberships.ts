@@ -108,6 +108,13 @@ export const membershipsApi = {
         method: "DELETE",
         auth: true,
       }),
+    /** Deactivated staff only. Their account goes too, unless another school uses it. */
+    deleteAccount: (id: string) =>
+      apiFetch<{ account_deleted: boolean }>(`/api/memberships/members/${id}/delete-account/`, {
+        method: "POST",
+        body: {},
+        auth: true,
+      }),
   },
   invites: {
     /** Every invite with this status (all pages). */

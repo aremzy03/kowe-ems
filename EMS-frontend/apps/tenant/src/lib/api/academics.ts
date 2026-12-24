@@ -227,6 +227,9 @@ export type ClassTeacherAssignment = {
   term_name?: string;
 };
 
+export const DELETE_STUDENT_WARNING =
+  "Their results, attendance, report cards and parent contacts are deleted, and this cannot be undone. If they have invoices, payment records are kept for six years with their name.";
+
 export const academicsApi = {
   sessions: {
     list: () => listResource<Session>("/api/academics/sessions/"),

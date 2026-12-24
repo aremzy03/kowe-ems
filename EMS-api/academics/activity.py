@@ -49,6 +49,8 @@ def _person(user):
         return None
     # get_full_name() falls back to the email; the page shows the email itself.
     name = f'{user.first_name} {user.last_name}'.strip()
+    if user.erased_at:
+        return {'id': str(user.pk), 'name': name or 'Deleted account', 'email': ''}
     return {'id': str(user.pk), 'name': name, 'email': user.email}
 
 
@@ -218,6 +220,8 @@ def _staff(f):
                 f"{d.get('invited', 0)} invited, {d.get('assigned', 0)} given classes"
                 + (f" ({d['file_name']})" if d.get('file_name') else '')
             )
+        if row.action == MembershipAuditLog.Action.ACCOUNT_DELETED:
+            summary = f"{d.get('name') or 'Someone'} ({role or 'Member'})"
         if d.get('skipped'):
             summary += " · couldn't assign: " + ', '.join(d['skipped'])
         yield _entry(
@@ -282,6 +286,13 @@ def _school(f):
             else:
                 summary = f"{who}: {d.get('reason', '')}"
             link = {'href': '/admin/transcripts', 'label': 'Transcripts'}
+        elif row.action == ActivityLog.Action.STUDENT_DELETED:
+            summary = f"Admission number {d.get('admission_number', '')}"
+            if d.get('payment_records_kept'):
+                summary += ', payment records kept'
+            link = {'href': '/admin/students', 'label': 'Students'}
+        elif row.action == ActivityLog.Action.RECORDS_DELETED:
+            summary = f"{d.get('what', '')}, {d.get('scope', '')} ({_n(d.get('count'), 'record')})"
         elif row.action == ActivityLog.Action.REPORT_CARDS_REGENERATED:
             summary = f"{d.get('class_label', '')}, {d.get('term_label', '')} ({_n(d.get('students'), 'student')})"
             link = {'href': '/admin/results', 'label': 'Results'}

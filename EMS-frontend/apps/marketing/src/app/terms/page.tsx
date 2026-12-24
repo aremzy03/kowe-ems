@@ -254,12 +254,16 @@ export default function TermsPage() {
         <H3>If you want to leave</H3>
         <List>
           <li>
-            <strong>A school</strong> can leave at any time by writing to <SupportEmail />. Export your records first; we
-            can help. We delete them within 90 days, except payment records the law makes us keep.
+            <strong>A school</strong> can leave at any time by writing to <SupportEmail />. Export your records first,
+            including your payment records, which you may have to keep by law; we can help. We agree a date with you, at
+            most 90 days away, and then delete everything. We keep only our own list of the school&apos;s online payments:
+            reference, amount and date.
           </li>
           <li>
-            <strong>Staff and parents</strong> can ask us to close their account at any time. The school keeps its own
-            records.
+            <strong>A parent</strong> can delete their account at any time, in Account. The school keeps its own records.
+          </li>
+          <li>
+            <strong>Staff</strong> accounts are managed by the school. To leave, ask a school admin to delete yours.
           </li>
         </List>
         <H3>If we suspend or close an account or school</H3>

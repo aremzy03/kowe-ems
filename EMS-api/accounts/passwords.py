@@ -7,6 +7,8 @@ working once used or once the password changes. Every successful reset
 or change blacklists the user's outstanding refresh tokens.
 """
 
+import logging
+
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
@@ -16,6 +18,8 @@ from rest_framework_simplejwt.token_blacklist.models import (
     BlacklistedToken,
     OutstandingToken,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def revoke_refresh_tokens(user) -> int:
@@ -67,3 +71,22 @@ def send_password_reset_email(request, user) -> None:
         recipient_list=[user.email],
         fail_silently=False,
     )
+
+
+def send_account_deleted_email(email, *, by_school='') -> None:
+    """Tell the person. ``by_school``: an admin there did it. Never fails the deletion."""
+    how = f'by an admin at {by_school}' if by_school else 'as asked from your account page'
+    try:
+        send_mail(
+            subject='Your Kowe account was deleted',
+            message=(
+                f'Your Kowe account was deleted, {how}.\n\n'
+                'The school still holds its own records. If you have a question, '
+                'or this was a mistake, contact the school.\n'
+            ),
+            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
+            recipient_list=[email],
+            fail_silently=False,
+        )
+    except Exception:
+        logger.exception('Could not send the account-deleted email')

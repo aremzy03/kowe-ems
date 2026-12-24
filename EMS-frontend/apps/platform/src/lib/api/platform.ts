@@ -42,6 +42,8 @@ export type PlatformTenantDetail = PlatformTenant & {
   last_webhook_at: string | null;
   domains: { domain: string; is_primary: boolean }[];
   can_delete: boolean;
+  /** Set when the school is leaving: the day it is deleted. */
+  deletion_due_on: string | null;
   delete_blocked_reason: string | null;
   history: {
     action: string;
@@ -128,7 +130,22 @@ export async function changeTenantAddress(
   );
 }
 
-/** Permanently deletes an inactive school with no payment records. */
+/** The school is leaving: delete it on `due_on` (YYYY-MM-DD, at most 90 days away). */
+export async function scheduleTenantDeletion(id: string, input: StepUp & { due_on: string }) {
+  return apiFetch<PlatformTenantDetail>(
+    `/api/platform/tenants/${encodeURIComponent(id)}/scheduled-deletion/`,
+    { method: "POST", body: input, auth: true, scope: "platform" },
+  );
+}
+
+export async function cancelTenantDeletion(id: string) {
+  return apiFetch<PlatformTenantDetail>(
+    `/api/platform/tenants/${encodeURIComponent(id)}/scheduled-deletion/`,
+    { method: "DELETE", auth: true, scope: "platform" },
+  );
+}
+
+/** Permanently deletes an inactive school now. */
 export async function deleteTenant(id: string, input: StepUp) {
   return apiFetch<{ detail: string; school_name: string; schema_name: string; address: string }>(
     `/api/platform/tenants/${encodeURIComponent(id)}/delete/`,

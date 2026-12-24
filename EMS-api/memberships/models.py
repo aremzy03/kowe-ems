@@ -134,6 +134,7 @@ class MembershipAuditLog(models.Model):
         INVITE_ACCEPTED = 'invite_accepted', 'Invite accepted'
         STAFF_IMPORTED = 'staff_imported', 'Staff imported'
         SCHOOL_CREATED = 'school_created', 'School created'
+        ACCOUNT_DELETED = 'account_deleted', 'Account deleted'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     action = models.CharField(max_length=30, choices=Action.choices, db_index=True)

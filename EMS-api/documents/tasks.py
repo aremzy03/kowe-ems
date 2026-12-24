@@ -47,6 +47,31 @@ def delete_objects(self, keys, schema_name):
     return len(keys)
 
 
+@shared_task(name='documents.delete_school_files', bind=True, acks_late=True, max_retries=5)
+def delete_school_files(self, audit_id):
+    """
+    Delete the files of a deleted school, then mark its audit entry done.
+
+    The nightly clean-up queues this again for any entry still not done.
+    """
+    from django_tenants.utils import get_public_schema_name
+
+    from platform_admin.models import PlatformAuditLog
+
+    with schema_context(get_public_schema_name()):
+        entry = PlatformAuditLog.objects.get(pk=audit_id, action=PlatformAuditLog.Action.DELETED)
+        try:
+            count = storage.delete_school_files(entry.schema_name)
+        except storage.StorageKeyError:
+            logger.exception('Files of deleted school %s were not deleted', entry.schema_name)
+            return None
+        except Exception as exc:
+            raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)
+        entry.details = {**entry.details, 'files': 'deleted', 'file_count': str(count)}
+        entry.save(update_fields=['details'])
+        return count
+
+
 GENERATE_MAX_RETRIES = 3
 
 

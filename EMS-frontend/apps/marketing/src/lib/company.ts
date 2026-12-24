@@ -1,22 +1,23 @@
 /**
  * Who runs Kowe, for the legal pages. null = not known yet: the page shows a
- * marked placeholder. Fill these in once the CAC registration is done.
+ * marked placeholder.
  *
  * next.config.ts imports this file, so keep it free of "@/" imports.
  */
 export const COMPANY = {
   /** As on the CAC certificate, e.g. "Example Technologies Ltd". */
-  legalName: null as string | null,
+  legalName: "Hivolt Ideal Solutions Nigeria Limited" as string | null,
   /** CAC registration number, e.g. "RC 1234567". */
-  registrationNumber: null as string | null,
+  registrationNumber: "RC 1641213" as string | null,
   /** A public address in Nigeria where people can write to the company. */
-  address: null as string | null,
+  address: "Block 1, Flat 10 Barbeach Towers, Off Bishop Oluwole Street, Victoria Island, Lagos" as string | null,
   /** The inbox for privacy questions and requests. Someone must read it. */
-  privacyEmail: null as string | null,
+  privacyEmail: "privacy@kowe.app" as string | null,
   /** The inbox for everything else: support, billing, notices under the Terms. */
-  supportEmail: null as string | null,
+  supportEmail: "support@kowe.app" as string | null,
   /** The Data Protection Officer's name, or the role and firm if outsourced. */
-  dpoName: null as string | null,
+  dpoName: "Abdulmalik Aremu" as string | null,
+  dpoEmail: "abdulmalikaremu@kowe.app" as string | null,
 };
 
 /** The date the policy takes effect, e.g. "1 February 2027". Set it last. */
@@ -28,12 +29,11 @@ export const PRIVACY_EFFECTIVE_DATE: string | null = null;
  */
 export const PRIVACY_TODO: string[] = [
   "Set PostHog to delete events after 1 year, or change the period if the plan doesn’t allow it.",
-  "Build the automatic deletions in “How long we keep it”. Only unfinished sign-ups are deleted today.",
-  "Build a way to delete an account, a school that leaves (its stored files too) and a student who has invoices.",
-  "Give school admins a way to delete attendance, remarks and parent contacts.",
+  "Run the nightly deletions on production: a dry run first (EMS-api/DEPLOYMENT.md), and set server logs to 30 days.",
+  "When someone deletes their account, delete their PostHog person too. It is a manual step today.",
   "Confirm the providers’ locations: Contabo, Cloudflare R2, Paystack and Tally.",
   "Sign data processing agreements with the providers, and agree one with each school.",
-  "Have a lawyer or licensed DPCO confirm the roles, legal bases, transfers abroad, children’s data and the six years for payment records.",
+  "Have a lawyer or licensed DPCO confirm that the founder can be the Data Protection Officer, the roles, legal bases, transfers abroad, children’s data and the six years for payment records.",
 ];
 
 const companyKnown = Object.values(COMPANY).every(Boolean);
@@ -58,7 +58,6 @@ export const TERMS_TODO: string[] = [
   "Make a Paystack test payment at 0% to confirm that Kowe pays nothing and Paystack’s fee comes out of the school’s share.",
   "Show the Terms to parents and staff when they create an account, and record the acceptance of schools we set up ourselves. Only school owners who sign up at kowe.app agree today.",
   "Finish the data processing agreement that schools sign with us.",
-  "Build the deletion of a school that leaves. One that has taken online payments can’t be deleted today.",
   "Publish the Privacy Policy first or together with these Terms.",
   "Have a lawyer check it all, especially the liability, refund and ending sections against the Federal Competition and Consumer Protection Act.",
 ];

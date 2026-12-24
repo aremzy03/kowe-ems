@@ -55,6 +55,8 @@ function historyDetail(entry: PlatformTenantDetail["history"][number]): string {
       }`;
     case "admin_invited":
       return d.email ?? "";
+    case "deletion_scheduled":
+      return d.due_on ? `for ${d.due_on}` : "";
     case "provisioned":
       return d.address ? `${d.address}, first admin ${d.admin_email ?? "?"}` : "";
     default:
@@ -422,6 +424,14 @@ function TenantDetail() {
         onAddressChanged={(next) => {
           afterChange(next);
           setToast(`Address changed to ${next.primary_domain}. The school's admins were emailed.`);
+        }}
+        onDeletionDateChanged={(next) => {
+          afterChange(next);
+          setToast(
+            next.deletion_due_on
+              ? "Deletion scheduled. The school's admins were emailed."
+              : "Deletion cancelled. The school's admins were emailed.",
+          );
         }}
         onDeleted={(schoolName) => {
           void queryClient.invalidateQueries({ queryKey: ["platform", "tenants"] });

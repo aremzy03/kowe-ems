@@ -25,6 +25,9 @@ PDF = 'application/pdf'
 # worker restart redoes little work, large enough to keep queue overhead low.
 REPORT_CARD_CHUNK = 25
 
+# Files per delete_objects task.
+DELETE_CHUNK = 500
+
 KeyParts = Sequence | Callable[[int], Sequence]
 
 
@@ -128,6 +131,31 @@ def discard_current(kind, object_ids: Iterable) -> int:
     # an orphaned object only costs storage.
     transaction.on_commit(_enqueue, robust=True)
     return count
+
+
+def delete_documents(docs) -> int:
+    """Delete these documents for good: every version's row, and its file
+    after commit. For erasing data; ``discard_current`` keeps the history."""
+    keys = list(docs.values_list('storage_key', flat=True))
+    if not keys:
+        return 0
+    docs.delete()
+    schema_name = connection.schema_name
+
+    def _enqueue():
+        from documents.tasks import delete_objects
+
+        for start in range(0, len(keys), DELETE_CHUNK):
+            chunk = keys[start:start + DELETE_CHUNK]
+            try:
+                delete_objects.delay(chunk, schema_name)
+            except Exception:
+                # The rows are gone, so nothing would find these files again.
+                logger.exception('Could not queue file deletion; deleting now')
+                delete_objects.apply(args=(chunk, schema_name))
+
+    transaction.on_commit(_enqueue, robust=True)
+    return len(keys)
 
 
 def queue_report_cards(summary_ids: Iterable) -> int:

@@ -317,10 +317,21 @@ class StudentSerializer(serializers.ModelSerializer):
             'parent_status',
         )
         read_only_fields = ('id', 'linking_code')
+        # The column is empty only on a removed student.
+        extra_kwargs = {'date_of_birth': {'required': True, 'allow_null': False}}
 
     def validate_date_of_birth(self, value):
         if value and value > timezone.localdate():
             raise serializers.ValidationError('Date of birth cannot be in the future.')
+        return value
+
+    def validate_admission_number(self, value):
+        # The database rule skips removed students, so DRF can't derive this.
+        taken = Student.objects.filter(admission_number=value)
+        if self.instance is not None:
+            taken = taken.exclude(pk=self.instance.pk)
+        if taken.exists():
+            raise serializers.ValidationError('Another student already has this admission number.')
         return value
 
     def validate_admission_date(self, value):

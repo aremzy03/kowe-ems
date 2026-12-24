@@ -12,7 +12,6 @@ Highlighted brackets are still to be filled in. Before publishing, these must al
 - Make a Paystack test payment at 0% to confirm that Kowe pays nothing and Paystack’s fee comes out of the school’s share.
 - Show the Terms to parents and staff when they create an account, and record the acceptance of schools we set up ourselves. Only school owners who sign up at kowe.app agree today.
 - Finish the data processing agreement that schools sign with us.
-- Build the deletion of a school that leaves. One that has taken online payments can’t be deleted today.
 - Publish the Privacy Policy first or together with these Terms.
 - Have a lawyer check it all, especially the liability, refund and ending sections against the Federal Competition and Consumer Protection Act.
 
@@ -28,7 +27,7 @@ This summary helps you find your way. The sections below are the agreement.
 
 ## Who this is between
 
-Kowe is run by [Registered company name], registered in Nigeria with number [RC number] (“we” or “Kowe”).
+Kowe is run by Hivolt Ideal Solutions Nigeria Limited, registered in Nigeria with number RC 1641213 (“we” or “Kowe”).
 
 These terms apply to:
 
@@ -77,7 +76,7 @@ Don't:
 - Try to get around security, overload Kowe, or put harmful software in it.
 - Collect data from Kowe with automated tools, or copy or resell Kowe itself.
 
-If you find a security problem, tell us at [Support email address] and give us time to fix it before telling others.
+If you find a security problem, tell us at [support@kowe.app](mailto:support@kowe.app) and give us time to fix it before telling others.
 
 ## Paying school fees
 
@@ -125,8 +124,9 @@ Keep your own copy of records you can't do without. Admins can export student, r
 
 ### If you want to leave
 
-- **A school** can leave at any time by writing to [Support email address]. Export your records first; we can help. We delete them within 90 days, except payment records the law makes us keep.
-- **Staff and parents** can ask us to close their account at any time. The school keeps its own records.
+- **A school** can leave at any time by writing to [support@kowe.app](mailto:support@kowe.app). Export your records first, including your payment records, which you may have to keep by law; we can help. We agree a date with you, at most 90 days away, and then delete everything. We keep only our own list of the school's online payments: reference, amount and date.
+- **A parent** can delete their account at any time, in Account. The school keeps its own records.
+- **Staff** accounts are managed by the school. To leave, ask a school admin to delete yours.
 
 ### If we suspend or close an account or school
 
@@ -153,7 +153,7 @@ Neither of us is responsible for a delay caused by something we couldn't reasona
 
 ## Disputes and law
 
-Please write to [Support email address] first. We'll reply within 14 days and try to settle it with you within 30.
+Please write to [support@kowe.app](mailto:support@kowe.app) first. We'll reply within 14 days and try to settle it with you within 30.
 
 If that fails, the courts of [State], Nigeria, can decide it. Nigerian law applies to these terms. You can also complain to the Federal Competition and Consumer Protection Commission, or, about personal data, to the Nigeria Data Protection Commission.
 
@@ -165,6 +165,6 @@ If a court finds one part of these terms invalid, the rest still applies. If we 
 
 ## Contact us
 
-- **Support and notices:** [Support email address]
-- **Privacy:** [Privacy email address]
-- **Post:** [Registered company name], [Registered address]
+- **Support and notices:** [support@kowe.app](mailto:support@kowe.app)
+- **Privacy:** [privacy@kowe.app](mailto:privacy@kowe.app)
+- **Post:** Hivolt Ideal Solutions Nigeria Limited, Block 1, Flat 10 Barbeach Towers, Off Bishop Oluwole Street, Victoria Island, Lagos

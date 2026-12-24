@@ -268,6 +268,26 @@ set, and a staging run went from code email to `/admin/setup` on a phone.
 The platform app's Tenants list shows each school's **Source** (Self-serve or
 Platform) and filters on it.
 
+## Nightly deletions
+
+`beat` runs `run-retention` at 02:30. It deletes records past the periods in the
+privacy policy, and any school whose scheduled deletion date has come. `beat`,
+`worker` and `pdf-worker` must be running; `pdf-worker` deletes the files.
+
+**Before the first deploy with it,** and after changing a period, run in the
+`api` container and read the counts:
+
+```bash
+python manage.py run_retention --dry-run
+```
+
+Not covered by this job, so set by hand:
+
+- **Server logs:** keep 30 days (Docker log rotation in Dokploy, and Traefik's access log).
+- **PostHog:** events 1 year. When someone deletes their account, delete their person in PostHog too.
+- **Tally:** delete waitlist answers six months after Kowe opens.
+- **Backups:** at most 35 days. A deleted school stays in them until they expire.
+
 ## PostHog (errors, replay, analytics)
 
 One EU project (`https://eu.posthog.com`) for every app, told apart by the

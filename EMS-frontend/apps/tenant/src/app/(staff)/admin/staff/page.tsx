@@ -23,7 +23,7 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { Modal } from "@/components/ui/client";
+import { ConfirmDeleteModal, Modal } from "@/components/ui/client";
 import { ApiRequestError } from "@/lib/api/client";
 import { formatApiError, mapDrfErrors } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth/auth-provider";
@@ -120,6 +120,7 @@ function AdminStaffInner() {
   const queryClient = useQueryClient();
   const { profile } = useAuth();
   const [pending, setPending] = useState<PendingAction | null>(null);
+  const [deleting, setDeleting] = useState<SchoolMembership | null>(null);
   const [naming, setNaming] = useState<SchoolMembership | null>(null);
   const [nameDraft, setNameDraft] = useState({ first_name: "", last_name: "" });
   const [nameError, setNameError] = useState<string | null>(null);
@@ -261,6 +262,20 @@ function AdminStaffInner() {
     onError: (err) => {
       setPending(null);
       setPageError(formatApiError(err, "Could not reset two-factor sign-in"));
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (member: SchoolMembership) => membershipsApi.members.deleteAccount(member.id),
+    onSuccess: (data, member) => {
+      setDeleting(null);
+      setPageError(null);
+      setNotice(
+        data.account_deleted
+          ? `Deleted ${memberName(member)}.`
+          : `Deleted ${memberName(member)} from this school. Their account is still used elsewhere on Kowe.`,
+      );
+      invalidateStaff();
     },
   });
 
@@ -450,6 +465,19 @@ function AdminStaffInner() {
                           Reactivate
                         </Button>
                       )}
+                      {!m.is_active ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={rowBusy}
+                          onClick={() => {
+                            deleteMutation.reset();
+                            setDeleting(m);
+                          }}
+                        >
+                          Delete
+                        </Button>
+                      ) : null}
                       </div>
                     </TD>
                   </TR>
@@ -642,6 +670,16 @@ function AdminStaffInner() {
         </div>
             </Modal>
 
+      <ConfirmDeleteModal
+        open={deleting !== null}
+        onClose={() => !deleteMutation.isPending && setDeleting(null)}
+        onConfirm={() => deleting && deleteMutation.mutate(deleting)}
+        title={`Delete ${deleting ? memberName(deleting) : "this person"}?`}
+        description="This cannot be undone. Their sign-in and email are deleted, unless another school on Kowe uses their account. Marks, attendance and payments they recorded stay, with their name for two years."
+        pending={deleteMutation.isPending}
+        error={deleteMutation.isError ? formatApiError(deleteMutation.error, "Could not delete this person") : null}
+      />
+
       <Modal
         open={pending !== null}
         onClose={() => !rowBusy && setPending(null)}
@@ -713,7 +751,7 @@ function AdminStaffInner() {
                   able to sign in to this school. Their past marks, attendance and payment records
                   stay.
                 </p>
-                <p className="text-ink/70">You can reactivate them at any time.</p>
+                <p className="text-ink/70">You can reactivate them at any time, or delete them after this.</p>
               </>
             ) : pending.kind === "reset2fa" ? (
               <>

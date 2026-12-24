@@ -11,6 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import environ
+from celery.schedules import crontab
 from corsheaders.defaults import default_headers
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -347,6 +348,12 @@ CELERY_BEAT_SCHEDULE = {
     'purge-stale-signups': {
         'task': 'platform_admin.purge_stale_signups',
         'schedule': 60 * 60,
+    },
+    # Deletes what is past its period in the privacy policy, at 02:30 Lagos
+    # time (platform_admin/retention.py).
+    'run-retention': {
+        'task': 'platform_admin.run_retention',
+        'schedule': crontab(hour=2, minute=30),
     },
 }
 

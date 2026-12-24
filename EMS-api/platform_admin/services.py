@@ -79,7 +79,9 @@ def revenue_overview(*, from_raw='', to_raw=''):
     )
 
     by_school_qs = (
-        qs.values('tenant_id', 'tenant__school_name', 'tenant__schema_name')
+        # A deleted school's rows have no tenant, only the name copied onto them.
+        qs.annotate(name=Coalesce('tenant__school_name', 'school_name'))
+        .values('tenant_id', 'name', 'tenant__schema_name')
         .annotate(
             gross_amount=Coalesce(
                 Sum('gross_amount'), Value(_ZERO), output_field=_MONEY_FIELD
@@ -92,13 +94,13 @@ def revenue_overview(*, from_raw='', to_raw=''):
             ),
             transaction_count=Count('id'),
         )
-        .order_by('tenant__school_name')
+        .order_by('name')
     )
 
     by_school = [
         {
-            'tenant_id': str(row['tenant_id']),
-            'school_name': row['tenant__school_name'],
+            'tenant_id': str(row['tenant_id']) if row['tenant_id'] else None,
+            'school_name': row['name'],
             'schema_name': row['tenant__schema_name'],
             'gross_amount': _money(row['gross_amount']),
             'commission_amount': _money(row['commission_amount']),
@@ -134,7 +136,7 @@ from types import SimpleNamespace
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django_tenants.utils import get_public_schema_name, schema_exists, tenant_context
+from django_tenants.utils import get_public_schema_name, schema_context, schema_exists, tenant_context
 from config import analytics
 
 logger = logging.getLogger(__name__)
@@ -497,13 +499,8 @@ def tenant_detail(tenant):
         {'domain': d.domain, 'is_primary': d.is_primary}
         for d in tenant.domains.order_by('-is_primary', 'domain')
     ]
-    has_payments = data['revenue']['transaction_count'] > 0
-    data['can_delete'] = not tenant.is_active and not has_payments
-    data['delete_blocked_reason'] = (
-        'Deactivate the school first.' if tenant.is_active
-        else 'It has online payment records; keep it deactivated instead.' if has_payments
-        else None
-    )
+    data['can_delete'] = not tenant.is_active
+    data['delete_blocked_reason'] = 'Deactivate the school first.' if tenant.is_active else None
     from platform_admin.models import PlatformAuditLog
 
     data['history'] = [
@@ -649,42 +646,110 @@ def change_tenant_address(
     return tenant
 
 
+# "Within 90 days" in the privacy policy and the Terms.
+MAX_DELETION_DAYS = 90
+
+
+def schedule_tenant_deletion(tenant, *, due_on, confirm_slug, password, totp_code='', actor):
+    """
+    A school is leaving: delete it on ``due_on``, at most 90 days away.
+
+    It keeps working until then, so its admins can export their records.
+    They are emailed now and a week before.
+    """
+    today = timezone.localdate()
+    if not today < due_on <= today + timedelta(days=MAX_DELETION_DAYS):
+        raise ValidationError(
+            {'due_on': f'Choose a date from tomorrow up to {MAX_DELETION_DAYS} days from now.'}
+        )
+    _check_typed_confirmation(tenant, confirm_slug)
+    verify_operator_step_up(actor, password=password, totp_code=totp_code)
+    tenant.deletion_due_on = due_on
+    tenant.save(update_fields=['deletion_due_on'])
+    _audit('DELETION_SCHEDULED', tenant, actor, due_on=due_on)
+    email_deletion_notice(tenant)
+    return tenant
+
+
+def email_deletion_notice(tenant):
+    _notify_school_admins(
+        tenant,
+        subject=f'{tenant.school_name} will be deleted from Kowe on {tenant.deletion_due_on:%-d %B %Y}',
+        body=(
+            f'{tenant.school_name} is leaving Kowe. On {tenant.deletion_due_on:%-d %B %Y} we will '
+            'delete everything the school stores with us: students, results, attendance, '
+            'invoices, payments and files. This cannot be undone.\n\n'
+            'Before then, sign in and download the records you need to keep, '
+            'including your payment records.\n\n'
+            'If this is a mistake, contact us before that date.\n'
+        ),
+    )
+
+
+def cancel_tenant_deletion(tenant, *, actor):
+    if tenant.deletion_due_on is None:
+        return tenant
+    due_on = tenant.deletion_due_on
+    tenant.deletion_due_on = None
+    tenant.save(update_fields=['deletion_due_on'])
+    _audit('DELETION_CANCELLED', tenant, actor, due_on=due_on)
+    _notify_school_admins(
+        tenant,
+        subject=f'{tenant.school_name} will not be deleted from Kowe',
+        body=f'The deletion of {tenant.school_name} was cancelled. Nothing was deleted.\n',
+    )
+    return tenant
+
+
 def delete_tenant(tenant, *, confirm_slug, password, totp_code='', actor):
     """
-    Permanently delete a school and its schema (all school data).
+    Permanently delete a school now.
 
-    Guards: the school must already be inactive; it must have no online
-    payment records (the platform commission ledger would go with it); the
-    operator types the address and re-enters their password (and TOTP code).
-    Shared user accounts are kept: people can belong to other schools.
+    Guards: the school must already be inactive; the operator types the
+    address and re-enters their password (and TOTP code).
     """
-    from platform_admin.models import PlatformTransactionLog
-
     if tenant.is_active:
         raise ValidationError(
             {'detail': 'Deactivate the school before deleting it.'}
         )
-    if PlatformTransactionLog.objects.filter(tenant=tenant).exists():
-        raise ValidationError(
-            {
-                'detail': (
-                    'This school has online payment records, which are part of '
-                    'the platform ledger. Keep it deactivated instead of deleting it.'
-                )
-            }
-        )
     _check_typed_confirmation(tenant, confirm_slug)
     verify_operator_step_up(actor, password=password, totp_code=totp_code)
+    return drop_tenant(tenant, actor=actor)
+
+
+def drop_tenant(tenant, *, actor=None):
+    """
+    Delete a school: its schema (all its records), files and sign-up.
+
+    Callers have checked that it should go. Two things stay: Kowe's own
+    ledger of online payments (reference, amounts, date and school name), and
+    people's accounts, which may belong to other schools. The nightly
+    clean-up erases accounts left in no school after six months.
+    """
+    from platform_admin.models import PlatformAuditLog, PlatformTransactionLog, SchoolSignup
 
     snapshot = {
         'school_name': tenant.school_name,
         'schema_name': tenant.schema_name,
         'address': _primary_domain(tenant),
     }
-    _audit('DELETED', tenant, actor, address=snapshot['address'])
-    tenant.delete(force_drop=True)
+    with schema_context(get_public_schema_name()), transaction.atomic():
+        PlatformTransactionLog.objects.filter(tenant=tenant).update(school_name=tenant.school_name)
+        SchoolSignup.objects.filter(tenant=tenant).delete()
+        entry = PlatformAuditLog.record(
+            PlatformAuditLog.Action.DELETED, tenant=tenant, actor=actor,
+            address=snapshot['address'], files='waiting',
+        )
+        tenant.delete(force_drop=True)
+        transaction.on_commit(lambda: queue_school_file_deletion(entry.pk), robust=True)
     logger.warning(
         'School %s (%s) deleted by %s', snapshot['school_name'], snapshot['schema_name'],
-        getattr(actor, 'email', None),
+        getattr(actor, 'email', None) or 'schedule',
     )
     return snapshot
+
+
+def queue_school_file_deletion(audit_id):
+    from documents.tasks import delete_school_files
+
+    delete_school_files.delay(str(audit_id))

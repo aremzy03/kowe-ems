@@ -73,6 +73,12 @@ class User(AbstractBaseUser, PermissionsMixin):
         ),
     )
     date_joined = models.DateTimeField(default=timezone.now)
+    # Set by the nightly clean-up while no school has this person as an active
+    # member. Six months later the account is erased (accounts/erasure.py).
+    unlinked_since = models.DateTimeField(null=True, blank=True, editable=False)
+    # Set once the account is erased. The row stays because school records
+    # point at it, but it no longer says who the person was.
+    erased_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     objects = UserManager()
 
@@ -97,7 +103,10 @@ class User(AbstractBaseUser, PermissionsMixin):
             )
 
     def get_full_name(self):
-        return f'{self.first_name} {self.last_name}'.strip() or self.email
+        name = f'{self.first_name} {self.last_name}'.strip()
+        if name:
+            return name
+        return 'Deleted account' if self.erased_at else self.email
 
     def get_short_name(self):
         return self.first_name or self.email

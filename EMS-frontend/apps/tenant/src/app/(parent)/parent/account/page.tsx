@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnalyticsPreferenceCard } from "@/components/account/AnalyticsPreferenceCard";
 import { AppearanceCard } from "@/components/account/AppearanceCard";
 import { ChangePasswordCard } from "@/components/account/ChangePasswordCard";
+import { DeleteAccountCard } from "@/components/account/DeleteAccountCard";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, Label, PageHeader } from "@/components/ui";
 import { Toast } from "@/components/ui/client";
 import { academicsApi, type MyContact } from "@/lib/api/academics";
@@ -207,6 +208,7 @@ export default function ParentAccountPage() {
       <ChangePasswordCard />
       <AppearanceCard />
       <AnalyticsPreferenceCard />
+      <DeleteAccountCard />
       <Toast open={toast !== null} onClose={() => setToast(null)} message={toast ?? ""} />
     </div>
   );

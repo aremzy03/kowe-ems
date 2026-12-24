@@ -368,7 +368,8 @@ class StudentFeeHistoryView(APIView):
         from academics.models import Student
 
         try:
-            student = Student.objects.get(pk=pk)
+            # A deleted student's payment records can still be opened.
+            student = Student.all_students.get(pk=pk)
         except (Student.DoesNotExist, ValueError, DjangoValidationError):
             return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
         return Response(student_fee_history(student))

@@ -349,24 +349,6 @@ class DeleteTenantTests(_DangerBase):
         self.assertIn('Deactivate', str(response.data))
         delete.assert_not_called()
 
-    def test_school_with_payment_records_cannot_be_deleted(self):
-        from decimal import Decimal
-
-        from django.utils import timezone
-
-        from platform_admin.models import PlatformTransactionLog, Tenant
-
-        self._deactivate()
-        PlatformTransactionLog.objects.create(
-            tenant=self.tenant, payment_reference='pay_x', gross_amount=Decimal('10'),
-            commission_amount=Decimal('1'), net_to_school=Decimal('9'), timestamp=timezone.now(),
-        )
-        with mock.patch.object(Tenant, 'delete') as delete:
-            response = self._delete()
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('payment records', str(response.data))
-        delete.assert_not_called()
-
     def test_requires_typed_address_and_password(self):
         from platform_admin.models import Tenant
 

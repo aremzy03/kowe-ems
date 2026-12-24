@@ -1,6 +1,7 @@
 """JWT cookie auth views: login, refresh, logout, verify, TOTP 2FA, and me."""
 
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import connection
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
@@ -526,6 +527,43 @@ class PasswordChangeView(APIView):
             {'detail': 'Password changed. Log in again on your other devices.'},
             status=status.HTTP_200_OK,
         )
+        clear_refresh_cookie(response)
+        return response
+
+
+class DeleteAccountView(APIView):
+    """
+    POST /api/auth/delete-account/  {password, totp_code?}
+
+    Erase your own account at every school (accounts/erasure.py). Parents
+    only: staff are deleted by a school admin. Asks for the password again,
+    and the authenticator code if you use one.
+    """
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [AuthUserThrottle]
+
+    def post(self, request, *args, **kwargs):
+        from accounts.erasure import ErasureBlocked, erase_user
+        from accounts.passwords import send_account_deleted_email
+        from platform_admin.services import verify_operator_step_up
+
+        user = request.user
+        email = user.email
+        try:
+            verify_operator_step_up(
+                user,
+                password=str(request.data.get('password') or ''),
+                totp_code=str(request.data.get('totp_code') or ''),
+            )
+        except DjangoValidationError as exc:
+            return Response(exc.message_dict, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            erase_user(user, requested=True)
+        except ErasureBlocked as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        send_account_deleted_email(email)
+        response = Response({'detail': 'Your account was deleted.'})
         clear_refresh_cookie(response)
         return response
 

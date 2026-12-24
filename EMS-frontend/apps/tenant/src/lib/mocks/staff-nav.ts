@@ -76,6 +76,7 @@ export const STAFF_NAV_SECTIONS: Record<StaffRole, StaffNavSection[]> = {
         { href: "/admin/calendar", label: "Calendar" },
         { href: "/admin/rollover", label: "Rollover & promotion" },
         { href: "/admin/activity", label: "Activity log" },
+        { href: "/admin/old-records", label: "Old records" },
       ],
     },
   ],

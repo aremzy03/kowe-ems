@@ -1,5 +1,14 @@
 # EMS-frontend changelog
 
+## Deletions (2026-12-24)
+
+- **Delete my account** in Account, for parents.
+- **Staff page:** admins can delete a deactivated staff member. Staff can't delete themselves.
+- **Old records** (`/admin/old-records`): delete a past term's attendance or remarks, or the contacts of parents whose children have left. It shows the count before asking.
+- **Student page:** delete one student's attendance, remarks or parent contacts, or the student. A student with invoices can be deleted; the payment records stay.
+- **Platform app, tenant page:** "Schedule deletion" for a school that is leaving, and cancel it.
+- **Privacy policy and Terms** say how these work, and name the company, its RC number, address, privacy and support emails, and the Data Protection Officer. The effective dates, liability limit and court are still placeholders.
+
 ## Terms of Use draft (2026-12-24)
 
 - **`kowe.app/terms`** is written, with marked placeholders for the company details, the liability limit and the court. It says Kowe is free for now. They are in `apps/marketing/src/lib/company.ts`, with what must be done before publishing.

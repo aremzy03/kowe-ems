@@ -142,13 +142,17 @@ Not recipients of personal data: Google (fonts are bundled into the site), and G
 | Unused linking codes | Stop working after 30 days, but the record stays |
 | **Everything else** | **Kept forever. No rule exists** |
 
-- A student with an invoice **cannot be deleted**, and there is no way to anonymise them.
-- A school that ever took an online payment **cannot be deleted**, only deactivated.
-- Deleting a school drops its database schema but **leaves its PDFs and images in R2**.
-- Deleting a school also keeps its users' accounts and its Paystack webhook records.
-- No screen lets a person delete their account or download all their data. Schools can export student lists.
+The table above is what runs on the servers now. **Built 2026-12-24, not deployed yet** (`python manage.py run_retention`, nightly at 02:30):
 
-### Retention schedule (agreed 2026-12-24, not built yet)
+- **Every period in the schedule below that Kowe sets**, except server logs, analytics events, waitlist answers and backups, which are settings or manual steps.
+- **Accounts:** parents have "Delete my account". Staff are deleted only by a school admin, on the Staff page after deactivating them (user decision, 2026-12-24), and never by the nightly job while a school holds them. The row is blanked, not removed, because school records point to it. Staff names stay in the school's history for two years.
+- **Student:** everything goes, files included. With invoices, only the name and admission number stay on the payment records, until those are six years old.
+- **School that leaves:** an operator sets a date up to 90 days away; its database schema and stored files are deleted that day. Its own invoices and payments go too, so it must download them first. Kowe keeps its list of online payments (reference, amount, date, school name), which names no person.
+- **Attendance, remarks, parent contacts:** school admins delete them per student, per past term, or (contacts) for students who left.
+
+Still missing: deleting a person's PostHog profile when they delete their account (manual), and a download of all your own data.
+
+### Retention schedule (agreed and built 2026-12-24)
 
 Where Kowe is only the processor, the school decides, and its agreement with Kowe should record that. Anything over six months needs a reason under GAID Art. 49(3), so each has one.
 
@@ -157,9 +161,10 @@ Where Kowe is only the processor, the school decides, and its agreement with Kow
 | Academic record: results, report cards, transcripts, and the student details on them | While the school uses Kowe | Former students ask for transcripts years later |
 | Attendance, remarks, guardian contacts | **The school decides**: keep, or delete when it chooses. Kowe sets no limit and deletes nothing on its own while the school uses Kowe | The school is the controller. It must be able to justify how long it keeps them (GAID Art. 49(3)); the agreement with Kowe should say so |
 | Invoices, payments, receipts, finance log | 6 years after the transaction | Accounting and tax records; lawyer to confirm the period |
-| A school that leaves | Export offered, then deleted within 90 days, financial records excepted | Time to export |
+| A school that leaves | Deleted within 90 days, the school's own financial records included. Lawyer to confirm that handing them to the school is enough | Time to export |
 | Staff, access and activity logs | 2 years | Investigating misuse |
-| Login accounts linked to no school | 6 months | GAID default |
+| Staff accounts | **The school decides** | The school manages its staff |
+| Parent accounts linked to no school | 6 months | GAID default |
 | Notification and parent invite history | 1 year | Delivery disputes |
 | Raw Paystack webhook records | 90 days | Payment troubleshooting; the payment itself is kept |
 | Server logs | 30 days | Security and debugging |
@@ -169,7 +174,7 @@ Where Kowe is only the processor, the school decides, and its agreement with Kow
 | Waitlist answers (Tally) | 6 months after Kowe opens. Deleted by hand | Telling people when Kowe opens |
 | Backups | 35 days | Already planned; deleted data can persist this long |
 
-Apart from the sign-ups, and backups once set up, each of these needs building before the policy can promise it. For attendance, remarks and guardian contacts that means a delete tool for school admins, not an automatic job.
+The invoices period counts from the last activity on an invoice, so an unpaid invoice is deleted too once nothing has happened on it for six years.
 
 ## 6. Security measures the policy can describe
 
@@ -201,8 +206,8 @@ Section 27(1) of the Act and GAID Art. 27(3), combined:
 
 1. **Analytics needs opt-in.** GAID Art. 19 requires an accept/reject choice before non-essential cookies *or similar tracking*, and Art. 7(l) says a banner at the bottom of the page isn't enough. Kowe used to start PostHog on load and offer an opt-out. This covers kowe.app, the school app and the platform app. **Decided 2026-12-24: opt-in for everyone (section 9). Built 2026-12-24, not deployed yet.** The prompt gives only the purpose (changed 2026-12-24), so the policy must list what is collected, including names, emails and masked replay, and be published and linked before analytics goes live.
 2. **PostHog now receives emails, including parents'.** That reverses the 2026-12-07 decision ("never email or phone"). **Confirmed 2026-12-24: keep sending them**, only after the person opts in. The policy must say so; the prompt links to it.
-3. **No retention periods.** Art. 49(3) sets a default of at most six months after the purpose ends, where no law sets a time. Schools need transcripts for years, so the schedule needs a stated reason for each longer period.
-4. **Deletion can't be honoured** in the cases listed in section 5.
+3. **No retention periods.** *Built 2026-12-24, not deployed yet (section 5).* Art. 49(3) sets a default of at most six months after the purpose ends, where no law sets a time. Schools need transcripts for years, so the schedule needs a stated reason for each longer period.
+4. ~~Deletion can't be honoured~~ **Built 2026-12-24, not deployed yet (section 5).** Deleting a PostHog profile is still manual.
 
 **Needs legal confirmation**
 
@@ -220,7 +225,7 @@ Section 27(1) of the Act and GAID Art. 27(3), combined:
 **Smaller fixes**
 
 12. Student names in server logs through `?search=`, with no log retention set.
-13. Raw Paystack webhook bodies stored without a time limit. They include whatever Paystack sends about the payer.
+13. Raw Paystack webhook bodies stored without a time limit (*90 days once `run_retention` is deployed*). They include whatever Paystack sends about the payer.
 14. R2 location should use an EU *jurisdiction* restriction instead of a location hint, if the policy is to promise EU storage.
 15. The marketing site doesn't scrub URLs in analytics the way the school app does. (Clicked text is hidden since 2026-12-24.)
 

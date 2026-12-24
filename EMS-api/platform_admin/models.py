@@ -31,6 +31,9 @@ class Tenant(TenantMixin):
     state = models.CharField(max_length=40, blank=True)
     listed_by_name = models.BooleanField(default=True)
     search_name = models.CharField(max_length=255, blank=True, editable=False)
+    # A school that is leaving: everything it stored is deleted on this day
+    # by the nightly clean-up (platform_admin/retention.py). Empty = staying.
+    deletion_due_on = models.DateField(null=True, blank=True)
 
     class Meta:
         ordering = ['school_name']
@@ -172,9 +175,14 @@ class PlatformTransactionLog(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tenant = models.ForeignKey(
         Tenant,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name='platform_transactions',
     )
+    # Filled in when the school is deleted, so Kowe's own accounts still say
+    # which school a payment was for. The row holds no student or parent data.
+    school_name = models.CharField(max_length=255, blank=True)
     payment_reference = models.CharField(max_length=100, unique=True, db_index=True)
     gross_amount = models.DecimalField(max_digits=12, decimal_places=2)
     commission_amount = models.DecimalField(max_digits=12, decimal_places=2)
@@ -263,6 +271,8 @@ class PlatformAuditLog(models.Model):
         REACTIVATED = 'reactivated', 'School reactivated'
         ADMIN_INVITED = 'admin_invited', 'Admin invited'
         ADDRESS_CHANGED = 'address_changed', 'Web address changed'
+        DELETION_SCHEDULED = 'deletion_scheduled', 'Deletion scheduled'
+        DELETION_CANCELLED = 'deletion_cancelled', 'Deletion cancelled'
         DELETED = 'deleted', 'School deleted'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

@@ -301,10 +301,11 @@ export default function PrivacyPage() {
           rows={[
             ["Results, report cards, transcripts and the student details on them", "While the school uses Kowe", "Former students ask for transcripts years later"],
             ["Attendance, remarks and parent contacts", "The school decides, while it uses Kowe", "These are the school’s records"],
-            ["Invoices, payments and receipts", "6 years after the payment", "Accounting and tax"],
-            ["A school that leaves Kowe", "Deleted within 90 days, except payment records", "Time for the school to export its records"],
-            ["Staff, access and activity history", "2 years", "Looking into misuse"],
-            ["Accounts not linked to any school", "6 months", "In case you return or join another school"],
+            ["Invoices, payments and receipts, with the student’s name and admission number", "6 years after the last payment or change, while the school uses Kowe", "Accounting and tax"],
+            ["A school that leaves Kowe", "Everything deleted within 90 days. We keep only a list of its online payments: reference, amount and date, with no names of people", "Time for the school to export its records, and our own accounts"],
+            ["Staff, access and activity history", "2 years. If your school deletes you from its staff, your name stays in it until then", "Looking into misuse"],
+            ["Staff accounts", "Until the school deletes them", "The school manages its staff"],
+            ["Parent accounts not linked to any school", "6 months", "In case you return or join another school"],
             ["Message and invite history", "1 year", "Checking whether a message arrived"],
             ["Raw payment notices from Paystack", "90 days", "Fixing payment problems"],
             ["Server logs", "30 days", "Security and fixing faults"],
@@ -317,7 +318,7 @@ export default function PrivacyPage() {
           ]}
         />
         <DraftNote ready={PRIVACY_READY}>
-          of these, only unfinished sign-ups and replays are deleted automatically today.
+          these deletions are built but not running on the live servers yet. Waitlist answers are deleted by hand.
         </DraftNote>
       </PolicySection>
 
@@ -355,7 +356,15 @@ export default function PrivacyPage() {
           ask the school. If you ask us, we&apos;ll pass it on and help the school answer.
         </p>
         <p>
-          <strong>For your account, a sign-up or analytics,</strong> write to <PrivacyEmail />. We reply within 30 days,
+          <strong>To delete a parent account,</strong> open Account in Kowe and use &ldquo;Delete my account&rdquo;.
+          The school keeps its own records.
+        </p>
+        <p>
+          <strong>To delete a staff account,</strong> ask an admin at your school. If the school doesn&apos;t answer,
+          write to us and we&apos;ll follow it up with them.
+        </p>
+        <p>
+          <strong>For anything else about your account, a sign-up or analytics,</strong> write to <PrivacyEmail />. We reply within 30 days,
           usually free of charge. We may ask you to prove who you are, so we don&apos;t give your data to someone else.
         </p>
         <p>
@@ -382,7 +391,10 @@ export default function PrivacyPage() {
       <PolicySection id="contact" title="Contact us">
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-[max-content_1fr]">
           <dt className="font-bold">Data Protection Officer</dt>
-          <dd><Detail value={COMPANY.dpoName} label="Name" /></dd>
+          <dd>
+            <Detail value={COMPANY.dpoName} label="Name" />,{" "}
+            {COMPANY.dpoEmail ? <A href={`mailto:${COMPANY.dpoEmail}`}>{COMPANY.dpoEmail}</A> : <Detail value={null} label="DPO email address" />}
+          </dd>
           <dt className="font-bold">Email</dt>
           <dd><PrivacyEmail /></dd>
           <dt className="font-bold">Post</dt>

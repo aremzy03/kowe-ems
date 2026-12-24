@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PaymentsTable } from "@/components/finance/PaymentsTable";
@@ -21,8 +21,9 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { Toast } from "@/components/ui/client";
-import { academicsApi, studentProfileApi, type StudentProfile } from "@/lib/api/academics";
+import { ConfirmDeleteModal, Toast } from "@/components/ui/client";
+import { DeleteRecordsButton } from "@/components/academics/DeleteRecordsButton";
+import { academicsApi, DELETE_STUDENT_WARNING, studentProfileApi, type StudentProfile } from "@/lib/api/academics";
 import { assessmentApi, downloadBlob } from "@/lib/api/assessment";
 import { formatApiError } from "@/lib/api/errors";
 import { StudentTranscriptsCard } from "@/components/transcripts/StudentTranscriptsCard";
@@ -79,7 +80,9 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 export default function StudentProfilePage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const queryClient = useQueryClient();
+  const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
@@ -99,6 +102,16 @@ export default function StudentProfilePage() {
       void queryClient.invalidateQueries({ queryKey });
     },
     onError: (err) => setError(formatApiError(err, "Could not issue a new code")),
+  });
+
+  const removeStudent = useMutation({
+    mutationFn: () => academicsApi.students.remove(id),
+    onSuccess: () => {
+      router.replace("/admin/students");
+      // Drop, not refetch: this page is still mounted and its student is gone.
+      queryClient.removeQueries({ queryKey: ["academics", "students"] });
+      void queryClient.invalidateQueries({ queryKey: ["academics"], refetchType: "none" });
+    },
   });
 
   async function reportCard(termId: string, label: string) {
@@ -428,6 +441,50 @@ export default function StudentProfilePage() {
           </CardBody>
         </Card>
       ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Delete records</CardTitle>
+        </CardHeader>
+        <CardBody className="space-y-4">
+          <div className="flex flex-wrap gap-3">
+            {(["attendance", "remarks", "contacts"] as const).map((what) => (
+              <DeleteRecordsButton
+                key={what}
+                what={what}
+                scope={{ student: id }}
+                where={`of ${name || "this student"}`}
+                onDone={setToast}
+              />
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
+            <p className="max-w-prose text-sm text-ink/70">
+              Deleting the student removes everything except payment records, which are kept for six years.
+            </p>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => {
+                removeStudent.reset();
+                setDeleting(true);
+              }}
+            >
+              Delete student
+            </Button>
+          </div>
+        </CardBody>
+      </Card>
+
+      <ConfirmDeleteModal
+        open={deleting}
+        onClose={() => !removeStudent.isPending && setDeleting(false)}
+        onConfirm={() => removeStudent.mutate()}
+        title={`Delete ${name || "this student"}?`}
+        description={DELETE_STUDENT_WARNING}
+        pending={removeStudent.isPending}
+        error={removeStudent.isError ? formatApiError(removeStudent.error, "Could not delete the student") : null}
+      />
 
       <Toast open={toast !== null} message={toast ?? ""} onClose={() => setToast(null)} />
     </div>
